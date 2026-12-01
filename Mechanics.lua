@@ -768,11 +768,6 @@ do
     local forced = level and ns.AIFORCED and ns.AIFORCED[level] and ns.AIFORCED[level][p]
     local name = forced or (map.players[p + 1] and map.players[p + 1].ai)
     if name == "passive" or name == "wc2-passive" or name == "ai-passive" then return "passive" end
-    if GENERIC[name] then return GENERIC[name] end
-    if name and name ~= "script" and ns.AINAMES and ns.AINAMES[name] then return "script", name end
-    -- data converted before the map's AI names were kept: a player with no
-    -- town hall and no workers is a garrison; otherwise this mission's own
-    -- script if it has exactly one
     local base = false
     for _, u in ipairs(map.units) do
       if u[2] == p then
@@ -780,6 +775,16 @@ do
         if k and (k.mainfacility or k.worker) then base = true; break end
       end
     end
+    -- a generic "land attack" computer with no town hall and no workers can
+    -- never raise the force its script waits for, so in Stratagus (and the
+    -- original) it never marches on you: its soldiers hold their ground and
+    -- fight whatever comes near. Human mission 2's orcs guarding Tarren Mill
+    -- are this; treating them as an attacker sent them at your base early
+    if GENERIC[name] then return base and GENERIC[name] or "passive" end
+    if name and name ~= "script" and ns.AINAMES and ns.AINAMES[name] then return "script", name end
+    -- data converted before the map's AI names were kept: a player with no
+    -- town hall and no workers is a garrison; otherwise this mission's own
+    -- script if it has exactly one
     if not base then return "passive" end
     if level and ns.AINAMES then
       local only, n = nil, 0

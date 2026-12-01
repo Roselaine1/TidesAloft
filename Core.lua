@@ -1981,22 +1981,49 @@ end
 function ns.ShoreSpot(tr, ux, uy)
   local layer, s = tr.k.layer, USize(tr)
   local reach = SeaReach(tr)
-  local W = G.w
-  local best, bd, bx, by
-  for ly = max(0, uy - 14), min(G.h - 1, uy + 14) do
-    for lx = max(0, ux - 14), min(G.w - 1, ux + 14) do
-      if Passable("land", lx, ly) then
-        local d = max(abs(lx - ux), abs(ly - uy))
-        if not bd or d < bd then
-          -- any ship position whose footprint touches this tile
-          local ok = false
-          for sy = ly - s, ly + 1 do
-            for sx = lx - s, lx + 1 do
-              if not ok and sx >= 0 and sy >= 0 and reach[sy * W + sx] then ok = true end
-            end
-          end
-          if ok then bd, bx, by = d, lx, ly end
+  local W, H = G.w, G.h
+  local function shipFits(lx, ly)
+    -- any ship position whose footprint touches this tile
+    for sy = ly - s, ly + 1 do
+      for sx = lx - s, lx + 1 do
+        if sx >= 0 and sy >= 0 and reach[sy * W + sx] then return true end
+      end
+    end
+  end
+  -- the land the click is on, walking out from it (a beach on some other
+  -- island that merely happens to be close is no use to troops sent here);
+  -- no distance limit, so a click deep inland still lands them on its coast
+  local land = {}
+  if Passable("land", ux, uy) then
+    land[uy * W + ux] = true
+    local q, qi = {uy * W + ux}, 1
+    while q[qi] do
+      local n = q[qi]; qi = qi + 1
+      local x, y = n % W, floor(n / W)
+      for d = 1, 8 do
+        local nx, ny = x + DIRS[d][1], y + DIRS[d][2]
+        local m = ny * W + nx
+        if not land[m] and nx >= 0 and ny >= 0 and nx < W and ny < H and Passable("land", nx, ny)
+           and (DIRS[d][1] == 0 or DIRS[d][2] == 0 or (Passable("land", nx, y) and Passable("land", x, ny))) then
+          land[m] = true
+          q[#q + 1] = m
         end
+      end
+    end
+  end
+  local best, bd, bx, by
+  local function consider(lx, ly)
+    local d = max(abs(lx - ux), abs(ly - uy))
+    if (not bd or d < bd) and shipFits(lx, ly) then bd, bx, by = d, lx, ly end
+  end
+  if next(land) then
+    for n in pairs(land) do consider(n % W, floor(n / W)) end
+  end
+  if not bx then
+    -- clicked water or a spot with no reachable coast: the nearest beach
+    for ly = max(0, uy - 14), min(H - 1, uy + 14) do
+      for lx = max(0, ux - 14), min(W - 1, ux + 14) do
+        if Passable("land", lx, ly) then consider(lx, ly) end
       end
     end
   end
@@ -2012,9 +2039,17 @@ end
 -- send the transport to a unit that wants to board (Stratagus has the
 -- transport follow it), and the unit to the beach where they'll meet
 function ns.BoardTransport(u, tr)
-  local bx, by = ns.ShoreSpot(tr, floor(u.x), floor(u.y))
-  if bx and not AtBeach(tr, bx, by) then
-    ns.Order(tr, {type = "shore", bx = bx, by = by})
+  local o = tr.order
+  local bx, by
+  if o and o.type == "shore" and max(abs(o.bx - floor(u.x)), abs(o.by - floor(u.y))) <= 6 then
+    -- already coming in to a beach near this unit (a group was sent aboard):
+    -- meet it there rather than turning the ship around for every soldier
+    bx, by = o.bx, o.by
+  else
+    bx, by = ns.ShoreSpot(tr, floor(u.x), floor(u.y))
+    if bx and not AtBeach(tr, bx, by) then
+      ns.Order(tr, {type = "shore", bx = bx, by = by})
+    end
   end
   return ns.Order(u, {type = "board", transport = tr, bx = bx, by = by})
 end
@@ -2618,22 +2653,32 @@ end
 -- rescue (campaign allies waiting to join you)
 ---------------------------------------------------------------------------
 local function CheckRescue()
+  -- Stratagus RescueUnits: each waiting unit joins you when one of your
+  -- fighting units (anything that can attack) stands right next to it; a
+  -- town hall that is reached brings its whole side over
+  local joined
   for _, e in pairs(G.units) do
-    if not e.dead and G.players[e.owner].rescue then
+    if not e.dead and not e.hidden and G.players[e.owner].rescue then
       for _, h in pairs(G.units) do
-        if not h.dead and h.owner == G.human and not h.k.building and Dist(e, h) <= 1 then
-          -- the whole rescued group joins
+        if not h.dead and not h.hidden and h.owner == G.human and h.k.canAttack and Dist(e, h) <= 1 then
           local from = e.owner
-          for _, u in pairs(G.units) do
-            if u.owner == from and not u.dead and Dist(u, e) <= 6 then u.owner = G.human; u.rescued = true; u.order = nil end
+          if e.k.mainfacility or (e.k.stores and e.k.stores.gold) then
+            for _, u in pairs(G.units) do
+              if u.owner == from and not u.dead then u.owner = G.human; u.rescued = true; u.order = nil end
+            end
+          else
+            e.owner, e.rescued, e.order = G.human, true, nil
           end
-          Event("rescue", h)
-          ns.Msg(G.human, "Units rescued!")
-          ns.RecalcSupply()
+          joined = joined or h
           break
         end
       end
     end
+  end
+  if joined then
+    Event("rescue", joined)
+    ns.Msg(G.human, "Units rescued!")
+    ns.RecalcSupply()
   end
 end
 
