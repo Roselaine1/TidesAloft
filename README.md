@@ -1,0 +1,115 @@
+# Tides Aloft
+
+Built for **World of Warcraft: Forever** (1.60.x, interface 16001). It also loads on modern retail, which uses the same addon API.
+
+Play **your own copy of Warcraft II** (its real maps, units, buildings and terrain art) inside World of Warcraft. The game opens when you take a flight path and pauses when you land.
+
+The addon contains no Warcraft II files. A one-time converter reads the game you own and generates the art and maps on your PC.
+
+## Setup (one time)
+
+1. **Install the addon.** Copy the `TidesAloft` folder into
+   `World of Warcraft\_forever_\Interface\AddOns\`
+   (create `Interface\AddOns` if it isn't there yet; launch Forever once first so the folder exists).
+   This is the Forever folder, not `_classic_era_` or `_retail_`.
+
+2. **Install Python 3** if you don't have it: <https://www.python.org/downloads/>
+   (on the installer's first screen, tick "Add python.exe to PATH").
+
+3. **Run the converter on your Warcraft II folder.** The easiest way is to open the addon's `tools` folder and double-click **`Convert Warcraft II.bat`**. It finds a standard Warcraft II: Remastered install by itself, or asks you to paste the folder. (To find it, open the Battle.net app, select Warcraft II, click the gear icon, choose *Show in Explorer*, and copy the address bar.) The window stays open until you press Enter, so you can read the result.
+
+   You can also run it from Command Prompt:
+
+   ```
+   py "C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\TidesAloft\tools\war2convert.py" "C:\path\to\Warcraft II"
+   ```
+
+   It works with Warcraft II: Remastered, the Battle.net Edition (Battle.net or GOG) and the original DOS CD. It takes a few minutes (longer the first time, for the movies) and writes the `Art`, `Data`, `Sounds` and `Movies` folders inside the addon. Everything it reports is also saved to `tools\converter_log.txt`; send that file to whoever is helping you.
+
+   **Sound, music and movies** need FFmpeg, so run this once first in Command Prompt: `py -m pip install imageio-ffmpeg`
+
+   **Movies** are turned into flip-books WoW can show (WoW can't play video): 15 pictures a second with the original soundtrack, in the same picture format as the rest of the art. They take about 3 GB. To redo only the movies, double-click `Convert Warcraft II.bat` and choose *3*. After converting, restart WoW completely: WoW only finds new picture files when it starts.
+
+4. Log in to WoW (or type `/reload`).
+
+## Updating from an older version
+
+**Playing on another PC without Warcraft II:** on the PC that has Warcraft II (after converting), double-click `tools\Copy to Another PC.bat`. It packs the addon *and* your converted files into `TidesAloft-portable.zip` on your Desktop and checks it. On the other PC, unzip that into `World of Warcraft\_forever_\Interface\AddOns\` (so you get `AddOns\TidesAloft\TidesAloft.toc`). Don't run the converter there; it isn't needed.
+
+**Minimap button:** left-click opens or closes the game, right-click gives a menu (continue, options, full screen, open on flights, mute, hide the button), drag moves it around the minimap. `/tides minimap` brings it back if hidden. Tides Aloft is also in WoW's addon list next to the minimap.
+
+**From 1.0 or later:** unzip the update over your `TidesAloft` folder and let it replace files. Your converted files are kept.
+
+**From 0.8 or earlier to 1.0:** unzip the update over your `TidesAloft` folder, then run `Convert Warcraft II.bat` once more and choose *Convert again*. That adds the movies, the act title pictures and the campaign endings.
+
+**From 0.3 or earlier:** delete the old folder, copy in the new one and run the converter again (step 3). Version 0.4 and later pull Warcraft II's own interface art from your files.
+
+## Playing
+
+- **Take a flight path.** The window opens on the Warcraft II main menu. Choose *Human Campaign*, *Orc Campaign*, *Beyond the Dark Portal* or *Custom Game*.
+- **Land.** The window hides, and the game is saved and paused. It continues on your next flight. *Continue* on the main menu also brings it back, even after logging out.
+- **Save and load whenever you like.** *Menu (F10) → Save* keeps the game under a name of your choosing, in up to 10 slots (saving under an existing name asks first). *Menu → Load* or *Load Game* on the main menu brings any of them back, camera and all. Each slot shows its map and time played; *Delete* asks twice. These are separate from the automatic save on landing.
+- **F11** (or *Options → Display*, or `/tides full`) switches to **full screen**: the game fills your WoW screen like the original, the monitor edges become the scroll edges, and the mouse is locked to the screen while it's up. F11 again goes back to the window.
+- `/tides` opens or closes the window. `/tides auto` turns opening on flights on or off. `/tides scale auto|1|2|3|4|fill` sets the pixel scale, `/tides cursor` turns the Warcraft II mouse cursors on or off, `/tides perf` shows the frame rate and frame time, `/tides enemies` lists the enemy units still left in a game (handy when a "destroy everything" mission won't end), and `/tides reset` restores the default size.
+
+**The monitor.** The game sits inside a retro CRT monitor. Drag it by the casing, resize it with the grip at the bottom-right of the casing, and press the power button to switch it off (the game pauses and the screen collapses to a line, like an old CRT). The LED is green while the game runs and amber when it's paused or in a menu. *Options → Monitor* picks beige, charcoal or black, or *Off* for a plain window. Scanlines and the power-off effect are optional too.
+
+**Crisp pixels.** Units and tiles are drawn at a whole multiple of their original size on your screen's real pixels (2x on 1440p, 3x on 4K, 1x on 1080p), so they stay sharp at any resolution and UI scale. *Options → Pixel Scale* lets you pick 1x–4x, or *Fill* to stretch the game to the window (softer). Movement is smoothed between game steps, so it looks fluid at any refresh rate.
+
+**The screen** is laid out like the original: the minimap, the selected unit's panel and the command buttons on the left, resources across the top, and the status line along the bottom. Hover a button to see its name, hotkey and cost on the status line. More map is shown as the window grows, just as Warcraft II showed more map at higher resolutions.
+
+**Campaigns:** each act opens with its title card and (from Act II) its cinematic, and each mission with its briefing on the original background art, with narration and the story scrolling. Finishing a campaign plays its closing cinematic, then the ending scroll with the victory narration. The Warcraft II intro plays the first time you open the game; replay it from the minimap button's menu or with `/tides intro`. A click anywhere on the monitor, Esc, Space or Enter skips a movie. During a movie, the arrow keys, + and -, or the mouse wheel set its volume; *Options → Movie Volume* does the same. Movies play through WoW's Dialog channel, set to that volume only while the game window is open. *Menu (F10) → Scenario Objectives* shows your goals. After a mission you get the original results screen, with your rank and statistics. *Continue* moves on to the next mission. Completed missions are marked with a star in the mission list.
+
+**Controls:** the classic Warcraft II controls.
+- Left-click or drag to select (up to 9 units). Shift adds or removes units. Double-click or Ctrl-click a unit to select every unit of that type on screen.
+- Right-click is the smart command: move, attack, mine, chop, drill oil, repair, board a transport, or set a building's rally point.
+- Hotkeys are the highlighted letters. Esc or right-click cancels targeting or placement.
+- F10 opens the game menu, which pauses the game. Ctrl+1–9 sets a control group, 1–9 recalls it, Space jumps to the selection. **Pause** (or **Alt+P**) pauses and resumes; while paused the clock shows *Paused* and the monitor LED turns amber. The minimap button's menu also has a Paused tick box.
+- **Scrolling:** push the mouse against an edge of the screen, the panel side included, like the original (it speeds up the longer you hold it). Going past the edge onto the monitor casing keeps it scrolling. Buttons and the minimap at the edge take the mouse first, as in Warcraft II. Or use the arrow keys, turn on **WASD scrolling** in Options, roll the mouse wheel (Shift+wheel scrolls sideways), hold the middle mouse button and drag, turn on right-drag panning, or click and drag on the minimap. With WASD on, hold Shift to use W, A, S or D as command hotkeys.
+- **Camera bookmarks:** Ctrl+F2/F3/F4 saves the view, F2/F3/F4 jumps back. Backspace jumps to the last "we're under attack" alert.
+- **Options** (on the main menu or in the game menu): effects and music volume, edge/WASD/right-drag scrolling, scroll speed, health bars, Warcraft II cursors, pixel scale, monitor colour, scanlines, power effect, opening on flights, and Human or Orc menus.
+
+**Volume:** Tides Aloft has its own effects and music volume. Effects play through WoW's Ambience channel and the music replaces WoW's zone music. The addon sets those two volumes only while the window is open, then puts your own settings back when you close it or log out.
+
+If the mouse pointer turns into a black square over the window, your client didn't accept the Warcraft II cursor. Type `/tides cursor` to switch back to WoW's pointer.
+
+## What's in the game
+
+- **All units and buildings for both races**: workers, melee, archers and rangers, knights, paladins, ogres and ogre-mages, mages and death knights, ballistas and catapults, sappers and dwarves, gnomish flyers and zeppelins, gryphons and dragons, and the full navy: tankers, destroyers, transports, battleships, juggernauts, submarines and turtles.
+- **Oil**: shipyards, oil platforms, refineries and foundries. Shipyards, foundries and refineries stand in the water against the shore, as in Warcraft II.
+- **Transports**: right-click a transport with land units selected (or right-click your units with the transport selected) and the transport sails to the nearest shore to pick them up while they walk to meet it. Right-click a shore with the loaded transport to land them there, or use *Unload*.
+- **Upgrades and research**: weapons, armour, arrows, ship upgrades, ranger and berserker training, every spell, town hall → keep → castle, and watch tower → guard/cannon tower.
+- **Spells**: healing, exorcism, holy vision, fireball, flame shield, slow, invisibility, polymorph, blizzard, eye of Kilrogg, bloodlust, runes, haste, death coil, unholy armour, raise dead, whirlwind and death and decay, plus the demolition squads.
+- **Campaigns are played in order**, as in Warcraft II: *Human Campaign* (or Orc, or Beyond the Dark Portal) continues at the first mission you haven't won, each victory leads straight into the next mission, and *New Campaign* starts over from mission 1 (it asks first).
+- **Computer players behave as the map says**: in campaigns, players the original map marks as passive (guard camps and garrisons) never send attacks; they fight whatever comes near them. Data converted before 0.8.2 doesn't carry that setting, so a campaign player that starts with no town hall and no workers is treated as a garrison. Re-running the converter gives the exact settings. In custom games, the opponents you choose always play to win, with their first attack after about 4 minutes.
+- **Demolition squads and goblin sappers** blow up like the original: everything within 3 tiles that isn't flying takes 400 damage (your own units too), and walls, rock and trees in that circle are cleared.
+- **Gathering at Warcraft II's pace**: chopping a load of wood takes about 40 seconds, workers spend 5 seconds inside a gold mine, and they go *into* the town hall for 5 seconds to drop off their load, then come out on the side facing their work. A worker inside a town hall that's destroyed dies with it. Thin strips of forest can lose two trees per chop, because Warcraft II has no tile for a lone tree in a one-tile-thick strip.
+- **Siege fire like the original**: catapults, ballistas, cannons, gryphon hammers and dragon breath land where the target stood when they fired, so units that keep moving dodge the full hit. The blast also hits the tiles next to it for about a quarter damage, and it hurts your own units too. Arrows and axes always hit.
+- **Fog of war** on the map and the minimap (can be turned off in the menu).
+- **Campaign missions** with their own victory and defeat conditions, briefings, narration and objectives. Rescuable units are included.
+- **Computer opponents** that expand their tech tree, upgrade, mix armies and go naval on island maps.
+- **Destruction like the original**: buildings, wall sections, catapults and ballistas go up in an explosion. A destroyed building leaves smoking rubble that settles and clears after about 13 seconds, and ships sink before leaving wreckage.
+- **The fallen stay on the field**: a unit that dies falls and lies there, then leaves a body that decays over about half a minute, as in Warcraft II (death knights can raise skeletons from them).
+- **Groups line up like the original**: send several units to one spot and they stand shoulder to shoulder in a line across it, as they arrive, rather than in a clump.
+- Burning damaged buildings, rubble, corpses, projectiles and explosions, unit voices, combat sounds, and music for each race.
+- Save and continue across flights and logouts, plus 10 named save slots.
+- **Walls** have 40 hit points and armor 20, as in Warcraft II: select units, press Attack and click a wall to knock it down (catapults and ballistas damage walls they land on). Below half they show as broken, and at 0 they leave rubble you can walk over. The computer breaks through walls that shut it out.
+- **Fog of war** works like Warcraft II's: each unit sees the same shape it did there, sight follows every step, unexplored ground is black and ground out of sight is dimmed. *Options → Fog Style* picks *Classic* (hard rounded edges with evenly darkened ground, the default), *Smooth* (soft, wavy edges like Remastered) or *Dithered* (the DOS game's checkerboard of black pixels). Your units only pick fights with enemies you can see.
+- **Custom games** with Warcraft II's settings: your race, starting resources (Map Default, Low, Medium, High), units (Map Default or One Peasant Only), 1–7 opponents, game type (Map Default, Free for All, Top vs Bottom, Left vs Right, where you share a side with the computers on your half), game speed and fog of war.
+
+This is a re-creation of the game's rules from the Wargus scripts, so expect some differences from the original in balance and AI behaviour. Please report anything that looks wrong.
+
+## Notes for WoW: Forever
+
+- Forever runs on the modern addon API, with the same restrictions as Midnight. Tides Aloft uses only basic UI functions (frames, textures, the flight-path check), none of which those restrictions cover, and it reads no combat data.
+- If the addon list says "out of date" after a Forever patch, tick "Load out of date AddOns", or add the new number to the `## Interface:` line in `TidesAloft.toc` (type `/dump select(4, GetBuildInfo())` in game to see it).
+
+## If something looks wrong
+
+Type `/console scriptErrors 1`, reproduce the problem, and copy the error text. Most problems come from data converted by an older version (run the converter again) or an old WoW session (`/reload`).
+
+## Credits & license
+
+The file formats, tile tables and unit stats come from the
+[Wargus](https://github.com/Wargus/wargus) project (GPL-2, © the Stratagus Project). Tides Aloft is released under the GPL-2 as well.
+Warcraft II is © Blizzard Entertainment. Use the converter only on a copy you own, and don't redistribute the generated `Art`/`Data` folders.

@@ -1,0 +1,9 @@
+# Your own converted Warcraft II files: made on your PC by the converter,
+# never uploaded
+Data/
+Art/
+Sounds/
+Movies/
+tools/converter_log.txt
+__pycache__/
+*.pyc
