@@ -34,7 +34,7 @@ function S.HeroTick(R, dt)
     if h.moving then R.momentum = min(1, (R.momentum or 0) + dt / 3)
     else R.momentum = max(0, (R.momentum or 0) - dt * 2) end
   elseif p == "ricochet" then
-    if h.hp < h.maxhp * 0.5 and h.hp > 0 then h.hp = min(h.maxhp, h.hp + 0.8 * dt) end
+    if h.hp < h.maxhp * 0.5 and h.hp > 0 then S.Heal(R, 0.8 * dt) end
   end
   -- the death knight's skeletons
   local A = R.allies
@@ -92,7 +92,7 @@ function S.HeroKill(R, e)
     if #R.lust < 30 then R.lust[#R.lust + 1] = R.t + 5 end
   elseif p == "unholy" then
     local h = R.hero
-    h.hp = min(h.maxhp, h.hp + 0.4)
+    S.Heal(R, 0.4)
     R.raise = (R.raise or 0) + 1
     if R.raise >= 25 then
       R.raise = 0

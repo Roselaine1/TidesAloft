@@ -206,6 +206,16 @@ function S.Spawn(R, kind, x, y, hpMul)
   return e
 end
 
+-- Nightmare and up: all healing is halved
+function S.HealMul(R) return (R.tier or 1) >= 5 and 0.5 or 1 end
+
+-- the only way health goes up during a run
+function S.Heal(R, n)
+  local h = R.hero
+  if not n or n <= 0 or h.hp <= 0 then return end
+  h.hp = min(h.maxhp, h.hp + n * S.HealMul(R))
+end
+
 -- gold found this run (what goes home): R.gold is the same number, shown in the HUD
 local function AddGold(R, n)
   R.gold = R.gold + n
@@ -251,6 +261,10 @@ function S.Hurt(R, e, dmg)
     DropPickup(R, e.x, e.y, "xp", S.TIER_XP[e.tier] or 1)
     if random() < S.GOLD_DROP.chance * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier * S.GOLD_DROP.perTier) end
     if e.elite then DropPickup(R, e.x, e.y - 0.3, "chest", e.tier) end
+    -- Nightmare and up: one in six of the dead burst a moment later
+    if (R.tier or 1) >= 5 and not e.boss and random() < 1 / 6 then
+      S.Danger(R, e.x, e.y, 1.2, 1.0, 8 + floor(R.t / 60), 0, "burst")
+    end
     if not R.magnetOut and R.t - (R.lastMagnet or -1e9) >= S.MAGNET_GAP and random() < S.MAGNET_CHANCE * e.tier then
       R.magnetOut = true
       DropPickup(R, e.x, e.y + 0.3, "magnet", 1)
@@ -567,7 +581,7 @@ local function Apply(R, ch)
   elseif ch.type == "gold" then
     AddGold(R, ch.level)
   elseif ch.type == "heal" then
-    R.hero.hp = min(R.hero.maxhp, R.hero.hp + ch.level)
+    S.Heal(R, ch.level)
   end
 end
 
@@ -612,7 +626,9 @@ end
 ---------------------------------------------------------------------------
 local function SpawnWave(R, dt)
   local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
-  R.spawnAcc = R.spawnAcc + w.perSecond * (R.T and R.T.spawnMul or 1) * dt
+  -- Doom's overtime: the last wave, 10% stronger and denser every minute past 15:00
+  local grow = R.t > S.RUNTIME and 1.1 ^ floor((R.t - S.RUNTIME) / 60 + 1) or 1
+  R.spawnAcc = R.spawnAcc + w.perSecond * grow * (R.T and R.T.spawnMul or 1) * dt
   local h = R.hero
   local foes = R.H.foes
   while R.spawnAcc >= 1 do
@@ -629,7 +645,7 @@ local function SpawnWave(R, dt)
       x, y = Clamp(h.x + cos(a) * S.RING), Clamp(h.y + sin(a) * S.RING)
       if (x - h.x) ^ 2 + (y - h.y) ^ 2 > 64 then break end
     end
-    S.Spawn(R, kind, x, y, w.hpMul)
+    S.Spawn(R, kind, x, y, w.hpMul * grow)
   end
 end
 
@@ -655,6 +671,10 @@ local function MoveEnemies(R, dt)
       e.charge = e.charge - dt
       charging = true
       if e.charge <= 0 then e.charge = nil; e.atkT = 0 end
+    elseif e.boss and d < S.BOSS.slamRange and (e.slamCD or 0) <= 0 then
+      e.charge, e.slamCD = S.BOSS.slamDelay, S.BOSS.slamCD
+      S.Danger(R, e.x + dx * 0.5, e.y + dy * 0.5, S.BOSS.slamRadius, S.BOSS.slamDelay, 25 + 2 * floor(R.t / 60), 0, e.kind)
+      charging = true
     elseif e.tier == 3 and not e.ranged and d < S.SLAM.range and (e.slamCD or 0) <= 0 then
       e.charge, e.slamCD = S.SLAM.delay, S.SLAM.cd + random() * 2
       local reach = min(d, 1.2) / max(d, 0.001)
@@ -731,7 +751,7 @@ local function MoveHero(R, dt)
       h.dashStep, h.dashEnd = nil, nil
       if e then e(R) end
     end
-    if R.regen > 0 then h.hp = min(h.maxhp, h.hp + R.regen * dt) end
+    if R.regen > 0 then S.Heal(R, R.regen * dt) end
     return
   end
   local mx, my = R.move.x or 0, R.move.y or 0
@@ -761,7 +781,7 @@ local function MoveHero(R, dt)
   end
   if h.atkT then h.atkT = h.atkT + dt; if h.atkT > max(0.3, SeqLen(h.u, "Attack")) then h.atkT = nil end end
   if h.flash then h.flash = h.flash - dt; if h.flash <= 0 then h.flash = nil end end
-  if R.regen > 0 then h.hp = min(h.maxhp, h.hp + R.regen * dt) end
+  if R.regen > 0 then S.Heal(R, R.regen * dt) end
 end
 
 -- an elite's chest: one item, rarer as the run goes on, and some gold
@@ -775,8 +795,7 @@ function S.OpenChest(R, tier)
   return it
 end
 
--- an elite: the current wave's toughest kind, much tougher, from the spawn ring
-function S.SpawnElite(R)
+local function Toughest(R)
   local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
   local foes, best, bt = R.H.foes, nil, -1
   for _, slot in ipairs(w.kinds) do
@@ -784,6 +803,27 @@ function S.SpawnElite(R)
     local t = S.ENEMIES[k].tier
     if t > bt then best, bt = k, t end
   end
+  return best, w
+end
+
+-- a boss: "mini" (Warlord and up, every 3 minutes) or "final" (Doom, at 15:00)
+S.BOSS = {mini = {hp = 4, size = 1.5}, final = {hp = 20, size = 2.0},
+          slamRange = 3, slamRadius = 2.2, slamDelay = 1.2, slamCD = 5, barrageGap = 15}
+function S.SpawnBoss(R, kind)
+  local best, w = Toughest(R)
+  local B = S.BOSS[kind]
+  local h = R.hero
+  local a = random() * 2 * PI
+  local e = S.Spawn(R, best, h.x + cos(a) * S.RING, h.y + sin(a) * S.RING, (w.hpMul or 1) * S.ELITE.hpMul * B.hp)
+  e.elite, e.boss, e.size, e.slamCD = true, kind, B.size, 2
+  if kind == "final" then R.finalBoss, R.nextBossBarrage = e, R.t + S.BOSS.barrageGap end
+  if S.OnBoss then S.OnBoss(R, e) end
+  return e
+end
+
+-- an elite: the current wave's toughest kind, much tougher, from the spawn ring
+function S.SpawnElite(R)
+  local best, w = Toughest(R)
   local h = R.hero
   local a = random() * 2 * PI
   local first
@@ -913,6 +953,15 @@ local function Step(R, dt)
     R.nextElite = R.nextElite + S.ELITE.gap
     S.SpawnElite(R)
   end
+  if (R.tier or 1) >= 4 and R.t >= (R.nextBoss or 180) and (R.nextBoss or 180) <= 720 then
+    R.nextBoss = (R.nextBoss or 180) + 180
+    S.SpawnBoss(R, "mini")
+  end
+  if (R.tier or 1) >= 6 and R.t >= S.RUNTIME and not R.finalBoss then S.SpawnBoss(R, "final") end
+  if R.finalBoss and not R.finalBoss.dead and R.t >= R.nextBossBarrage then
+    R.nextBossBarrage = R.t + S.BOSS.barrageGap
+    S.Barrage(R)
+  end
   if R.t >= R.nextBarrage then
     local lo, hi = S.BARRAGE.gapMin, S.BARRAGE.gapMax
     if (R.tier or 1) >= 3 then lo, hi = 22, 30 end   -- Champion and up: catapults fire more often
@@ -950,7 +999,7 @@ local function CheckEnd(R)
   if R.hero.hp <= 0 and R.secondWind and not R.windUsed then
     -- Second Wind: back up once, at half health, with a moment nothing can touch you
     R.windUsed = true
-    R.hero.hp = floor(R.hero.maxhp * 0.5)
+    R.hero.hp = max(1, floor(R.hero.maxhp * 0.5 * S.HealMul(R)))
     R.hero.safe = R.t + 2
     AddFx(R, {kind = "boom", x = R.hero.x, y = R.hero.y, life = 0.6, missile = "missile-heal-effect"})
     if S.OnSecondWind then S.OnSecondWind(R) end
@@ -959,6 +1008,8 @@ local function CheckEnd(R)
   if R.hero.hp <= 0 then
     R.hero.hp = 0
     R.over = "defeat"
+  elseif (R.tier or 1) >= 6 then
+    if R.finalBoss and R.finalBoss.dead then R.over = "victory" end   -- Doom: only the boss's death wins
   elseif R.t >= S.RUNTIME - 1e-9 then
     R.over = "victory"
   end
