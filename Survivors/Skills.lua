@@ -70,7 +70,7 @@ end
 
 -- Arrows: the nearest foes; +1 arrow at 3 and 6; pierce one at 5
 K.arrows.cd = function(l) return 0.95 - 0.045 * (l - 1) end
-K.arrows.info = function(l) return ("%d arrow%s, %d damage"):format(1 + (l >= 3 and 1 or 0) + (l >= 6 and 1 or 0), l >= 3 and "s" or "", 9 + 3 * (l - 1)) end
+K.arrows.info = function(l) return ("%d arrow%s, %d damage"):format(1 + (l >= 3 and 1 or 0) + (l >= 6 and 1 or 0), l >= 3 and "s" or "", 10 + 4 * (l - 1)) end
 K.arrows.fire = function(R, l)
   local h = R.hero
   local n = 1 + (l >= 3 and 1 or 0) + (l >= 6 and 1 or 0) + (R.projBonus or 0)
@@ -79,7 +79,7 @@ K.arrows.fire = function(R, l)
   if #targets == 0 then return false end
   for i = 1, n do
     local t = targets[(i - 1) % #targets + 1]
-    S.ShootAt(R, t.x, t.y, 12, {dmg = Dmg(R, 9 + 3 * (l - 1)), pierce = l >= 5 and 1 or 0, life = 1.0,
+    S.ShootAt(R, t.x, t.y, 12, {dmg = Dmg(R, 10 + 4 * (l - 1)), pierce = l >= 5 and 1 or 0, life = 1.0,
                                 missile = "missile-arrow", radius = 0.25, kind = "arrow"})
   end
   Sfx("bow throw", true)
@@ -192,18 +192,18 @@ K.club.fire = function(R, l)
 end
 
 -- Chain Lightning: the nearest foe, then jumps to others nearby
-K.lightning.cd = function(l) return 1.6 - 0.07 * (l - 1) end
-K.lightning.info = function(l) return ("%d damage, jumps to %d more"):format(18 + 5 * (l - 1), 2 + floor(l / 2)) end
+K.lightning.cd = function(l) return 1.45 - 0.065 * (l - 1) end
+K.lightning.info = function(l) return ("%d damage, jumps to %d more"):format(20 + 7 * (l - 1), 2 + floor(l / 2)) end
 K.lightning.fire = function(R, l)
   local h = R.hero
   local t = S.Nearest(R, h.x, h.y, 8)
   if not t then return false end
-  local hit, dmg = {}, Spell(R, 18 + 5 * (l - 1))
+  local hit, dmg = {}, Spell(R, 20 + 7 * (l - 1))
   for _ = 0, 2 + floor(l / 2) do
     hit[t] = true
     S.Hurt(R, t, dmg)
     S.AddFx(R, {kind = "boom", x = t.x, y = t.y, life = 0.3, missile = "missile-lightning"})
-    t = S.Nearest(R, t.x, t.y, 4, hit)
+    t = S.Nearest(R, t.x, t.y, 5, hit)
     if not t then break end
   end
   Sfx("lightning")

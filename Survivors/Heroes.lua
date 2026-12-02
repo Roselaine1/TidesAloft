@@ -18,7 +18,7 @@ end
 ---------------------------------------------------------------------------
 -- spells grow with the mage's level
 function S.SpellMul(R)
-  if R.H.passive == "arcane" then return 1 + 0.02 * (R.level or 1) end
+  if R.H.passive == "arcane" then return 1 + 0.03 * (R.level or 1) end
   return 1
 end
 
@@ -34,7 +34,7 @@ function S.HeroTick(R, dt)
     if h.moving then R.momentum = min(1, (R.momentum or 0) + dt / 3)
     else R.momentum = max(0, (R.momentum or 0) - dt * 2) end
   elseif p == "ricochet" then
-    if h.hp < h.maxhp * 0.5 and h.hp > 0 then h.hp = min(h.maxhp, h.hp + 2 * dt) end
+    if h.hp < h.maxhp * 0.5 and h.hp > 0 then h.hp = min(h.maxhp, h.hp + 0.8 * dt) end
   end
   -- the death knight's skeletons
   local A = R.allies
@@ -74,7 +74,7 @@ function S.HeroRecalc(R)
   if p == "shieldwall" then
     h.armor = h.armor + floor((R.level or 1) / 3)
   elseif p == "bloodlust" then
-    R.cdMul = max(0.3, R.cdMul * (1 - 0.01 * min(30, R.lust and #R.lust or 0)))
+    R.cdMul = max(0.3, R.cdMul * (1 - 0.015 * min(30, R.lust and #R.lust or 0)))
   elseif p == "momentum" then
     R.dmgMul = R.dmgMul * (1 + 0.5 * (R.momentum or 0))
   end
@@ -92,9 +92,9 @@ function S.HeroKill(R, e)
     if #R.lust < 30 then R.lust[#R.lust + 1] = R.t + 5 end
   elseif p == "unholy" then
     local h = R.hero
-    h.hp = min(h.maxhp, h.hp + 1)
+    h.hp = min(h.maxhp, h.hp + 0.4)
     R.raise = (R.raise or 0) + 1
-    if R.raise >= 15 then
+    if R.raise >= 25 then
       R.raise = 0
       local a = random() * 2 * PI
       local u = R_.units["unit-skeleton"]
@@ -258,11 +258,11 @@ end
 -- what the town's hero cards say
 S.PASSIVE_INFO = {
   shieldwall = {name = "Shield Wall", desc = "Blocks a hit every 6 s; +1 armor every 3 levels"},
-  bloodlust  = {name = "Bloodlust", desc = "Each kill: +1% attack speed for 5 s, up to +30%"},
+  bloodlust  = {name = "Bloodlust", desc = "Each kill: +1.5% attack speed for 5 s, up to +45%"},
   eagleeye   = {name = "Eagle Eye", desc = "Arrows +3% damage per tile away; +1 arrow at levels 5 and 10"},
   ricochet   = {name = "Ricochet", desc = "Axes bounce once more, harder each bounce; regenerates below half health"},
   momentum   = {name = "Momentum", desc = "Keep moving: up to +50% damage after 3 s"},
   ogrehide   = {name = "Ogre Hide", desc = "+60 health and +2 max health per level"},
-  arcane     = {name = "Arcane Power", desc = "Spells +2% damage per level"},
-  unholy     = {name = "Unholy", desc = "Kills heal; every 15 kills a skeleton fights for you"},
+  arcane     = {name = "Arcane Power", desc = "Spells +3% damage per level"},
+  unholy     = {name = "Unholy", desc = "Kills heal; every 25 kills a skeleton fights for you"},
 }
