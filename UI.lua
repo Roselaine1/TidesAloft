@@ -4535,7 +4535,8 @@ local function BuildScreens()
   field.units = NewPool(actors, "ARTWORK")
   field.masks = NewPool(actors, "ARTWORK")
   field.fx = NewPool(actors, "OVERLAY")
-  field.bars = NewPool(actors, "OVERLAY", 2)
+  field.bars = NewPool(actors, "OVERLAY", 2)     -- bar backings
+  field.barsFg = NewPool(actors, "OVERLAY", 4)   -- bar fills, always above their backing
   BuildHUD(scr.stage)
   BuildLevelUp(scr.stage)
   pause = Overlay(scr.stage, 340, 200)
@@ -4755,7 +4756,7 @@ local function Bar(px, py, w, frac, r, g, b)
   local bg = Use(field.bars)
   bg:SetColorTexture(0, 0, 0, 0.8); bg:SetSize(w + 2, 5)
   bg:ClearAllPoints(); bg:SetPoint("TOPLEFT", field, "TOPLEFT", floor(px - w / 2 - 1), -floor(py)); bg.px = nil
-  local fg = Use(field.bars)
+  local fg = Use(field.barsFg)
   fg:SetColorTexture(r, g, b, 1); fg:SetSize(max(1, w * frac), 3)
   fg:ClearAllPoints(); fg:SetPoint("TOPLEFT", field, "TOPLEFT", floor(px - w / 2), -floor(py) - 1); fg.px = nil
 end
@@ -4840,7 +4841,7 @@ local function DrawWorld(R)
   end
   Finish(field.fx)
   Bar(IX(h) * 32 - camX, IY(h) * 32 - camY + 18, 32, max(0, h.hp / h.maxhp), 0.16, 0.8, 0.16)
-  Finish(field.bars)
+  Finish(field.bars); Finish(field.barsFg)
 end
 
 -- the map spot under the cursor
