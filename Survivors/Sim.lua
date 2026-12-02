@@ -159,10 +159,10 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   }
   -- talents add to the gear's stats; their rules set up the run
   if P and S.TalentStats then
-    for k, v in pairs(S.TalentStats(P)) do R.gear[k] = (R.gear[k] or 0) + v end
-    R.rerolls, R.banishes = S.TalentRule(P, "rerolls"), S.TalentRule(P, "banishes")
-    R.secondWind = S.TalentRule(P, "secondwind") > 0
-    R.lossShare = (S.LOSS_GOLD or 0.25) + 0.10 * S.TalentRule(P, "salvage")
+    for k, v in pairs(S.TalentStats(P, heroKind)) do R.gear[k] = (R.gear[k] or 0) + v end
+    R.rerolls, R.banishes = S.TalentRule(P, "rerolls", heroKind), S.TalentRule(P, "banishes", heroKind)
+    R.secondWind = S.TalentRule(P, "secondwind", heroKind) > 0
+    R.lossShare = (S.LOSS_GOLD or 0.25) + 0.10 * S.TalentRule(P, "salvage", heroKind)
   end
   R.rerolls, R.banishes = R.rerolls or 0, R.banishes or 0
   R.rerollsMax, R.banishesMax = R.rerolls, R.banishes

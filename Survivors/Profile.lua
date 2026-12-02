@@ -76,8 +76,6 @@ function S.Profile()
   st.bestTime = type(st.bestTime) == "table" and st.bestTime or {}
   P.stats = st
   P.unlocks = type(P.unlocks) == "table" and P.unlocks or {}
-  P.talents = type(P.talents) == "table" and P.talents or {}
-  P.talentSpent = type(P.talentSpent) == "number" and P.talentSpent or 0
   if S.Unlocked and not S.Unlocked(P, "hero:" .. P.hero) then P.hero = "footman" end
   -- the difficulty ladder: wins per hero and tier, and the last tier picked
   local tw = {}
@@ -90,6 +88,16 @@ function S.Profile()
   end
   P.tierWins = tw
   if not (type(P.tier) == "number" and S.TIERS[P.tier] and S.TierUnlocked(P, P.tier)) then P.tier = 1 end
+  -- release 2: gold talents become build talents. The gold comes back in full; old wins
+  -- with no hero recorded count as one Normal win for the Footman
+  if P.talentsV ~= 2 then
+    P.gold = P.gold + (type(P.talentSpent) == "number" and floor(P.talentSpent) or 0)
+    P.talents, P.talentSpent = nil, nil
+    if (P.wins or 0) > 0 and next(P.tierWins) == nil then P.tierWins.footman = {[1] = true} end
+    P.talentsV = 2
+  end
+  P.rebuildPaid = nil
+  if S.RepairBuilds then S.RepairBuilds(P) end
   P.ok = nil
   repaired[P] = true
   return P
