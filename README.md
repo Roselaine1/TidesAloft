@@ -118,7 +118,7 @@ If the mouse pointer turns into a black square over the window, your client didn
 | Korgath Bladefist (Blademaster) | Whirlwind | Bladefist: +15% crit chance | Bladestorm: three seconds of spinning steel |
 | Deathwing (Black Dragon) | Dragon Breath | Aspect of Death: 15% less damage, flies over cursed ground | Cataclysm: fire all around you |
 
-The heroes tab splits them into **Alliance** and **Horde**. The last six are unlocked by challenges (win Veteran, Champion and Nightmare; win with three heroes; reach level 30; slay 20,000 foes).
+The heroes tab splits them into **Alliance** and **Horde**. Everyone but Danath and Grom is unlocked by a challenge, and the later ones take many runs: win as Danath or Grom, win Veteran, Champion, Warlord and Doom, win with five heroes, reach level 40 and 60, slay 25,000 and 100,000 foes.
 
 Abilities aim where you're walking with the keys, or at the mouse cursor. Hover over any skill, passive or your Space readout during a run, any item on the results screen, or any item in town, to see what it does.
 
