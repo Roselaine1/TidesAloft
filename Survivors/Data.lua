@@ -1,0 +1,80 @@
+-- TidesAloft Survivors: content tables (heroes, skills, passives, enemies, waves)
+local ADDON, ns = ...
+local S = ns.SURV or {}
+ns.SURV = S
+
+S.ARENA = 96          -- arena is ARENA x ARENA tiles
+S.STEP = 0.05         -- fixed simulation step
+S.MAXSTEPS = 5        -- at most this many steps per Tick call
+S.CAP = 400           -- live enemy cap
+S.RING = 14           -- spawn ring radius (tiles from the hero)
+S.RUNTIME = 900       -- 15:00 alive is a victory
+S.HERO_HP = 120
+
+-- heroes: WC2 unit, starting skill, the enemies they face
+S.HEROES = {
+  footman = {race = "human", unit = "unit-footman", skill = "sword", name = "Footman", icon = "icon-footman",
+             foes = {"peon", "grunt", "axethrower", "ogre", "skeleton"}},
+  grunt   = {race = "orc", unit = "unit-grunt", skill = "axes", name = "Grunt", icon = "icon-grunt",
+             foes = {"peasant", "footman", "archer", "knight", "skeleton"}},
+}
+
+-- enemies: WC2 unit, tier (1 fodder, 2 soldier, 3 brute), XP dropped
+S.ENEMIES = {
+  peon       = {unit = "unit-peon", tier = 1}, peasant = {unit = "unit-peasant", tier = 1},
+  skeleton   = {unit = "unit-skeleton", tier = 1},
+  grunt      = {unit = "unit-grunt", tier = 2}, footman = {unit = "unit-footman", tier = 2},
+  axethrower = {unit = "unit-axethrower", tier = 2}, archer = {unit = "unit-archer", tier = 2},
+  ogre       = {unit = "unit-ogre", tier = 3}, knight = {unit = "unit-knight", tier = 3},
+}
+S.TIER_XP = {1, 3, 10}
+S.TIER_SPEED = {1.0, 0.9, 0.85}   -- multiplier on the unit's own walk speed (fodder keeps up, brutes lag)
+
+-- skills: max level 8; numbers per level are in Skills.lua
+S.SKILLS = {
+  sword     = {name = "Sword", icon = "icon-sword1", max = 8, desc = "Slashes the foes in front of you."},
+  axes      = {name = "Throwing Axes", icon = "icon-throwing-axe1", max = 8, desc = "Throws axes that bounce once."},
+  arrows    = {name = "Arrows", icon = "icon-arrow1", max = 8, desc = "Shoots the nearest foe."},
+  fireball  = {name = "Fireball", icon = "icon-fireball", max = 8, desc = "A fireball that bursts on impact."},
+  deathcoil = {name = "Death Coil", icon = "icon-death-coil", max = 8, desc = "A homing coil that pierces foes."},
+  whirlwind = {name = "Whirlwind", icon = "icon-whirlwind", max = 8, desc = "A storm that wanders and shreds."},
+}
+S.SKILL_ORDER = {"sword", "axes", "arrows", "fireball", "deathcoil", "whirlwind"}
+
+-- passives: max level 5; per-level effect
+S.PASSIVES = {
+  armor  = {name = "Thick Hide", icon = "icon-human-shield1", max = 5, per = 1, desc = "+1 armor"},
+  damage = {name = "Sharpened Steel", icon = "icon-sword2", max = 5, per = 0.10, desc = "+10% damage"},
+  haste  = {name = "Haste", icon = "icon-haste", max = 5, per = 0.10, desc = "+10% move speed"},
+  frenzy = {name = "Bloodlust", icon = "icon-bloodlust", max = 5, per = 0.08, desc = "-8% cooldowns"},
+  magnet = {name = "Runes of Gathering", icon = "icon-runes", max = 5, per = 0.75, desc = "+0.75 pickup range"},
+  regen  = {name = "Regeneration", icon = "icon-berserker-regeneration", max = 5, per = 0.3, desc = "+0.3 HP per second"},
+}
+S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen"}
+S.MAXOWNED = 6
+
+-- XP needed to go from level L to L+1
+function S.XPNEED(L)
+  if L < 20 then return 5 + 10 * (L - 1) end
+  return 185 + 13 * (L - 19)
+end
+
+-- waves, one row per minute: which enemies (by slot in the hero's foes list), spawns per second, HP multiplier
+-- foe slots: 1 fodder worker, 2 soldier, 3 ranged, 4 brute, 5 skeleton
+S.WAVES = {
+  {minute = 0,  kinds = {1},          perSecond = 1.0,  hpMul = 1.0},
+  {minute = 1,  kinds = {1, 5},       perSecond = 1.6,  hpMul = 1.0},
+  {minute = 2,  kinds = {1, 2, 5},    perSecond = 2.2,  hpMul = 1.1},
+  {minute = 3,  kinds = {2, 5},       perSecond = 2.8,  hpMul = 1.2},
+  {minute = 4,  kinds = {2, 3, 5},    perSecond = 3.4,  hpMul = 1.3},
+  {minute = 5,  kinds = {1, 2, 3, 4}, perSecond = 4.0,  hpMul = 1.5},
+  {minute = 6,  kinds = {2, 3, 5},    perSecond = 4.8,  hpMul = 1.7},
+  {minute = 7,  kinds = {2, 4, 5},    perSecond = 5.6,  hpMul = 1.9},
+  {minute = 8,  kinds = {2, 3, 4},    perSecond = 6.4,  hpMul = 2.2},
+  {minute = 9,  kinds = {1, 2, 3, 4, 5}, perSecond = 7.2, hpMul = 2.5},
+  {minute = 10, kinds = {2, 3, 4},    perSecond = 8.0,  hpMul = 2.9},
+  {minute = 11, kinds = {3, 4, 5},    perSecond = 9.0,  hpMul = 3.3},
+  {minute = 12, kinds = {2, 4, 5},    perSecond = 10.0, hpMul = 3.8},
+  {minute = 13, kinds = {2, 3, 4},    perSecond = 11.0, hpMul = 4.3},
+  {minute = 14, kinds = {2, 3, 4, 5}, perSecond = 12.0, hpMul = 5.0},
+}

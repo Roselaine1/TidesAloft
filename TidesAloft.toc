@@ -19,6 +19,9 @@ Tiles.lua
 Bezel.lua
 Campaigns.lua
 AIScripts.lua
+Survivors\Data.lua
+Survivors\Sim.lua
+Survivors\Skills.lua
 Core.lua
 Mechanics.lua
 Sound.lua

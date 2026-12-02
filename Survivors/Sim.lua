@@ -1,0 +1,613 @@
+-- TidesAloft Survivors: the arena simulation (no frames; ticked by the view or by tests)
+local ADDON, ns = ...
+local S = ns.SURV
+local R_ = ns.R
+local floor, sqrt, min, max, abs, random = math.floor, math.sqrt, math.min, math.max, math.abs, math.random
+local atan2, cos, sin, PI = math.atan2, math.cos, math.sin, math.pi
+local CYCLE = 1 / 30
+
+---------------------------------------------------------------------------
+-- helpers
+---------------------------------------------------------------------------
+local walkCache = {}
+local function WalkSpeed(u)
+  local s = walkCache[u]
+  if s then return s end
+  local a = R_.anims[u.anim or ""]
+  local w = 0
+  if a and a.Move then for _, f in ipairs(a.Move) do w = w + (f[2] or 0) end end
+  s = w > 0 and 1 / (w * CYCLE) or (u.speed or 10) / 6
+  walkCache[u] = s
+  return s
+end
+S.WalkSpeed = WalkSpeed
+
+local function SeqLen(u, name)
+  local a = R_.anims[u.anim or ""]
+  local seq = a and a[name]
+  if not seq then return 0 end
+  local t = 0
+  for _, f in ipairs(seq) do t = t + max(1, f[2] or 0) end
+  return t * CYCLE
+end
+S.SeqLen = SeqLen
+
+-- WC2 facing 0..7 = N NE E SE S SW W NW from a direction vector
+local function Facing(dx, dy, old)
+  if dx == 0 and dy == 0 then return old or 4 end
+  local a = atan2(dx, -dy)
+  if a < 0 then a = a + 2 * PI end
+  return floor(a / (PI / 4) + 0.5) % 8
+end
+S.Facing = Facing
+
+-- WC2 damage: max(0, basic - armor) + piercing, then 50-100 %
+local function WCDamage(basic, pierce, armor)
+  local d = max(0, (basic or 0) - (armor or 0)) + (pierce or 0)
+  return max(1, floor(d * (0.5 + random() * 0.5) + 0.5))
+end
+S.WCDamage = WCDamage
+
+local function Clamp(v) return max(0.5, min(S.ARENA - 0.5, v)) end
+
+---------------------------------------------------------------------------
+-- spatial grid (cell = 2 tiles), rebuilt each step; linked lists through ent.gnext
+---------------------------------------------------------------------------
+local CELL = 2
+local NC = S.ARENA / CELL
+local function CellOf(x, y)
+  local cx, cy = floor(x / CELL), floor(y / CELL)
+  if cx < 0 then cx = 0 elseif cx >= NC then cx = NC - 1 end
+  if cy < 0 then cy = 0 elseif cy >= NC then cy = NC - 1 end
+  return cy * NC + cx, cx, cy
+end
+
+local function BuildGrid(R)
+  local head, stamp = R.ghead, R.gstamp
+  local st = R.gs + 1
+  R.gs = st
+  local ents = R.ents
+  for i = 1, #ents do
+    local e = ents[i]
+    local c = CellOf(e.x, e.y)
+    if stamp[c] ~= st then stamp[c] = st; head[c] = nil end
+    e.gnext = head[c]
+    head[c] = e
+  end
+end
+
+-- calls fn(e, dx, dy, d2) for live enemies within r of (x, y); stops if fn returns true
+local function ForNear(R, x, y, r, fn)
+  local head, stamp, st = R.ghead, R.gstamp, R.gs
+  local x0, y0 = max(0, floor((x - r) / CELL)), max(0, floor((y - r) / CELL))
+  local x1, y1 = min(NC - 1, floor((x + r) / CELL)), min(NC - 1, floor((y + r) / CELL))
+  local r2 = r * r
+  for cy = y0, y1 do
+    for cx = x0, x1 do
+      local c = cy * NC + cx
+      if stamp[c] == st then
+        local e = head[c]
+        while e do
+          if not e.dead then
+            local dx, dy = e.x - x, e.y - y
+            local d2 = dx * dx + dy * dy
+            if d2 <= r2 and fn(e, dx, dy, d2) then return end
+          end
+          e = e.gnext
+        end
+      end
+    end
+  end
+end
+S.ForNear = ForNear
+
+function S.Near(R, x, y, r, out)
+  out = out or {}
+  for i = #out, 1, -1 do out[i] = nil end
+  ForNear(R, x, y, r, function(e) out[#out + 1] = e end)
+  return out
+end
+
+-- nearest live enemy to (x, y) within r (excluding `skip` set)
+function S.Nearest(R, x, y, r, skip)
+  local best, bd = nil, r * r + 1
+  ForNear(R, x, y, r, function(e, dx, dy, d2)
+    if d2 < bd and not (skip and skip[e]) then best, bd = e, d2 end
+  end)
+  return best
+end
+
+---------------------------------------------------------------------------
+-- run creation
+---------------------------------------------------------------------------
+function S.Recalc(R)
+  local P = R.passives
+  local h = R.hero
+  h.armor = (h.u.armor or 0) + (P.armor or 0) * S.PASSIVES.armor.per
+  R.dmgMul = 1 + (P.damage or 0) * S.PASSIVES.damage.per
+  R.speedMul = 1 + (P.haste or 0) * S.PASSIVES.haste.per
+  R.cdMul = max(0.4, 1 - (P.frenzy or 0) * S.PASSIVES.frenzy.per)
+  R.magnet = 1.5 + (P.magnet or 0) * S.PASSIVES.magnet.per
+  R.regen = (P.regen or 0) * S.PASSIVES.regen.per
+end
+
+function S.NewRun(heroKind, seed)
+  local H = S.HEROES[heroKind]
+  assert(H, "unknown hero " .. tostring(heroKind))
+  math.randomseed(seed or 1)
+  local u = R_.units[H.unit]
+  local mid = S.ARENA / 2
+  local R = {
+    heroKind = heroKind, H = H, seed = seed,
+    hero = {x = mid, y = mid, vx = 0, vy = 0, hp = S.HERO_HP, maxhp = S.HERO_HP, kind = heroKind,
+            k = H, u = u, dir = 4, animT = 0, atkT = nil, speed = WalkSpeed(u)},
+    ents = {}, corpses = {}, shots = {}, pickups = {}, fx = {},
+    t = 0, acc = 0, level = 1, xp = 0, kills = 0, gold = 0,
+    skills = {[H.skill] = 1}, passives = {}, cds = {}, pending = {},
+    move = {x = 0, y = 0}, spawnAcc = 0,
+    ghead = {}, gstamp = {}, gs = 0, nextId = 1,
+  }
+  S.Recalc(R)
+  S.run = R
+  return R
+end
+
+---------------------------------------------------------------------------
+-- enemies
+---------------------------------------------------------------------------
+function S.Spawn(R, kind, x, y, hpMul)
+  local k = S.ENEMIES[kind]
+  assert(k, "unknown enemy " .. tostring(kind))
+  local u = R_.units[k.unit]
+  local hp = floor((u.hp or 30) * (hpMul or 1) + 0.5)
+  local e = {x = Clamp(x), y = Clamp(y), vx = 0, vy = 0, hp = hp, maxhp = hp, kind = kind, k = k, u = u,
+             dir = 4, animT = random() * 0.5, dead = false, deathT = 0, tier = k.tier,
+             speed = WalkSpeed(u) * (S.TIER_SPEED[k.tier] or 1), hitCD = 0, id = R.nextId,
+             ranged = (u.range or 1) > 1, range = u.range or 1, atkLen = max(0.5, SeqLen(u, "Attack"))}
+  R.nextId = R.nextId + 1
+  R.ents[#R.ents + 1] = e
+  if R.gs > 0 then -- make it findable before the next grid rebuild
+    local c = CellOf(e.x, e.y)
+    if R.gstamp[c] ~= R.gs then R.gstamp[c] = R.gs; R.ghead[c] = nil end
+    e.gnext = R.ghead[c]; R.ghead[c] = e
+  end
+  return e
+end
+
+local function DropPickup(R, x, y, kind, value)
+  local P = R.pickups
+  if #P >= 300 then -- fold into an existing gem rather than piling up more
+    local p = P[random(#P)]
+    if p.kind == kind then p.value = p.value + value; return end
+  end
+  P[#P + 1] = {x = x, y = y, kind = kind, value = value, fly = false}
+end
+
+local function AddFx(R, fx)
+  local F = R.fx
+  if #F >= 64 then table.remove(F, 1) end
+  fx.t = 0
+  F[#F + 1] = fx
+  return fx
+end
+S.AddFx = AddFx
+
+function S.Hurt(R, e, dmg)
+  if e.dead then return end
+  e.hp = e.hp - dmg
+  e.flash = 0.12
+  if e.hp <= 0 then
+    e.dead = true
+    e.deathT = max(0.3, SeqLen(e.u, "Death"))
+    e.animT = 0
+    R.kills = R.kills + 1
+    DropPickup(R, e.x, e.y, "xp", S.TIER_XP[e.tier] or 1)
+    if random() < 0.04 * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier) end
+    if S.OnKill then S.OnKill(R, e) end
+  end
+end
+
+function S.HurtHero(R, dmg)
+  local h = R.hero
+  if R.god then return end
+  h.hp = h.hp - dmg
+  h.flash = 0.12
+end
+
+---------------------------------------------------------------------------
+-- shots: {x, y, vx, vy, dmg, radius, pierce, life, missile, splash, home, bounce, tick, foe}
+---------------------------------------------------------------------------
+function S.Shot(R, s)
+  s.radius = s.radius or 0.3
+  s.pierce = s.pierce or 0
+  s.life = s.life or 2
+  s.hit = s.hit or {}
+  s.age = 0
+  R.shots[#R.shots + 1] = s
+  return s
+end
+
+local function Explode(R, s)
+  local r = s.splash
+  ForNear(R, s.x, s.y, r + 0.4, function(e) S.Hurt(R, e, s.dmg) end)
+  AddFx(R, {kind = "boom", x = s.x, y = s.y, life = 0.6, missile = s.boom or "missile-explosion", r = r})
+end
+
+local function UpdateShot(R, s, dt)
+  s.age = s.age + dt
+  if s.home and not s.home.dead then
+    local dx, dy = s.home.x - s.x, s.home.y - s.y
+    local d = sqrt(dx * dx + dy * dy)
+    if d > 0.01 then
+      local sp = sqrt(s.vx * s.vx + s.vy * s.vy)
+      local tx, ty = dx / d * sp, dy / d * sp
+      local k = min(1, dt * (s.turn or 6))
+      s.vx, s.vy = s.vx + (tx - s.vx) * k, s.vy + (ty - s.vy) * k
+    end
+  elseif s.home and s.home.dead then
+    s.home = s.rehome and S.Nearest(R, s.x, s.y, 6, s.hit) or nil
+  end
+  if s.wander then
+    s.wt = (s.wt or 0) - dt
+    if s.wt <= 0 then
+      s.wt = 0.6 + random() * 0.6
+      local h = R.hero
+      local a = atan2(h.y - s.y, h.x - s.x) + (random() - 0.5) * 3.2
+      local d2 = (h.x - s.x) ^ 2 + (h.y - s.y) ^ 2
+      if d2 < 9 then a = a + PI end -- drift away from the hero, out into the crowd
+      s.vx, s.vy = cos(a) * s.speed, sin(a) * s.speed
+    end
+  end
+  s.x, s.y = s.x + s.vx * dt, s.y + s.vy * dt
+  s.life = s.life - dt
+  if s.x < 0 or s.y < 0 or s.x > S.ARENA or s.y > S.ARENA then s.life = 0 end
+  if s.life <= 0 then
+    if s.splash and s.burstOnEnd then Explode(R, s) end
+    return false
+  end
+  if s.foe then
+    local h = R.hero
+    local dx, dy = h.x - s.x, h.y - s.y
+    if dx * dx + dy * dy < (s.radius + 0.35) ^ 2 then
+      S.HurtHero(R, WCDamage(s.basic, s.pierceDmg, h.armor))
+      return false
+    end
+    return true
+  end
+  local alive = true
+  if s.tick then -- area that hurts everything inside every `tick` seconds
+    local now = R.t
+    ForNear(R, s.x, s.y, s.radius + 0.35, function(e)
+      local nt = s.hit[e]
+      if not nt or now >= nt then s.hit[e] = now + s.tick; S.Hurt(R, e, s.dmg) end
+    end)
+    return true
+  end
+  ForNear(R, s.x, s.y, s.radius + 0.35, function(e)
+    if s.hit[e] then return end
+    if s.splash then Explode(R, s); alive = false; return true end
+    s.hit[e] = true
+    S.Hurt(R, e, s.dmg)
+    if s.bounce and s.bounce > 0 then
+      s.bounce = s.bounce - 1
+      local n = S.Nearest(R, s.x, s.y, 5, s.hit)
+      if n then
+        local dx, dy = n.x - s.x, n.y - s.y
+        local d = max(0.01, sqrt(dx * dx + dy * dy))
+        local sp = sqrt(s.vx * s.vx + s.vy * s.vy)
+        s.vx, s.vy = dx / d * sp, dy / d * sp
+        s.life = max(s.life, d / sp + 0.2)
+        return true
+      end
+    end
+    if s.pierce > 0 then s.pierce = s.pierce - 1; return end
+    alive = false
+    return true
+  end)
+  return alive
+end
+
+-- fire a shot from the hero toward (tx, ty)
+function S.ShootAt(R, tx, ty, speed, s)
+  local h = R.hero
+  local dx, dy = tx - h.x, ty - h.y
+  local d = max(0.01, sqrt(dx * dx + dy * dy))
+  s.x, s.y = h.x, h.y
+  s.vx, s.vy = dx / d * speed, dy / d * speed
+  return S.Shot(R, s)
+end
+
+---------------------------------------------------------------------------
+-- XP, level-ups, choices
+---------------------------------------------------------------------------
+local function OwnedCount(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+
+local function MakeOffer(R)
+  local cands = {}
+  local nsk, npa = OwnedCount(R.skills), OwnedCount(R.passives)
+  for _, id in ipairs(S.SKILL_ORDER) do
+    local lv = R.skills[id]
+    if lv then
+      if lv < S.SKILLS[id].max then cands[#cands + 1] = {type = "skill", id = id, level = lv + 1} end
+    elseif nsk < S.MAXOWNED then
+      cands[#cands + 1] = {type = "skill", id = id, level = 1}
+    end
+  end
+  for _, id in ipairs(S.PASSIVE_ORDER) do
+    local lv = R.passives[id]
+    if lv then
+      if lv < S.PASSIVES[id].max then cands[#cands + 1] = {type = "passive", id = id, level = lv + 1} end
+    elseif npa < S.MAXOWNED then
+      cands[#cands + 1] = {type = "passive", id = id, level = 1}
+    end
+  end
+  local offer = {}
+  while #offer < 3 and #cands > 0 do
+    offer[#offer + 1] = table.remove(cands, random(#cands))
+  end
+  if #offer < 3 then offer[#offer + 1] = {type = "gold", level = 25} end
+  if #offer < 3 then offer[#offer + 1] = {type = "heal", level = 30} end
+  return offer
+end
+S.MakeOffer = MakeOffer
+
+function S.GainXP(R, n)
+  R.xp = R.xp + n
+  while R.xp >= S.XPNEED(R.level) do
+    R.xp = R.xp - S.XPNEED(R.level)
+    R.level = R.level + 1
+    R.pending[#R.pending + 1] = MakeOffer(R)
+    if S.OnLevel then S.OnLevel(R) end
+  end
+  R.paused = #R.pending > 0 or R.menuPaused or nil
+end
+
+-- an offer made earlier may be stale (e.g. the same skill picked twice in a row from queued offers)
+local function Apply(R, ch)
+  if ch.type == "skill" then
+    local lv = R.skills[ch.id]
+    if not lv and OwnedCount(R.skills) >= S.MAXOWNED then R.gold = R.gold + 25; return end
+    R.skills[ch.id] = min(S.SKILLS[ch.id].max, (lv or 0) + 1)
+    if (lv or 0) >= S.SKILLS[ch.id].max then R.gold = R.gold + 25 end
+  elseif ch.type == "passive" then
+    local lv = R.passives[ch.id]
+    if not lv and OwnedCount(R.passives) >= S.MAXOWNED then R.gold = R.gold + 25; return end
+    if (lv or 0) >= S.PASSIVES[ch.id].max then R.gold = R.gold + 25; return end
+    R.passives[ch.id] = (lv or 0) + 1
+    S.Recalc(R)
+  elseif ch.type == "gold" then
+    R.gold = R.gold + ch.level
+  elseif ch.type == "heal" then
+    R.hero.hp = min(R.hero.maxhp, R.hero.hp + ch.level)
+  end
+end
+
+function S.Choose(R, i)
+  local offer = R.pending[1]
+  if not offer then return end
+  local ch = offer[i]
+  if not ch then return end
+  table.remove(R.pending, 1)
+  Apply(R, ch)
+  -- re-roll the next queued offer so it reflects what was just taken
+  if R.pending[1] then R.pending[1] = MakeOffer(R) end
+  R.paused = #R.pending > 0 or R.menuPaused or nil
+  if S.OnChoose then S.OnChoose(R, ch) end
+end
+
+function S.SetMenuPause(R, on)
+  R.menuPaused = on or nil
+  R.paused = #R.pending > 0 or R.menuPaused or nil
+end
+
+---------------------------------------------------------------------------
+-- the step
+---------------------------------------------------------------------------
+local function SpawnWave(R, dt)
+  local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
+  R.spawnAcc = R.spawnAcc + w.perSecond * dt
+  local h = R.hero
+  local foes = R.H.foes
+  while R.spawnAcc >= 1 do
+    R.spawnAcc = R.spawnAcc - 1
+    if #R.ents >= S.CAP then R.spawnAcc = 0; break end
+    local kind = foes[w.kinds[random(#w.kinds)]]
+    local x, y
+    for _ = 1, 6 do
+      local a = random() * 2 * PI
+      x, y = Clamp(h.x + cos(a) * S.RING), Clamp(h.y + sin(a) * S.RING)
+      if (x - h.x) ^ 2 + (y - h.y) ^ 2 > 64 then break end
+    end
+    S.Spawn(R, kind, x, y, w.hpMul)
+  end
+end
+
+local SEP, SEP2 = 0.7, 0.49
+local function MoveEnemies(R, dt)
+  local h = R.hero
+  local hx, hy = h.x, h.y
+  local ents = R.ents
+  local touchR2 = 0.75 * 0.75
+  for i = 1, #ents do
+    local e = ents[i]
+    local dx, dy = hx - e.x, hy - e.y
+    local d2 = dx * dx + dy * dy
+    local d = sqrt(d2)
+    local mvx, mvy = 0, 0
+    if d > 0.001 then
+      local want = true
+      if e.ranged and d < e.range - 0.5 then want = false end
+      if d2 < touchR2 then want = false end
+      if want then mvx, mvy = dx / d * e.speed, dy / d * e.speed end
+    end
+    e.dir = Facing(dx, dy, e.dir)
+    -- separation from neighbours
+    local px, py = 0, 0
+    local ex, ey = e.x, e.y
+    ForNear(R, ex, ey, SEP, function(o, ox, oy, od2)
+      if o ~= e and od2 < SEP2 then
+        if od2 < 1e-6 then ox, oy, od2 = (e.id % 7 - 3) * 0.01 + 0.005, (e.id % 5 - 2) * 0.01, 1e-4 end
+        local od = sqrt(od2)
+        local push = (SEP - od) / od
+        px, py = px - ox * push, py - oy * push
+      end
+    end)
+    e.moving = (mvx ~= 0 or mvy ~= 0)
+    e.vx, e.vy = mvx, mvy
+    e.x = Clamp(ex + mvx * dt + px * 0.5)
+    e.y = Clamp(ey + mvy * dt + py * 0.5)
+    -- don't stand inside the hero
+    local qx, qy = e.x - hx, e.y - hy
+    local q2 = qx * qx + qy * qy
+    if q2 < 0.36 and q2 > 1e-6 then
+      local q = sqrt(q2)
+      e.x, e.y = Clamp(hx + qx / q * 0.6), Clamp(hy + qy / q * 0.6)
+    end
+    if e.moving then e.animT = e.animT + dt end
+    if e.flash then e.flash = e.flash - dt; if e.flash <= 0 then e.flash = nil end end
+    -- attacks: contact for melee, missiles for ranged
+    e.hitCD = e.hitCD - dt
+    if e.atkT then e.atkT = e.atkT + dt; if e.atkT > e.atkLen then e.atkT = nil end end
+    if e.hitCD <= 0 then
+      if d2 < 1.0 and not e.ranged then
+        e.hitCD = max(0.8, e.atkLen)
+        e.atkT = 0
+        S.HurtHero(R, WCDamage(e.u.dmg, e.u.pierce, h.armor))
+      elseif e.ranged and d < e.range + 0.5 then
+        e.hitCD = max(1.2, e.atkLen) + random() * 0.4
+        e.atkT = 0
+        local sp = 7
+        S.Shot(R, {x = e.x, y = e.y, vx = dx / d * sp, vy = dy / d * sp, foe = true, life = e.range / sp + 0.4,
+                   basic = e.u.dmg, pierceDmg = e.u.pierce, missile = e.u.missile, radius = 0.25})
+      end
+    end
+  end
+end
+
+local function MoveHero(R, dt)
+  local h = R.hero
+  local mx, my = R.move.x or 0, R.move.y or 0
+  local m = sqrt(mx * mx + my * my)
+  if m > 0.001 then
+    local sp = h.speed * R.speedMul
+    h.vx, h.vy = mx / m * sp, my / m * sp
+    h.x, h.y = Clamp(h.x + h.vx * dt), Clamp(h.y + h.vy * dt)
+    h.dir = Facing(mx, my, h.dir)
+    h.animT = h.animT + dt
+    h.moving = true
+  else
+    h.vx, h.vy, h.moving = 0, 0, false
+  end
+  if h.atkT then h.atkT = h.atkT + dt; if h.atkT > max(0.3, SeqLen(h.u, "Attack")) then h.atkT = nil end end
+  if h.flash then h.flash = h.flash - dt; if h.flash <= 0 then h.flash = nil end end
+  if R.regen > 0 then h.hp = min(h.maxhp, h.hp + R.regen * dt) end
+end
+
+local function UpdatePickups(R, dt)
+  local h = R.hero
+  local P = R.pickups
+  local mag2 = R.magnet * R.magnet
+  local i = 1
+  while i <= #P do
+    local p = P[i]
+    local dx, dy = h.x - p.x, h.y - p.y
+    local d2 = dx * dx + dy * dy
+    if d2 < mag2 then p.fly = true end
+    local taken = false
+    if p.fly then
+      local d = sqrt(d2)
+      if d < 0.4 then
+        taken = true
+      else
+        local sp = 9 * dt
+        p.x, p.y = p.x + dx / d * min(d, sp), p.y + dy / d * min(d, sp)
+      end
+    end
+    if taken then
+      P[i] = P[#P]; P[#P] = nil
+      if p.kind == "xp" then S.GainXP(R, p.value) else R.gold = R.gold + p.value end
+    else
+      i = i + 1
+    end
+  end
+end
+
+local function UpdateCorpses(R, dt)
+  local ents, C = R.ents, R.corpses
+  local i = 1
+  while i <= #ents do
+    local e = ents[i]
+    if e.dead then ents[i] = ents[#ents]; ents[#ents] = nil; C[#C + 1] = e else i = i + 1 end
+  end
+  i = 1
+  while i <= #C do
+    local e = C[i]
+    e.animT = e.animT + dt
+    if e.animT >= e.deathT then C[i] = C[#C]; C[#C] = nil else i = i + 1 end
+  end
+  if #C > 120 then table.remove(C, 1) end
+end
+
+local function UpdateSkills(R, dt)
+  local cds = R.cds
+  for id, lv in pairs(R.skills) do
+    local sk = S.SKILLS[id]
+    if sk.fire then
+      cds[id] = (cds[id] or 0) - dt
+      if cds[id] <= 0 then
+        local ok = sk.fire(R, lv)
+        cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul
+      end
+    end
+  end
+end
+
+local function Step(R, dt)
+  R.t = R.t + dt
+  SpawnWave(R, dt)
+  BuildGrid(R)
+  MoveHero(R, dt)
+  MoveEnemies(R, dt)
+  BuildGrid(R)
+  UpdateSkills(R, dt)
+  local sh = R.shots
+  local i = 1
+  while i <= #sh do
+    if UpdateShot(R, sh[i], dt) then i = i + 1 else sh[i] = sh[#sh]; sh[#sh] = nil end
+  end
+  UpdateCorpses(R, dt)
+  UpdatePickups(R, dt)
+  local F = R.fx
+  i = 1
+  while i <= #F do
+    local f = F[i]
+    f.t = f.t + dt
+    if f.t >= f.life then table.remove(F, i) else i = i + 1 end
+  end
+end
+
+local function CheckEnd(R)
+  if R.over then return true end
+  if R.hero.hp <= 0 then
+    R.hero.hp = 0
+    R.over = "defeat"
+  elseif R.t >= S.RUNTIME - 1e-9 then
+    R.over = "victory"
+  end
+  if R.over and S.OnOver then S.OnOver(R) end
+  return R.over ~= nil
+end
+
+function S.Tick(R, dt)
+  if CheckEnd(R) then return end
+  if R.paused then return end
+  R.acc = min(R.acc + dt, S.STEP * S.MAXSTEPS)
+  local n = 0
+  while R.acc >= S.STEP - 1e-9 and n < S.MAXSTEPS do
+    R.acc = R.acc - S.STEP
+    n = n + 1
+    Step(R, S.STEP)
+    if CheckEnd(R) or R.paused then R.acc = 0; break end
+  end
+  if R.acc < 0 then R.acc = 0 end
+end
