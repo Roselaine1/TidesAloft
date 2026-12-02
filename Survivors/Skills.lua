@@ -51,7 +51,7 @@ end
 
 -- Throwing axes: 1 axe, +1 at levels 4 and 7; each bounces once (twice from 6)
 K.axes.cd = function(l) return 1.5 - 0.07 * (l - 1) end
-K.axes.info = function(l) return ("%d axe%s, %d damage"):format(1 + floor(l / 4) + (l >= 7 and 1 or 0) - (l >= 8 and 1 or 0), l >= 4 and "s" or "", 12 + 4 * (l - 1)) end
+K.axes.info = function(l) return ("%d axe%s, %d damage"):format(1 + floor(l / 4) + (l >= 7 and 1 or 0) - (l >= 8 and 1 or 0), l >= 4 and "s" or "", 14 + 5 * (l - 1)) end
 K.axes.fire = function(R, l)
   local h = R.hero
   local n = 1 + (l >= 4 and 1 or 0) + (l >= 7 and 1 or 0) + (R.projBonus or 0)
@@ -61,7 +61,7 @@ K.axes.fire = function(R, l)
     local t = targets[(i - 1) % #targets + 1]
     if i == 1 then h.atkDir = S.Facing(t.x - h.x, t.y - h.y, h.dir) end
     local rico = R.H.passive == "ricochet"
-    S.ShootAt(R, t.x, t.y, 8, {dmg = Dmg(R, 12 + 4 * (l - 1)), bounce = (l >= 6 and 2 or 1) + (rico and 1 or 0), life = 1.6,
+    S.ShootAt(R, t.x, t.y, 8, {dmg = Dmg(R, 14 + 5 * (l - 1)), bounce = (l >= 6 and 2 or 1) + (rico and 1 or 0), life = 1.6,
                                missile = "missile-axe", radius = 0.3, ricochet = rico})
   end
   h.atkT = 0
@@ -127,8 +127,8 @@ K.whirlwind.fire = function(R, l)
 end
 
 -- Cleave (the grunt's): a wide, heavy swing
-K.cleave.cd = function(l) return 1.3 - 0.06 * (l - 1) end
-K.cleave.info = function(l) return ("%d damage in a wide arc"):format(26 + 6 * (l - 1)) end
+K.cleave.cd = function(l) return 1.2 - 0.055 * (l - 1) end
+K.cleave.info = function(l) return ("%d damage in a wide arc"):format(30 + 7 * (l - 1)) end
 K.cleave.fire = function(R, l)
   local h = R.hero
   local reach = 2.0 * (R.areaMul or 1)
@@ -136,7 +136,7 @@ K.cleave.fire = function(R, l)
   if not target then return false end
   local fx, fy = target.x - h.x, target.y - h.y
   local fd = max(0.01, sqrt(fx * fx + fy * fy)); fx, fy = fx / fd, fy / fd
-  local dmg = Dmg(R, 26 + 6 * (l - 1))
+  local dmg = Dmg(R, 30 + 7 * (l - 1))
   S.ForNear(R, h.x, h.y, reach + 0.4, function(e, dx, dy, d2)
     local d = sqrt(d2)
     if d < 0.3 or (dx * fx + dy * fy) / d >= -0.17 then S.Hurt(R, e, dmg) end

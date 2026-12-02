@@ -72,7 +72,7 @@ end
 function S.HeroRecalc(R)
   local h, p = R.hero, R.H.passive
   if p == "shieldwall" then
-    h.armor = h.armor + floor((R.level or 1) / 3)
+    h.armor = h.armor + floor((R.level or 1) / 4)
   elseif p == "bloodlust" then
     R.cdMul = max(0.3, R.cdMul * (1 - 0.015 * min(30, R.lust and #R.lust or 0)))
   elseif p == "momentum" then
@@ -92,7 +92,7 @@ function S.HeroKill(R, e)
     if #R.lust < 30 then R.lust[#R.lust + 1] = R.t + 5 end
   elseif p == "unholy" then
     local h = R.hero
-    S.Heal(R, 0.4)
+    S.Heal(R, 0.3)
     R.raise = (R.raise or 0) + 1
     if R.raise >= 25 then
       R.raise = 0
@@ -257,7 +257,7 @@ end
 
 -- what the town's hero cards say
 S.PASSIVE_INFO = {
-  shieldwall = {name = "Shield Wall", desc = "Blocks a hit every 6 s; +1 armor every 3 levels"},
+  shieldwall = {name = "Shield Wall", desc = "Blocks a hit every 6 s; +1 armor every 4 levels"},
   bloodlust  = {name = "Bloodlust", desc = "Each kill: +1.5% attack speed for 5 s, up to +45%"},
   eagleeye   = {name = "Eagle Eye", desc = "Arrows +3% damage per tile away; +1 arrow at levels 5 and 10"},
   ricochet   = {name = "Ricochet", desc = "Axes bounce once more, harder each bounce; regenerates below half health"},

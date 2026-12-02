@@ -28,9 +28,9 @@ S.TALENTS = {
   -- Bulwark: armor, healing, thorns, Second Wind
   {id = "tough", branch = "bulwark", row = 1, name = "Toughness", icon = "icon-human-shield1", ranks = 5, stat = {hp = 8}, desc = "+8 max health per rank"},
   {id = "plating", branch = "bulwark", row = 1, name = "Plating", icon = "icon-orc-shield2", ranks = 5, stat = {armor = 1}, desc = "+1 armor per rank"},
-  {id = "regen", branch = "bulwark", row = 2, name = "Regeneration", icon = "icon-berserker-regeneration", ranks = 5, stat = {regen = 0.15}, desc = "+0.15 health per second per rank"},
+  {id = "regen", branch = "bulwark", row = 2, name = "Regeneration", icon = "icon-berserker-regeneration", ranks = 5, stat = {regen = 0.12}, desc = "+0.12 health per second per rank"},
   {id = "thorns", branch = "bulwark", row = 2, name = "Thorns", icon = "icon-human-wall", ranks = 5, rule = "thorns", desc = "Foes that hit you in melee take 6 damage per rank"},
-  {id = "bloodthirst", branch = "bulwark", row = 3, pair = "C", name = "Bloodthirst", icon = "icon-bloodlust", ranks = 1, rule = "bloodthirst", desc = "Every kill heals 0.5 health"},
+  {id = "bloodthirst", branch = "bulwark", row = 3, pair = "C", name = "Bloodthirst", icon = "icon-bloodlust", ranks = 1, rule = "bloodthirst", desc = "Every kill heals 0.2 health"},
   {id = "fortitude", branch = "bulwark", row = 3, pair = "C", name = "Fortitude", icon = "icon-human-stand-ground", ranks = 1, rule = "fortitude", desc = "+1 health per second, doubled while standing still"},
   {id = "ward", branch = "bulwark", row = 3, name = "Blast Ward", icon = "icon-flame-shield", ranks = 5, rule = "ward", desc = "-6% damage per rank from marked blasts and cursed ground"},
   {id = "laststand", branch = "bulwark", row = 4, name = "Last Stand", icon = "icon-orc-shield3", ranks = 3, rule = "laststand", desc = "Below 25% health: +2 armor per rank"},

@@ -140,6 +140,7 @@ function S.Recalc(R)
     if tal.laststand > 0 and h.hp < h.maxhp * 0.25 then h.armor = h.armor + 2 * tal.laststand end
     if tal.fortitude > 0 then R.regen = R.regen + (h.moving and 1 or 2) end
   end
+  R.cdMul = max(0.3, R.cdMul)   -- however bonuses stack, cooldowns stop at 30%
 end
 
 function S.NewRun(heroKind, seed, gearItems, P, tier)
@@ -289,7 +290,7 @@ function S.Hurt(R, e, dmg)
       DropPickup(R, e.x, e.y - 0.3, "chest", e.tier)
       if tal and tal.fortune > 0 then DropPickup(R, e.x + 0.4, e.y - 0.3, "chest", e.tier) end
     end
-    if tal and tal.bloodthirst > 0 then S.Heal(R, 0.5) end
+    if tal and tal.bloodthirst > 0 then S.Heal(R, 0.2) end
     -- Nightmare and up: one in six of the dead burst a moment later
     if (R.tier or 1) >= 5 and not e.boss and random() < 1 / 6 then
       S.Danger(R, e.x, e.y, 1.2, 1.0, 8 + floor(R.t / 60), 0, "burst")
@@ -308,6 +309,7 @@ function S.HurtHero(R, dmg, src)
   local h = R.hero
   if R.god or (h.safe or 0) > R.t then return end
   if S.HeroBlock and S.HeroBlock(R, dmg) then return end
+  dmg = dmg * (R.T and R.T.foeDmg or 1)   -- harder tiers hit harder
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
@@ -656,8 +658,8 @@ end
 ---------------------------------------------------------------------------
 local function SpawnWave(R, dt)
   local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
-  -- Doom's overtime: the last wave, 10% stronger and denser every minute past 15:00
-  local grow = R.t > S.RUNTIME and 1.1 ^ floor((R.t - S.RUNTIME) / 60 + 1) or 1
+  -- Doom's overtime: the last wave, 40% stronger and denser every minute past 15:00
+  local grow = R.t > S.RUNTIME and 1.4 ^ floor((R.t - S.RUNTIME) / 60 + 1) or 1
   R.spawnAcc = R.spawnAcc + w.perSecond * grow * (R.T and R.T.spawnMul or 1) * dt
   local h = R.hero
   local foes = R.H.foes
@@ -842,7 +844,7 @@ local function Toughest(R)
 end
 
 -- a boss: "mini" (Warlord and up, every 3 minutes) or "final" (Doom, at 15:00)
-S.BOSS = {mini = {hp = 4, size = 1.5}, final = {hp = 20, size = 2.0},
+S.BOSS = {mini = {hp = 4, size = 1.5}, final = {hp = 45, size = 2.0},
           slamRange = 3, slamRadius = 2.2, slamDelay = 1.2, slamCD = 5, barrageGap = 15}
 function S.SpawnBoss(R, kind)
   local best, w = Toughest(R)
