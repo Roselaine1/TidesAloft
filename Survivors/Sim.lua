@@ -154,7 +154,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
     found = {}, goldFound = 0, nextElite = S.ELITE.start,
     counts = {kills = 0, killsByKind = {}, elites = 0},
     profile = P, banished = {},
-    dangers = {}, trail = {}, dashCD = 0, nextBarrage = S.BARRAGE.start,
+    dangers = {}, zones = {}, trail = {}, dashCD = 0, nextBarrage = S.BARRAGE.start,
     ghead = {}, gstamp = {}, gs = 0, nextId = 1,
   }
   -- talents add to the gear's stats; their rules set up the run
@@ -180,14 +180,20 @@ end
 ---------------------------------------------------------------------------
 -- enemies
 ---------------------------------------------------------------------------
+-- an enemy's speed: slower than the hero (80%); Veteran packs raise both, never past 95% of the hero
+function S.FoeSpeed(R, base)
+  local fs = R.foeSpeed or 1
+  return min(base * fs, R.hero.speed * min(0.95, 0.8 * fs))
+end
+
 function S.Spawn(R, kind, x, y, hpMul)
   local k = S.ENEMIES[kind]
   assert(k, "unknown enemy " .. tostring(kind))
   local u = R_.units[k.unit]
-  local hp = floor((u.hp or 30) * (hpMul or 1) + 0.5)
+  local hp = floor((u.hp or 30) * (hpMul or 1) * (R.T and R.T.hpMul or 1) + 0.5)
   local e = {x = Clamp(x), y = Clamp(y), vx = 0, vy = 0, hp = hp, maxhp = hp, kind = kind, k = k, u = u,
              dir = 4, animT = random() * 0.5, dead = false, deathT = 0, tier = k.tier,
-             speed = min(WalkSpeed(u) * (S.TIER_SPEED[k.tier] or 1), R.hero.speed * 0.8), hitCD = 0, id = R.nextId,
+             speed = S.FoeSpeed(R, WalkSpeed(u) * (S.TIER_SPEED[k.tier] or 1)), hitCD = 0, id = R.nextId,
              ranged = (u.range or 1) > 1, range = u.range or 1, atkLen = max(0.5, SeqLen(u, "Attack"))}
   R.nextId = R.nextId + 1
   if e.ranged then R.nRanged = (R.nRanged or 0) + 1 end
@@ -606,7 +612,7 @@ end
 ---------------------------------------------------------------------------
 local function SpawnWave(R, dt)
   local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
-  R.spawnAcc = R.spawnAcc + w.perSecond * dt
+  R.spawnAcc = R.spawnAcc + w.perSecond * (R.T and R.T.spawnMul or 1) * dt
   local h = R.hero
   local foes = R.H.foes
   while R.spawnAcc >= 1 do
@@ -780,9 +786,21 @@ function S.SpawnElite(R)
   end
   local h = R.hero
   local a = random() * 2 * PI
-  local e = S.Spawn(R, best, h.x + cos(a) * S.RING, h.y + sin(a) * S.RING, (w.hpMul or 1) * S.ELITE.hpMul)
-  e.elite = true
-  return e
+  local first
+  -- Veteran and up: a pack of three, and every pack makes the horde a little faster
+  for i = 1, (R.tier or 1) >= 2 and 3 or 1 do
+    local ai = a + (i - 1) * 2 * PI / 3
+    local e = S.Spawn(R, best, h.x + cos(ai) * S.RING, h.y + sin(ai) * S.RING, (w.hpMul or 1) * S.ELITE.hpMul)
+    e.elite = true
+    first = first or e
+  end
+  if (R.tier or 1) >= 2 then
+    R.foeSpeed = (R.foeSpeed or 1) + 0.04
+    for _, e in ipairs(R.ents) do
+      e.speed = S.FoeSpeed(R, WalkSpeed(e.u) * (S.TIER_SPEED[e.tier] or 1))
+    end
+  end
+  return first
 end
 
 -- the magnet: everything on the field flies to the hero
@@ -855,6 +873,35 @@ local function UpdateSkills(R, dt)
   end
 end
 
+-- Champion and up: cursed ground. A patch every 20 s from 1:00, near the hero; it fades in
+-- for 1.5 s, then drains health while stood in (a slow drain: i-frames don't stop it, a dash does)
+S.ZONE = {start = 60, gap = 20, r = 2, life = 12, fade = 1.5, near = 6}
+local function UpdateZones(R, dt)
+  local Z = R.zones
+  if (R.tier or 1) >= 3 and R.t >= (R.nextZone or S.ZONE.start) then
+    R.nextZone = (R.nextZone or S.ZONE.start) + S.ZONE.gap
+    local h = R.hero
+    local a, d = random() * 2 * PI, random() * S.ZONE.near
+    Z[#Z + 1] = {x = Clamp(h.x + cos(a) * d), y = Clamp(h.y + sin(a) * d), r = S.ZONE.r, t = 0, life = S.ZONE.life,
+                 dps = 4 + 0.5 * floor(R.t / 60)}
+  end
+  local h = R.hero
+  local i = 1
+  while i <= #Z do
+    local z = Z[i]
+    z.t = z.t + dt
+    if z.t >= z.life then
+      table.remove(Z, i)
+    else
+      if z.t >= S.ZONE.fade and not R.god and (h.safe or 0) <= R.t and h.hp > 0 then
+        local dx, dy = h.x - z.x, h.y - z.y
+        if dx * dx + dy * dy < z.r * z.r then h.hp = max(0, h.hp - z.dps * dt) end
+      end
+      i = i + 1
+    end
+  end
+end
+
 local function Step(R, dt)
   -- where everything was at the start of the step: the view blends toward the new spot
   local h = R.hero
@@ -867,12 +914,15 @@ local function Step(R, dt)
     S.SpawnElite(R)
   end
   if R.t >= R.nextBarrage then
-    R.nextBarrage = R.t + S.BARRAGE.gapMin + random() * (S.BARRAGE.gapMax - S.BARRAGE.gapMin)
+    local lo, hi = S.BARRAGE.gapMin, S.BARRAGE.gapMax
+    if (R.tier or 1) >= 3 then lo, hi = 22, 30 end   -- Champion and up: catapults fire more often
+    R.nextBarrage = R.t + lo + random() * (hi - lo)
     S.Barrage(R)
   end
   SpawnWave(R, dt)
   BuildGrid(R)
   MoveHero(R, dt)
+  UpdateZones(R, dt)
   MoveEnemies(R, dt)
   BuildGrid(R)
   if S.HeroTick then S.HeroTick(R, dt) end
