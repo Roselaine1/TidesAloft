@@ -99,7 +99,26 @@ If the mouse pointer turns into a black square over the window, your client didn
 - **Win** and everything comes home: all the gold and every item found (if your stash is full, the extras are sold for you). **Lose** (or abandon) and the run's items are lost, with only a quarter of its gold kept. Gear you wore into the run is never lost.
 - Your gold, stash, gear and shop are saved with your other Tides Aloft settings.
 
-Coming next: talents, challenges that unlock more heroes and skills, bosses, and legendary items.
+**Heroes** (town → *Heroes*): each plays differently, with their own weapon, a passive that grows as they level, and their own **Space** ability:
+
+| Hero | Weapon | Passive | Space |
+|---|---|---|---|
+| Footman | Sword | Shield Wall: blocks a hit every 6 s, more armor as you level | Shield Charge: dash, stunning foes in the way |
+| Grunt | Cleave | Bloodlust: kills speed up your attacks | Leap Smash: leap to the cursor and smash |
+| Elven Archer | Arrows | Eagle Eye: arrows hit harder from far away | Tumble: roll and fire a volley back |
+| Troll Axethrower | Throwing Axes | Ricochet: axes bounce more and harder; regenerates when hurt | Berserk: faster attacks and movement |
+| Knight | Lance | Momentum: keep moving to hit harder | Charge: a long charge through the crowd |
+| Ogre | Club | Ogre Hide: lots of health, more every level | Ground Slam: shockwave around you |
+| Mage | Chain Lightning | Arcane Power: spells grow with your level | Blink: teleport to the cursor |
+| Death Knight | Death Coil | Unholy: kills heal you and raise skeletons that fight for you | Death and Decay: rotting ground at the cursor |
+
+Abilities aim where you're walking with the keys, or at the mouse cursor.
+
+**Talents** (town → *Talents*): spend gold on a permanent tree in three branches (Might, Arcane, Survival), each with a keystone at the bottom. Arcane gives level-up **Rerolls** (R) and **Banishes** (Shift+1–3). *Refund all* gives back 90%.
+
+**Challenges** (town → *Challenges*): goals that count across all your runs, won or lost. They unlock the six heroes beyond the Footman and Grunt, the Chain Lightning and Blizzard skills, and two new items. Unlocks are announced on the results screen.
+
+Coming next: bosses, legendary items that change how skills work, and evolutions.
 
 ## What's in the game
 

@@ -5028,7 +5028,8 @@ function S.Frame(dt)
   end
   local ab = S.ABILITIES and S.ABILITIES[R.H.ability]
   local cd = R.abilityCD or 0
-  local label = ab and (cd <= 0 and ab.name or ("%s %.0f"):format(ab.name, math.ceil(cd))) or ""
+  local nm = ab and (ab.short or ab.name) or ""
+  local label = ab and (cd <= 0 and nm or ("%s %.0f"):format(nm, math.ceil(cd))) or ""
   if hud.dashReady ~= label then
     hud.dashReady = label
     hud.dash:SetColors(cd <= 0 and {0.97, 0.89, 0.13} or {0.55, 0.55, 0.55})

@@ -129,7 +129,7 @@ end
 local AB = {}
 S.ABILITIES = AB
 
-AB.shieldcharge = {name = "Shield Charge", cd = 3, desc = "Dash; foes in the way are pushed aside and stunned",
+AB.shieldcharge = {name = "Shield Charge", short = "Charge", cd = 3, desc = "Dash; foes in the way are pushed aside and stunned",
   use = function(R, tx, ty)
     local dx, dy = Toward(R, tx, ty)
     local hit = {}
@@ -150,7 +150,7 @@ AB.shieldcharge = {name = "Shield Charge", cd = 3, desc = "Dash; foes in the way
     end)
   end}
 
-AB.leapsmash = {name = "Leap Smash", cd = 5, desc = "Leap to the spot and smash what's there",
+AB.leapsmash = {name = "Leap Smash", short = "Leap", cd = 5, desc = "Leap to the spot and smash what's there",
   use = function(R, tx, ty)
     local dx, dy, d = Toward(R, tx, ty)
     local dist = min(5, d)
@@ -199,7 +199,7 @@ AB.charge = {name = "Charge", cd = 6, desc = "A long charge through everything i
     end)
   end}
 
-AB.groundslam = {name = "Ground Slam", cd = 6, desc = "A shockwave all around you",
+AB.groundslam = {name = "Ground Slam", short = "Slam", cd = 6, desc = "A shockwave all around you",
   use = function(R)
     local h = R.hero
     local dmg = (40 + 4 * R.level) * R.dmgMul
@@ -232,7 +232,7 @@ AB.blink = {name = "Blink", cd = 2.5, desc = "Teleport to the spot",
     return true
   end}
 
-AB.deathdecay = {name = "Death and Decay", cd = 8, desc = "Rotting ground at the spot",
+AB.deathdecay = {name = "Death and Decay", short = "Decay", cd = 8, desc = "Rotting ground at the spot",
   use = function(R, tx, ty)
     local h = R.hero
     local dx, dy, d = Toward(R, tx, ty)
