@@ -5010,7 +5010,7 @@ function S.Start(heroKind)
   local P = S.Profile and S.Profile()
   heroKind = heroKind or (P and P.hero) or "footman"
   if P then P.hero = heroKind end
-  S.NewRun(heroKind, floor((GetTime and GetTime() or 0) * 1000) % 2147483647, P and S.EquippedList(P) or nil)
+  S.NewRun(heroKind, floor((GetTime and GetTime() or 0) * 1000) % 2147483647, P and S.EquippedList(P) or nil, P)
   S.Sfx = function(name, loud) if ns.PlaySoundGroup then ns.PlaySoundGroup(name, false, 0.1, nil, loud and 2 or 1) end end
   S.OnKill = function(_, e)
     if ns.PlaySoundGroup then

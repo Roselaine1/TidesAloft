@@ -29,7 +29,11 @@ end
 function S.RestockShop(P, rng)
   rng = rng or NextRng(P)
   P.shop = {}
-  for _, r in ipairs({1, 1, 1, 2, 2, 3}) do P.shop[#P.shop + 1] = Tag(P, I.Roll(nil, r, rng)) end
+  local m = S.TalentRule and S.TalentRule(P, "merchant") or 0
+  local rar = {1, 1, 1, 2, 2, 3}
+  if m >= 1 then table.insert(rar, 5, 2) end                        -- Merchant's Favour: one more uncommon
+  if m >= 2 and rng() < 0.5 then rar[#rar] = 4 end                  -- and the rare may be epic
+  for _, r in ipairs(rar) do P.shop[#P.shop + 1] = Tag(P, I.Roll(nil, r, rng)) end
 end
 
 -- profiles repaired this session (kept out of the saved table, so every login repairs again)
@@ -161,7 +165,7 @@ function S.Bank(P, R)
       end
     end
   else
-    rep.goldKept = floor(rep.goldFound * S.LOSS_GOLD)
+    rep.goldKept = floor(rep.goldFound * (R.lossShare or S.LOSS_GOLD))
   end
   P.gold = P.gold + rep.goldKept + rep.autoSoldGold
   R.bankedGold = rep.goldKept + rep.autoSoldGold

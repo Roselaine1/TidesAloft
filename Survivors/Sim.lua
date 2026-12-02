@@ -135,7 +135,7 @@ function S.Recalc(R)
   R.goldMul = 1 + (g.gold or 0)
 end
 
-function S.NewRun(heroKind, seed, gearItems)
+function S.NewRun(heroKind, seed, gearItems, P)
   local H = S.HEROES[heroKind]
   assert(H, "unknown hero " .. tostring(heroKind))
   if math.randomseed then math.randomseed(seed or 1) end   -- WoW has no randomseed (tests do)
@@ -152,10 +152,19 @@ function S.NewRun(heroKind, seed, gearItems)
     gearItems = gearItems or {}, gear = S.ITEMS and S.ITEMS.Stats(gearItems) or {},
     found = {}, goldFound = 0, nextElite = S.ELITE.start,
     counts = {kills = 0, killsByKind = {}, elites = 0},
+    profile = P, banished = {},
     dangers = {}, trail = {}, dashCD = 0, nextBarrage = S.BARRAGE.start,
     ghead = {}, gstamp = {}, gs = 0, nextId = 1,
   }
-  local hp = S.HERO_HP + floor(R.gear.hp or 0)
+  -- talents add to the gear's stats; their rules set up the run
+  if P and S.TalentStats then
+    for k, v in pairs(S.TalentStats(P)) do R.gear[k] = (R.gear[k] or 0) + v end
+    R.rerolls, R.banishes = S.TalentRule(P, "rerolls"), S.TalentRule(P, "banishes")
+    R.secondWind = S.TalentRule(P, "secondwind") > 0
+    R.lossShare = (S.LOSS_GOLD or 0.25) + 0.10 * S.TalentRule(P, "salvage")
+  end
+  R.rerolls, R.banishes = R.rerolls or 0, R.banishes or 0
+  local hp = floor((S.HERO_HP + (R.gear.hp or 0)) * (1 + (R.gear.hpMul or 0)))
   R.hero.hp, R.hero.maxhp = hp, hp
   S.Recalc(R)
   S.run = R
@@ -453,6 +462,7 @@ local function OwnedCount(t) local n = 0 for _ in pairs(t) do n = n + 1 end retu
 
 local function MakeOffer(R)
   local cands = {}
+  local ban = R.banished or {}
   local nsk, npa = OwnedCount(R.skills), OwnedCount(R.passives)
   for _, id in ipairs(S.SKILL_ORDER) do
     local lv = R.skills[id]
@@ -469,6 +479,10 @@ local function MakeOffer(R)
     elseif npa < S.MAXOWNED then
       cands[#cands + 1] = {type = "passive", id = id, level = 1}
     end
+  end
+  for i = #cands, 1, -1 do
+    local c = cands[i]
+    if ban[c.type .. (c.id or "")] then table.remove(cands, i) end
   end
   local offer = {}
   while #offer < 3 and #cands > 0 do
@@ -522,6 +536,24 @@ function S.Choose(R, i)
   if R.pending[1] then R.pending[1] = MakeOffer(R) end
   R.paused = #R.pending > 0 or R.menuPaused or nil
   if S.OnChoose then S.OnChoose(R, ch) end
+end
+
+-- talents: a reroll replaces the whole offer; a banish removes a choice for the rest of the run
+function S.Reroll(R)
+  if (R.rerolls or 0) <= 0 or not R.pending[1] then return false end
+  R.rerolls = R.rerolls - 1
+  R.pending[1] = MakeOffer(R)
+  return true
+end
+
+function S.Banish(R, i)
+  local offer = R.pending[1]
+  local ch = offer and offer[i]
+  if (R.banishes or 0) <= 0 or not ch or (ch.type ~= "skill" and ch.type ~= "passive") then return false end
+  R.banishes = R.banishes - 1
+  R.banished[ch.type .. (ch.id or "")] = true
+  R.pending[1] = MakeOffer(R)
+  return true
 end
 
 function S.SetMenuPause(R, on)
@@ -814,6 +846,15 @@ end
 
 local function CheckEnd(R)
   if R.over then return true end
+  if R.hero.hp <= 0 and R.secondWind and not R.windUsed then
+    -- Second Wind: back up once, at half health, with a moment nothing can touch you
+    R.windUsed = true
+    R.hero.hp = floor(R.hero.maxhp * 0.5)
+    R.hero.safe = R.t + 2
+    AddFx(R, {kind = "boom", x = R.hero.x, y = R.hero.y, life = 0.6, missile = "missile-heal-effect"})
+    if S.OnSecondWind then S.OnSecondWind(R) end
+    return false
+  end
   if R.hero.hp <= 0 then
     R.hero.hp = 0
     R.over = "defeat"

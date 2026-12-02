@@ -23,6 +23,7 @@ Survivors\Data.lua
 Survivors\Items.lua
 Survivors\Profile.lua
 Survivors\Challenges.lua
+Survivors\Talents.lua
 Survivors\Sim.lua
 Survivors\Skills.lua
 Core.lua
