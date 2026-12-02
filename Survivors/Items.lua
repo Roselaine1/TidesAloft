@@ -34,8 +34,11 @@ I.BASES = {
   token     = {slot = "trinket", name = "Gold Mine Token",   icon = "icon-gold-mine",      stat = "gold",   base = 0.10},
   runestone = {slot = "relic",   name = "Runestone",         icon = "icon-runes",          stat = "cdr",    base = 0.05},
   skull     = {slot = "relic",   name = "Skull of Gul'dan",  icon = "icon-death-coil",     stat = "area",   base = 0.08},
+  -- unlocked by challenges
+  hammer    = {slot = "weapon",  name = "Dwarven Hammer",    icon = "icon-battle-axe2",    stat = "dmg",    base = 0.12, locked = true},
+  gyro      = {slot = "trinket", name = "Gnomish Gyrocopter Charm", icon = "icon-gnomish-flying-machine", stat = "speed", base = 0.08, locked = true},
 }
-I.BASE_ORDER = {"sword", "axe", "bow", "plate", "mail", "helm", "horned", "eye", "vision", "token", "runestone", "skull"}
+I.BASE_ORDER = {"sword", "axe", "bow", "plate", "mail", "helm", "horned", "eye", "vision", "token", "runestone", "skull", "hammer", "gyro"}
 
 I.RARITY = {
   {name = "Common",   color = {1, 1, 1},          affixes = 0, price = 40,  mult = 1},
@@ -78,10 +81,16 @@ local function RollValue(A, rng)
   return floor(v / A.step + 0.5) * A.step   -- keep it on the step (no 0.07000000001)
 end
 
--- a new item; baseId and rarity are random when nil
-function I.Roll(baseId, rarity, rng)
+-- a new item; baseId and rarity are random when nil (locked bases only when P has unlocked them)
+function I.Roll(baseId, rarity, rng, P)
   rng = rng or math.random
-  baseId = baseId or I.BASE_ORDER[rng(#I.BASE_ORDER)]
+  if not baseId then
+    local pool = {}
+    for _, id in ipairs(I.BASE_ORDER) do
+      if not I.BASES[id].locked or (P and S.Unlocked and S.Unlocked(P, "item:" .. id)) then pool[#pool + 1] = id end
+    end
+    baseId = pool[rng(#pool)]
+  end
   rarity = rarity or 1
   local item = {k = baseId, r = rarity, a = {}}
   local pool = {}

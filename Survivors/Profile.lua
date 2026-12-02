@@ -33,7 +33,7 @@ function S.RestockShop(P, rng)
   local rar = {1, 1, 1, 2, 2, 3}
   if m >= 1 then table.insert(rar, 5, 2) end                        -- Merchant's Favour: one more uncommon
   if m >= 2 and rng() < 0.5 then rar[#rar] = 4 end                  -- and the rare may be epic
-  for _, r in ipairs(rar) do P.shop[#P.shop + 1] = Tag(P, I.Roll(nil, r, rng)) end
+  for _, r in ipairs(rar) do P.shop[#P.shop + 1] = Tag(P, I.Roll(nil, r, rng, P)) end
 end
 
 -- profiles repaired this session (kept out of the saved table, so every login repairs again)

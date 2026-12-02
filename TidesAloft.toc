@@ -26,6 +26,7 @@ Survivors\Challenges.lua
 Survivors\Talents.lua
 Survivors\Sim.lua
 Survivors\Skills.lua
+Survivors\Heroes.lua
 Core.lua
 Mechanics.lua
 Sound.lua

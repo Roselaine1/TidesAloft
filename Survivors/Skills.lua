@@ -20,6 +20,7 @@ end
 S.NearestN = NearestN
 
 local function Dmg(R, base) return base * R.dmgMul end
+local function Spell(R, base) return base * R.dmgMul * (S.SpellMul and S.SpellMul(R) or 1) end
 local function Sfx(name, loud) if S.Sfx then S.Sfx(name, loud) end end
 
 local K = S.SKILLS
@@ -59,8 +60,9 @@ K.axes.fire = function(R, l)
   for i = 1, n do
     local t = targets[(i - 1) % #targets + 1]
     if i == 1 then h.atkDir = S.Facing(t.x - h.x, t.y - h.y, h.dir) end
-    S.ShootAt(R, t.x, t.y, 8, {dmg = Dmg(R, 12 + 4 * (l - 1)), bounce = l >= 6 and 2 or 1, life = 1.6,
-                               missile = "missile-axe", radius = 0.3})
+    local rico = R.H.passive == "ricochet"
+    S.ShootAt(R, t.x, t.y, 8, {dmg = Dmg(R, 12 + 4 * (l - 1)), bounce = (l >= 6 and 2 or 1) + (rico and 1 or 0), life = 1.6,
+                               missile = "missile-axe", radius = 0.3, ricochet = rico})
   end
   h.atkT = 0
   Sfx("axe throw", true)
@@ -72,12 +74,13 @@ K.arrows.info = function(l) return ("%d arrow%s, %d damage"):format(1 + (l >= 3 
 K.arrows.fire = function(R, l)
   local h = R.hero
   local n = 1 + (l >= 3 and 1 or 0) + (l >= 6 and 1 or 0) + (R.projBonus or 0)
+  if R.H.passive == "eagleeye" then n = n + (R.level >= 5 and 1 or 0) + (R.level >= 10 and 1 or 0) end
   local targets = NearestN(R, h.x, h.y, 10, n)
   if #targets == 0 then return false end
   for i = 1, n do
     local t = targets[(i - 1) % #targets + 1]
     S.ShootAt(R, t.x, t.y, 12, {dmg = Dmg(R, 9 + 3 * (l - 1)), pierce = l >= 5 and 1 or 0, life = 1.0,
-                                missile = "missile-arrow", radius = 0.25})
+                                missile = "missile-arrow", radius = 0.25, kind = "arrow"})
   end
   Sfx("bow throw", true)
 end
@@ -91,7 +94,7 @@ K.fireball.fire = function(R, l)
   if #pool == 0 then return false end
   for i = 1, (l >= 6 and 2 or 1) do
     local t = pool[random(#pool)]
-    S.ShootAt(R, t.x, t.y, 7, {dmg = Dmg(R, 40 + 9 * (l - 1)), splash = (1.5 + 0.1 * (l - 1)) * (R.areaMul or 1), life = 1.8,
+    S.ShootAt(R, t.x, t.y, 7, {dmg = Spell(R, 40 + 9 * (l - 1)), splash = (1.5 + 0.1 * (l - 1)) * (R.areaMul or 1), life = 1.8,
                                burstOnEnd = true, missile = "missile-fireball", radius = 0.3})
   end
   Sfx("fireball throw")
@@ -105,7 +108,7 @@ K.deathcoil.fire = function(R, l)
   local pool = NearestN(R, h.x, h.y, 11, 3)
   if #pool == 0 then return false end
   local t = pool[random(#pool)]
-  local s = S.ShootAt(R, t.x, t.y, 6, {dmg = Dmg(R, 20 + 6 * (l - 1)), pierce = 2 + floor(l / 2), life = 3,
+  local s = S.ShootAt(R, t.x, t.y, 6, {dmg = Spell(R, 20 + 6 * (l - 1)), coil = true, pierce = 2 + floor(l / 2), life = 3,
                                         missile = "missile-death-coil", radius = 0.35, home = t, rehome = true, turn = 5})
   Sfx("death coil")
   return s ~= nil
@@ -121,4 +124,102 @@ K.whirlwind.fire = function(R, l)
              dmg = Dmg(R, 8 + 3 * (l - 1)), tick = 0.35, radius = (0.9 + 0.08 * l) * (R.areaMul or 1),
              life = 3 + 0.3 * (l - 1), missile = "missile-whirlwind"})
   Sfx("whirlwind")
+end
+
+-- Cleave (the grunt's): a wide, heavy swing
+K.cleave.cd = function(l) return 1.3 - 0.06 * (l - 1) end
+K.cleave.info = function(l) return ("%d damage in a wide arc"):format(26 + 6 * (l - 1)) end
+K.cleave.fire = function(R, l)
+  local h = R.hero
+  local reach = 2.0 * (R.areaMul or 1)
+  local target = S.Nearest(R, h.x, h.y, reach + 0.6)
+  if not target then return false end
+  local fx, fy = target.x - h.x, target.y - h.y
+  local fd = max(0.01, sqrt(fx * fx + fy * fy)); fx, fy = fx / fd, fy / fd
+  local dmg = Dmg(R, 26 + 6 * (l - 1))
+  S.ForNear(R, h.x, h.y, reach + 0.4, function(e, dx, dy, d2)
+    local d = sqrt(d2)
+    if d < 0.3 or (dx * fx + dy * fy) / d >= -0.17 then S.Hurt(R, e, dmg) end
+  end)
+  h.atkT, h.atkDir = 0, S.Facing(fx, fy, h.dir)
+  if not h.moving then h.dir = h.atkDir end
+  Sfx("sword attack", true)
+end
+
+-- Lance (the knight's): a long thrust that goes through everything in line
+K.lance.cd = function(l) return 1.2 - 0.05 * (l - 1) end
+K.lance.info = function(l) return ("%d damage, %.1f tiles, pierces"):format(30 + 7 * (l - 1), 3.2) end
+K.lance.fire = function(R, l)
+  local h = R.hero
+  local len = 3.2 * (R.areaMul or 1)
+  local target = S.Nearest(R, h.x, h.y, len + 0.6)
+  if not target then return false end
+  local fx, fy = target.x - h.x, target.y - h.y
+  local fd = max(0.01, sqrt(fx * fx + fy * fy)); fx, fy = fx / fd, fy / fd
+  local dmg = Dmg(R, 30 + 7 * (l - 1))
+  S.ForNear(R, h.x, h.y, len + 0.5, function(e, dx, dy)
+    local along = dx * fx + dy * fy
+    local across = math.abs(dx * fy - dy * fx)
+    if along > -0.3 and along < len + 0.3 and across < 0.65 then S.Hurt(R, e, dmg) end
+  end)
+  h.atkT, h.atkDir = 0, S.Facing(fx, fy, h.dir)
+  if not h.moving then h.dir = h.atkDir end
+  S.AddFx(R, {kind = "boom", x = h.x + fx * len * 0.6, y = h.y + fy * len * 0.6, life = 0.25, missile = "missile-hit"})
+  Sfx("sword attack", true)
+end
+
+-- Club (the ogre's): slow, huge, knocks foes back
+K.club.cd = function(l) return 2.2 - 0.1 * (l - 1) end
+K.club.info = function(l) return ("%d damage around you, knocks back"):format(60 + 12 * (l - 1)) end
+K.club.fire = function(R, l)
+  local h = R.hero
+  local rad = 2.2 * (R.areaMul or 1)
+  local target = S.Nearest(R, h.x, h.y, rad + 0.4)
+  if not target then return false end
+  local fx, fy = target.x - h.x, target.y - h.y
+  local fd = max(0.01, sqrt(fx * fx + fy * fy)); fx, fy = fx / fd, fy / fd
+  local dmg = Dmg(R, 60 + 12 * (l - 1))
+  local hit = {}
+  S.ForNear(R, h.x, h.y, rad + 0.3, function(e, dx, dy, d2)
+    local d = sqrt(d2)
+    if d < 0.4 or (dx * fx + dy * fy) / d >= 0 then hit[#hit + 1] = e end
+  end)
+  for _, e in ipairs(hit) do S.Hurt(R, e, dmg); if not e.dead then S.Knock(R, e, h.x, h.y, 0.7) end end
+  h.atkT, h.atkDir = 0, S.Facing(fx, fy, h.dir)
+  if not h.moving then h.dir = h.atkDir end
+  S.AddFx(R, {kind = "boom", x = h.x + fx * 1.2, y = h.y + fy * 1.2, life = 0.4, missile = "missile-impact"})
+  Sfx("fist", true)
+end
+
+-- Chain Lightning: the nearest foe, then jumps to others nearby
+K.lightning.cd = function(l) return 1.6 - 0.07 * (l - 1) end
+K.lightning.info = function(l) return ("%d damage, jumps to %d more"):format(18 + 5 * (l - 1), 2 + floor(l / 2)) end
+K.lightning.fire = function(R, l)
+  local h = R.hero
+  local t = S.Nearest(R, h.x, h.y, 8)
+  if not t then return false end
+  local hit, dmg = {}, Spell(R, 18 + 5 * (l - 1))
+  for _ = 0, 2 + floor(l / 2) do
+    hit[t] = true
+    S.Hurt(R, t, dmg)
+    S.AddFx(R, {kind = "boom", x = t.x, y = t.y, life = 0.3, missile = "missile-lightning"})
+    t = S.Nearest(R, t.x, t.y, 4, hit)
+    if not t then break end
+  end
+  Sfx("lightning")
+end
+
+-- Blizzard: ice storms over the crowd
+K.blizzard.cd = function(l) return 5.0 - 0.25 * (l - 1) end
+K.blizzard.info = function(l) return ("%d storms, %d damage each tick"):format(3 + (l >= 4 and 1 or 0) + (l >= 7 and 1 or 0), 10 + 3 * (l - 1)) end
+K.blizzard.fire = function(R, l)
+  local h = R.hero
+  local pool = NearestN(R, h.x, h.y, 9, 8)
+  if #pool == 0 then return false end
+  for _ = 1, 3 + (l >= 4 and 1 or 0) + (l >= 7 and 1 or 0) do
+    local t = pool[random(#pool)]
+    S.Shot(R, {x = t.x, y = t.y, vx = 0, vy = 0, dmg = Spell(R, 10 + 3 * (l - 1)), tick = 0.4,
+               radius = 1.4 * (R.areaMul or 1), life = 2.5, missile = "missile-blizzard"})
+  end
+  Sfx("blizzard")
 end

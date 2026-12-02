@@ -13,12 +13,28 @@ S.HERO_HP = 120
 S.BASE_REGEN = 0.25   -- HP per second; stray hits wear off between fights
 
 -- heroes: WC2 unit, starting skill, the enemies they face
+local HORDE = {"peon", "grunt", "axethrower", "ogre", "skeleton"}      -- who the Alliance heroes fight
+local ALLIANCE = {"peasant", "footman", "archer", "knight", "skeleton"} -- who the Horde heroes fight
 S.HEROES = {
-  footman = {race = "human", unit = "unit-footman", skill = "sword", name = "Footman", icon = "icon-footman",
-             foes = {"peon", "grunt", "axethrower", "ogre", "skeleton"}},
-  grunt   = {race = "orc", unit = "unit-grunt", skill = "axes", name = "Grunt", icon = "icon-grunt",
-             foes = {"peasant", "footman", "archer", "knight", "skeleton"}},
+  footman        = {race = "human", unit = "unit-footman", skill = "sword", name = "Footman", icon = "icon-footman", foes = HORDE,
+                    passive = "shieldwall", ability = "shieldcharge", style = "Defender"},
+  grunt          = {race = "orc", unit = "unit-grunt", skill = "cleave", name = "Grunt", icon = "icon-grunt", foes = ALLIANCE,
+                    passive = "bloodlust", ability = "leapsmash", style = "Brawler"},
+  archer         = {race = "human", unit = "unit-archer", skill = "arrows", name = "Elven Archer", icon = "icon-archer", foes = HORDE,
+                    passive = "eagleeye", ability = "tumble", hp = 90, style = "Kiter"},
+  axethrower     = {race = "orc", unit = "unit-axethrower", skill = "axes", name = "Troll Axethrower", icon = "icon-axethrower", foes = ALLIANCE,
+                    passive = "ricochet", ability = "berserk", style = "Ricochet"},
+  knight         = {race = "human", unit = "unit-knight", skill = "lance", name = "Knight", icon = "icon-knight", foes = HORDE,
+                    passive = "momentum", ability = "charge", style = "Charger"},
+  ogre           = {race = "orc", unit = "unit-ogre", skill = "club", name = "Ogre", icon = "icon-ogre", foes = ALLIANCE,
+                    passive = "ogrehide", ability = "groundslam", hp = 180, style = "Juggernaut"},
+  mage           = {race = "human", unit = "unit-mage", skill = "lightning", name = "Mage", icon = "icon-mage", foes = HORDE,
+                    passive = "arcane", ability = "blink", hp = 80, style = "Glass cannon"},
+  ["death-knight"] = {race = "orc", unit = "unit-death-knight", skill = "deathcoil", name = "Death Knight", icon = "icon-death-knight", foes = ALLIANCE,
+                    passive = "unholy", ability = "deathdecay", style = "Lifesteal"},
 }
+S.HERO_ORDER = {"footman", "grunt", "archer", "axethrower", "knight", "ogre", "mage", "death-knight"}
+
 
 -- enemies: WC2 unit, tier (1 fodder, 2 soldier, 3 brute), XP dropped
 S.ENEMIES = {
@@ -39,8 +55,16 @@ S.SKILLS = {
   fireball  = {name = "Fireball", icon = "icon-fireball", max = 8, desc = "A fireball that bursts on impact."},
   deathcoil = {name = "Death Coil", icon = "icon-death-coil", max = 8, desc = "A homing coil that pierces foes."},
   whirlwind = {name = "Whirlwind", icon = "icon-whirlwind", max = 8, desc = "A storm that wanders and shreds."},
+  -- signature weapons: only their hero is offered them
+  cleave    = {name = "Cleave", icon = "icon-battle-axe1", max = 8, signature = "grunt", desc = "A wide, heavy axe swing."},
+  lance     = {name = "Lance", icon = "icon-knight", max = 8, signature = "knight", desc = "Thrusts far ahead, through every foe."},
+  club      = {name = "Club", icon = "icon-ogre", max = 8, signature = "ogre", desc = "Slow, huge, knocks foes flying."},
+  -- unlocked by challenges, then offered to everyone (the mage starts with chain lightning)
+  lightning = {name = "Chain Lightning", icon = "icon-lightning", max = 8, spell = true, desc = "Strikes a foe and jumps to others."},
+  blizzard  = {name = "Blizzard", icon = "icon-blizzard", max = 8, spell = true, desc = "Ice storms where the foes are."},
 }
-S.SKILL_ORDER = {"sword", "axes", "arrows", "fireball", "deathcoil", "whirlwind"}
+S.SKILLS.fireball.spell, S.SKILLS.deathcoil.spell = true, true
+S.SKILL_ORDER = {"sword", "axes", "arrows", "fireball", "deathcoil", "whirlwind", "cleave", "lance", "club", "lightning", "blizzard"}
 
 -- passives: max level 5; per-level effect
 S.PASSIVES = {

@@ -133,6 +133,7 @@ function S.Recalc(R)
   R.areaMul = 1 + (g.area or 0)
   R.projBonus = floor(g.proj or 0)
   R.goldMul = 1 + (g.gold or 0)
+  if S.HeroRecalc then S.HeroRecalc(R) end   -- hero passives that change with level, kills or movement
 end
 
 function S.NewRun(heroKind, seed, gearItems, P)
@@ -164,7 +165,8 @@ function S.NewRun(heroKind, seed, gearItems, P)
     R.lossShare = (S.LOSS_GOLD or 0.25) + 0.10 * S.TalentRule(P, "salvage")
   end
   R.rerolls, R.banishes = R.rerolls or 0, R.banishes or 0
-  local hp = floor((S.HERO_HP + (R.gear.hp or 0)) * (1 + (R.gear.hpMul or 0)))
+  R.allies, R.abilityCD = {}, 0
+  local hp = floor(((H.hp or S.HERO_HP) + (R.gear.hp or 0)) * (1 + (R.gear.hpMul or 0)))
   R.hero.hp, R.hero.maxhp = hp, hp
   S.Recalc(R)
   S.run = R
@@ -243,6 +245,7 @@ function S.Hurt(R, e, dmg)
       R.magnetOut = true
       DropPickup(R, e.x, e.y + 0.3, "magnet", 1)
     end
+    if S.HeroKill then S.HeroKill(R, e) end
     if S.OnKill then S.OnKill(R, e) end
   end
 end
@@ -251,6 +254,7 @@ S.IFRAMES = 0.35   -- after a hit the hero can't be hurt again for a moment, so 
 function S.HurtHero(R, dmg, src)
   local h = R.hero
   if R.god or (h.safe or 0) > R.t then return end
+  if S.HeroBlock and S.HeroBlock(R, dmg) then return end
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
@@ -331,9 +335,10 @@ local function UpdateShot(R, s, dt)
     if s.hit[e] then return end
     if s.splash then Explode(R, s); alive = false; return true end
     s.hit[e] = true
-    S.Hurt(R, e, s.dmg)
+    S.Hurt(R, e, S.ShotDamage(R, s, e))
     if s.bounce and s.bounce > 0 then
       s.bounce = s.bounce - 1
+      if s.ricochet then s.dmg = s.dmg * 1.15 end
       local n = S.Nearest(R, s.x, s.y, 5, s.hit)
       if n then
         local dx, dy = n.x - s.x, n.y - s.y
@@ -349,6 +354,25 @@ local function UpdateShot(R, s, dt)
     return true
   end)
   return alive
+end
+
+-- what a shot does to one foe (the archer's arrows hit harder from far away)
+function S.ShotDamage(R, s, e)
+  local d = s.dmg
+  if s.kind == "arrow" and R.H.passive == "eagleeye" then
+    local h = R.hero
+    d = d * (1 + 0.03 * sqrt((e.x - h.x) ^ 2 + (e.y - h.y) ^ 2))
+  end
+  return d
+end
+
+-- push a foe away from (x, y) by dist tiles
+function S.Knock(R, e, x, y, dist)
+  local dx, dy = e.x - x, e.y - y
+  local d = sqrt(dx * dx + dy * dy)
+  if d < 0.01 then dx, dy, d = 1, 0, 1 end
+  e.x, e.y = Clamp(e.x + dx / d * dist), Clamp(e.y + dy / d * dist)
+  e.ox, e.oy = e.x, e.y
 end
 
 -- fire a shot from the hero toward (tx, ty)
@@ -439,20 +463,27 @@ end
 
 -- dash toward (dx, dy), or the way the hero faces
 local DIRV = {[0] = {0, -1}, {0.7071, -0.7071}, {1, 0}, {0.7071, 0.7071}, {0, 1}, {-0.7071, 0.7071}, {-1, 0}, {-0.7071, -0.7071}}
-function S.Dash(R, dx, dy)
+-- move the hero dist tiles toward (dx, dy) over time seconds, untouchable for safe seconds;
+-- onStep(R) runs every step of the move and onEnd(R) when it lands
+function S.DashMove(R, dx, dy, dist, time, safe, onStep, onEnd)
   local h = R.hero
-  if R.over or R.paused or (R.dashCD or 0) > 0 then return false end
   dx, dy = dx or 0, dy or 0
   local d = sqrt(dx * dx + dy * dy)
   if d < 0.01 then dx, dy = DIRV[h.dir or 4][1], DIRV[h.dir or 4][2]; d = 1 end
-  local v = S.DASH.dist / S.DASH.time
-  h.dashT, h.dvx, h.dvy = S.DASH.time, dx / d * v, dy / d * v
+  local v = dist / time
+  h.dashT, h.dvx, h.dvy = time, dx / d * v, dy / d * v
+  h.dashStep, h.dashEnd = onStep, onEnd
   h.dir = Facing(dx, dy, h.dir)
-  h.safe = max(h.safe or 0, R.t + S.DASH.safe)
-  R.dashCD = S.DASH.cd
+  h.safe = max(h.safe or 0, R.t + (safe or time))
   R.moveTarget = nil
   if S.OnDash then S.OnDash(R) end
   return true
+end
+
+function S.Dash(R, dx, dy)
+  if R.over or R.paused or (R.dashCD or 0) > 0 then return false end
+  R.dashCD = S.DASH.cd
+  return S.DashMove(R, dx, dy, S.DASH.dist, S.DASH.time, S.DASH.safe)
 end
 
 ---------------------------------------------------------------------------
@@ -466,7 +497,11 @@ local function MakeOffer(R)
   local nsk, npa = OwnedCount(R.skills), OwnedCount(R.passives)
   for _, id in ipairs(S.SKILL_ORDER) do
     local lv = R.skills[id]
-    if lv then
+    local sk = S.SKILLS[id]
+    local allowed = lv or (sk.signature and sk.signature == R.heroKind) or
+      (not sk.signature and (not R.profile or not S.Unlocked or S.Unlocked(R.profile, "skill:" .. id)))
+    if not allowed then
+    elseif lv then
       if lv < S.SKILLS[id].max then cands[#cands + 1] = {type = "skill", id = id, level = lv + 1} end
     elseif nsk < S.MAXOWNED then
       cands[#cands + 1] = {type = "skill", id = id, level = 1}
@@ -500,6 +535,7 @@ function S.GainXP(R, n)
     R.xp = R.xp - S.XPNEED(R.level)
     R.level = R.level + 1
     R.pending[#R.pending + 1] = MakeOffer(R)
+    if S.HeroLevel then S.HeroLevel(R) end
     if S.OnLevel then S.OnLevel(R) end
   end
   R.paused = #R.pending > 0 or R.menuPaused or nil
@@ -602,7 +638,10 @@ local function MoveEnemies(R, dt)
     -- brutes wind up a slam: they stop, a circle fills, then it lands
     if e.slamCD then e.slamCD = e.slamCD - dt end
     local charging = false
-    if e.charge then
+    local stunned = e.stun and e.stun > 0
+    if stunned then e.stun = e.stun - dt; charging = true end   -- a stunned foe does nothing
+    if stunned then
+    elseif e.charge then
       e.charge = e.charge - dt
       charging = true
       if e.charge <= 0 then e.charge = nil; e.atkT = 0 end
@@ -675,7 +714,13 @@ local function MoveHero(R, dt)
     h.x, h.y = Clamp(h.x + h.dvx * dt), Clamp(h.y + h.dvy * dt)
     h.animT = h.animT + dt
     h.moving = true
-    if h.dashT <= 0 then h.dashT = nil end
+    if h.dashStep then h.dashStep(R) end
+    if h.dashT <= 1e-6 then   -- (0.35 s in 0.05 s steps leaves a rounding crumb)
+      h.dashT = nil
+      local e = h.dashEnd
+      h.dashStep, h.dashEnd = nil, nil
+      if e then e(R) end
+    end
     if R.regen > 0 then h.hp = min(h.maxhp, h.hp + R.regen * dt) end
     return
   end
@@ -712,7 +757,7 @@ end
 -- an elite's chest: one item, rarer as the run goes on, and some gold
 function S.OpenChest(R, tier)
   local I = S.ITEMS
-  local it = I.Roll(nil, I.ChestRarity(floor(R.t / 60), random), random)
+  local it = I.Roll(nil, I.ChestRarity(floor(R.t / 60), random), random, R.profile)
   R.found[#R.found + 1] = it
   AddGold(R, floor(S.ELITE.chestGold * (tier or 1) * (R.goldMul or 1) + 0.5))
   if S.Sfx then S.Sfx("statsthump") end
@@ -826,6 +871,8 @@ local function Step(R, dt)
   MoveHero(R, dt)
   MoveEnemies(R, dt)
   BuildGrid(R)
+  if S.HeroTick then S.HeroTick(R, dt) end
+  S.Recalc(R)
   UpdateSkills(R, dt)
   local sh = R.shots
   local i = 1

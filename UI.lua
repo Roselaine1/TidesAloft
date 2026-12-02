@@ -4444,6 +4444,7 @@ local function BuildHUD(stage)
   end
   hud.kills = Label(hud.bottom, "game", 548, 28, "")
   hud.dash = Label(hud.bottom, "game", 548, 10, "")
+  hud.spaceKey = Label(hud.bottom, "small", 548, 1, "Space")
   hud.toast = NewText(hud, "large"); hud.toast:SetWrap(SW, "CENTER"); hud.toast:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, -150)
   hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:Hide()
 end
@@ -4773,6 +4774,7 @@ local function DrawWorld(R)
   local foeC = ns.COLORS[R.H.race == "human" and 0 or 1]
   for i = 1, #R.corpses do DrawEnt(R.corpses[i], foeC) end
   for i = 1, #R.ents do DrawEnt(R.ents[i], foeC) end
+  for i = 1, #(R.allies or {}) do DrawEnt(R.allies[i], heroC) end
   -- dash afterimages
   local sp = Sprite(h.u.file)
   for i = 1, #R.trail do
@@ -4985,11 +4987,13 @@ function S.Frame(dt)
   if not R.over and ns.MusicPlaying and not ns.MusicPlaying() and not DB().noMusic and ns.StartPlaylist then
     ns.StartPlaylist(R.H.race)
   end
-  local ready = (R.dashCD or 0) <= 0
-  if hud.dashReady ~= ready then
-    hud.dashReady = ready
-    hud.dash:SetColors(ready and {0.97, 0.89, 0.13} or {0.55, 0.55, 0.55})
-    hud.dash:SetText(ready and "Space: Dash" or "Space: ...")
+  local ab = S.ABILITIES and S.ABILITIES[R.H.ability]
+  local cd = R.abilityCD or 0
+  local label = ab and (cd <= 0 and ab.name or ("%s %.0f"):format(ab.name, math.ceil(cd))) or ""
+  if hud.dashReady ~= label then
+    hud.dashReady = label
+    hud.dash:SetColors(cd <= 0 and {0.97, 0.89, 0.13} or {0.55, 0.55, 0.55})
+    hud.dash:SetText(label)
   end
   if held.mouse then
     if IsMouseButtonDown(held.mouse) then S.MouseMove(false) else held.mouse = nil end
@@ -5100,13 +5104,20 @@ function S.Key(key, down)
   end
   if key == "ESCAPE" then S.TogglePause(); return true end
   if key == "SPACE" and not pause:IsShown() and not R.pending[1] then
+    -- the hero's own ability, aimed where you're walking with the keys, else at the cursor, else ahead
+    local h = R.hero
     local dx = ((held.D or held.RIGHT) and 1 or 0) - ((held.A or held.LEFT) and 1 or 0)
     local dy = ((held.S or held.DOWN) and 1 or 0) - ((held.W or held.UP) and 1 or 0)
-    if dx == 0 and dy == 0 and field:IsMouseOver() then
-      local x, y = CursorSpot()
-      dx, dy = x - R.hero.x, y - R.hero.y
+    local tx, ty
+    if dx ~= 0 or dy ~= 0 then
+      local d = math.sqrt(dx * dx + dy * dy); tx, ty = h.x + dx / d * 5, h.y + dy / d * 5
+    elseif field:IsMouseOver() then
+      tx, ty = CursorSpot()
+    else
+      local v = ({[0] = {0, -1}, {0.7, -0.7}, {1, 0}, {0.7, 0.7}, {0, 1}, {-0.7, 0.7}, {-1, 0}, {-0.7, -0.7}})[h.dir or 4]
+      tx, ty = h.x + v[1] * 5, h.y + v[2] * 5
     end
-    S.Dash(R, dx, dy)
+    S.Ability(R, tx, ty)
     return true
   end
   if pause:IsShown() then
