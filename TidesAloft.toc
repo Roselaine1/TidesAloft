@@ -20,6 +20,7 @@ Bezel.lua
 Campaigns.lua
 AIScripts.lua
 Survivors\Data.lua
+Survivors\Items.lua
 Survivors\Sim.lua
 Survivors\Skills.lua
 Core.lua
