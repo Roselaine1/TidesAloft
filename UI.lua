@@ -4704,7 +4704,9 @@ local function DrawEnt(e, color, top)
     local col = d
     if d > 4 then col, mirror = 8 - d, true end
     SetFrame(t, sp, base + (sp.cols == 5 and col or 0), sp.cols == 5 and mirror, m)
-    if t.w ~= sp.fw then t:SetSize(sp.fw, sp.fh); m:SetSize(sp.fw, sp.fh); t.w = sp.fw end
+    local scale = e.elite and 1.3 or 1   -- elites stand a head taller
+    local w = sp.fw * scale
+    if t.w ~= w then t:SetSize(w, sp.fh * scale); m:SetSize(w, sp.fh * scale); t.w = w end
   else
     t:SetColorTexture(0.6, 0.6, 0.6, 1); t:SetSize(20, 20); t.w, t.path = nil, nil; m:Hide()
   end
@@ -4712,8 +4714,13 @@ local function DrawEnt(e, color, top)
   local sub = top and 6 or max(-7, min(5, floor(py / SH * 13) - 7))
   if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); m:SetDrawLayer("ARTWORK", sub + 1); t.sub = sub end
   if m.vc ~= color then m:SetVertexColor(color[1], color[2], color[3]); m.vc = color end
-  local fl = e.flash and true or false
-  if t.fl ~= fl then if fl then t:SetVertexColor(1, 0.45, 0.45) else t:SetVertexColor(1, 1, 1) end; t.fl = fl end
+  local fl = e.flash and "f" or (e.elite and "e" or "")
+  if t.fl ~= fl then
+    if fl == "f" then t:SetVertexColor(1, 0.45, 0.45)
+    elseif fl == "e" then t:SetVertexColor(1, 0.82, 0.3)   -- elites shine gold
+    else t:SetVertexColor(1, 1, 1) end
+    t.fl = fl
+  end
 end
 
 local function DrawMissile(name, x, y, dx, dy, t)
@@ -4808,12 +4815,12 @@ local function DrawWorld(R)
     local px, py = p.x * 32 - camX, p.y * 32 - camY
     if px > -20 and py > -20 and px < SW + 20 and py < SH + 20 then
       local t = Use(field.pick)
-      local cell = p.kind == "gold" and 0 or (p.kind == "magnet" and 4 or (p.value >= 10 and 3 or (p.value >= 3 and 2 or 1)))
+      local cell = p.kind == "gold" and 0 or (p.kind == "magnet" and 4 or (p.kind == "chest" and 5 or (p.value >= 10 and 3 or (p.value >= 3 and 2 or 1))))
       if t.cell ~= cell then
         if t.path ~= PICKUPS then t:SetTexture(PICKUPS, nil, nil, "NEAREST"); t.path = PICKUPS end
         t:SetTexCoord(cell * 0.125, (cell + 1) * 0.125, 0, 1); t:SetSize(32, 32); t.cell = cell
       end
-      Place(t, px, py + (cell == 0 and 0 or sin(now * 4 + i) * (cell == 4 and 3 or 2)))
+      Place(t, px, py + ((cell == 0 or cell == 5) and 0 or sin(now * 4 + i) * (cell == 4 and 3 or 2)))
     end
   end
   Finish(field.pick)
@@ -4927,7 +4934,9 @@ local function ShowEnd(R)
   for i, r in ipairs(rows) do ended.lines[i][1]:SetText(r[1]); ended.lines[i][2]:SetText("~<" .. r[2] .. "~>") end
   local nItems = #(R.found or {})
   local body = ("Gold found ~<%d~>, brought home ~<%d~>"):format(rep.goldFound, rep.goldKept)
-  if win then
+  if win and nItems == 0 then
+    body = body .. "\nNo items found (elites drop chests)"
+  elseif win then
     body = body .. ("\n%d item%s found, all kept"):format(nItems, nItems == 1 and "" or "s")
     if (rep.autoSold or 0) > 0 then body = body .. ("\nYour stash was full: sold %d for ~<%d~> gold"):format(rep.autoSold, rep.autoSoldGold) end
   elseif nItems > 0 then
@@ -4936,8 +4945,11 @@ local function ShowEnd(R)
     body = body .. "\nWin a run to keep the items you find"
   end
   ended.body:SetText(body)
+  local shown = math.min(nItems, #ended.found)
+  local x0 = floor((420 - shown * 48) / 2)
   for i, b in ipairs(ended.found) do
     local it = R.found and R.found[i]
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", x0 + (i - 1) * 48 + 1, -172)
     if it then
       SetSlot(b, S.ITEMS.BASES[it.k].icon)
       b:SetBorder(S.ITEMS.RARITY[it.r].color)
@@ -5004,10 +5016,14 @@ function S.Start(heroKind)
     end
   end
   S.OnBarrage = function()
-    hud.toast:SetText("Catapults!"); hud.toast:Show(); hud.toastT = 1.2
+    hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:SetText("Catapults!"); hud.toast:Show(); hud.toastT = 1.2
+  end
+  S.OnChest = function(_, it)
+    local name, _, color = S.ITEMS.Describe(it)
+    hud.toast:SetColors(color); hud.toast:SetText("Chest: " .. name); hud.toast:Show(); hud.toastT = 2
   end
   S.OnVacuum = function()
-    hud.toast:SetText("Magnet!"); hud.toast:Show(); hud.toastT = 1.5
+    hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:SetText("Magnet!"); hud.toast:Show(); hud.toastT = 1.5
   end
   S.OnLevel = function(R)
     if ns.PlaySoundGroup then ns.PlaySoundGroup(R.H.race == "orc" and "basic orc voices research complete" or "basic human voices research complete", false, 0.5) end

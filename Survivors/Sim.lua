@@ -221,7 +221,7 @@ function S.Hurt(R, e, dmg)
     e.animT = 0
     R.kills = R.kills + 1
     DropPickup(R, e.x, e.y, "xp", S.TIER_XP[e.tier] or 1)
-    if random() < 0.04 * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier) end
+    if random() < S.GOLD_DROP.chance * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier * S.GOLD_DROP.perTier) end
     if e.elite then DropPickup(R, e.x, e.y - 0.3, "chest", e.tier) end
     if not R.magnetOut and R.t - (R.lastMagnet or -1e9) >= S.MAGNET_GAP and random() < S.MAGNET_CHANCE * e.tier then
       R.magnetOut = true

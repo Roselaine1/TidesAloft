@@ -90,7 +90,16 @@ If the mouse pointer turns into a black square over the window, your client didn
 - **Esc** pauses: effects and music volume, Resume, or Abandon Run. Survive to **15:00** to win.
 - Closing the window or landing freezes the run; it carries on when you open the window again. A /reload ends it for now.
 
-Coming next: a town between runs with a shop, a stash and gear to equip, talents, more heroes to unlock, and bosses.
+**The town** (between runs; *Survivors* on the main menu opens it):
+
+- **Equipment**: pick your hero (Footman or Grunt) and wear up to six pieces of gear: weapon, armor, helm, two trinkets and a relic. Click an item in your 60-slot stash to see what it does and how it compares with what you're wearing, then *Equip* or *Sell* it. Click a worn item to *Unequip* it.
+- **Shop**: six items to buy with your gold, restocked after every run.
+- Items come in **common**, **uncommon** (green), **rare** (blue) and **epic** (purple), with up to three random bonuses: damage, armor, health, speed, faster cooldowns, pickup range, regeneration, area, an extra axe or arrow (epics), and more gold found.
+- In a run, **elites** (bigger, tinted gold) show up at 1:00 and every 2½ minutes after. They drop a **chest** with an item.
+- **Win** and everything comes home: all the gold and every item found (if your stash is full, the extras are sold for you). **Lose** (or abandon) and the run's items are lost, with only a quarter of its gold kept. Gear you wore into the run is never lost.
+- Your gold, stash, gear and shop are saved with your other Tides Aloft settings.
+
+Coming next: talents, challenges that unlock more heroes and skills, bosses, and legendary items.
 
 ## What's in the game
 

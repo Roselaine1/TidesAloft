@@ -8,8 +8,9 @@ S.ITEMS = I
 -- WoW has no math.randomseed, so items roll from their own small generator (Park-Miller);
 -- it behaves like math.random: rng() in [0,1), rng(n) in 1..n, rng(a, b) in a..b
 function I.NewRng(seed)
-  local s = floor(seed or 1) % 2147483647
-  if s <= 0 then s = s + 2147483646 end
+  local h = math.abs(math.sin((seed or 1) * 12.9898 + 78.233) * 43758.5453)   -- scramble: nearby seeds land far apart
+  local s = floor((h - floor(h)) * 2147483645) + 1
+  for _ = 1, 4 do s = (s * 16807) % 2147483647 end   -- nearby seeds start far apart
   return function(a, b)
     s = (s * 16807) % 2147483647
     local f = (s - 1) / 2147483646

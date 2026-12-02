@@ -53,8 +53,10 @@ S.PASSIVES = {
 }
 S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen"}
 S.MAXOWNED = 6
--- elites: one every 50 s from 1:00, the wave's toughest kind with 8x health; they drop a chest
-S.ELITE = {start = 60, gap = 50, hpMul = 8, chestGold = 10}
+-- elites: one at 1:00, then every 2:30 (six in a full run), the wave's toughest kind with 8x health; they drop a chest
+S.ELITE = {start = 60, gap = 150, hpMul = 8, chestGold = 15}
+-- gold piles: chance per kill (times the foe's tier) and gold per tier
+S.GOLD_DROP = {chance = 0.07, perTier = 3}
 -- dash (Space): a quick burst with a moment of invulnerability
 S.DASH = {dist = 3.5, time = 0.18, cd = 2.5, safe = 0.35}
 -- brutes (ogres, knights) wind up a slam you can see coming

@@ -71,11 +71,29 @@ def magnet():
     im.putpixel((7, 8), (255, 200, 190, 255)); im.putpixel((8, 7), (255, 200, 190, 255))
     return im
 
+def chest():
+    # a small wooden treasure chest with iron bands and a gold lock, lit from the top-left
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse((2, 17, 22, 23), fill=(0, 0, 0, 90))                                  # shadow
+    d.rectangle((3, 10, 20, 20), fill=(110, 62, 24, 255), outline=(48, 26, 8, 255))  # body
+    d.pieslice((3, 3, 20, 17), 180, 360, fill=(140, 82, 32, 255), outline=(48, 26, 8, 255))  # lid
+    d.line((4, 7, 9, 5), fill=(190, 130, 70, 255))                                  # lid highlight
+    for x in (6, 16):                                                                 # iron bands
+        d.line((x, 4, x, 20), fill=(70, 70, 78, 255)); d.line((x + 1, 4, x + 1, 20), fill=(120, 120, 130, 255))
+    d.line((3, 10, 20, 10), fill=(48, 26, 8, 255))
+    d.rectangle((10, 9, 13, 13), fill=(240, 200, 60, 255), outline=(120, 80, 10, 255))  # lock
+    d.point((11, 10), fill=(255, 250, 200, 255))
+    for x, y in ((2, 2), (20, 4)):                                                   # glints
+        d.point((x, y), fill=(255, 240, 160, 255))
+    return im
+
 pieces = [gold_pile(),
           orb((120, 190, 255), (60, 120, 255), 3.6),     # small XP: blue
           orb((140, 255, 150), (40, 200, 70), 4.4),      # medium: green
           orb((230, 150, 255), (170, 60, 255), 5.4),     # large: purple
-          magnet()]                                     # the magnet (rare): pulls in everything
+          magnet(),                                     # the magnet (rare): pulls in everything
+          chest()]                                      # an elite's chest: an item
 sheet = Image.new('RGBA', (256, 32), (0, 0, 0, 0))     # power-of-two texture, 8 cells of 32 (5 used)
 for i, p in enumerate(pieces): sheet.paste(p, (i * 32 + 4, 4), p)
 sheet.save('../Media/Survivors/pickups.tga')
