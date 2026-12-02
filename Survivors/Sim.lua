@@ -136,7 +136,7 @@ function S.Recalc(R)
   if S.HeroRecalc then S.HeroRecalc(R) end   -- hero passives that change with level, kills or movement
 end
 
-function S.NewRun(heroKind, seed, gearItems, P)
+function S.NewRun(heroKind, seed, gearItems, P, tier)
   local H = S.HEROES[heroKind]
   assert(H, "unknown hero " .. tostring(heroKind))
   if math.randomseed then math.randomseed(seed or 1) end   -- WoW has no randomseed (tests do)
@@ -167,6 +167,9 @@ function S.NewRun(heroKind, seed, gearItems, P)
   R.rerolls, R.banishes = R.rerolls or 0, R.banishes or 0
   R.rerollsMax, R.banishesMax = R.rerolls, R.banishes
   R.allies, R.abilityCD = {}, 0
+  -- the difficulty tier: 1 (Normal) to 6 (Doom)
+  R.tier = (type(tier) == "number" and tier >= 1 and tier <= #S.TIERS) and floor(tier) or 1
+  R.T = S.TIERS[R.tier]
   local hp = floor(((H.hp or S.HERO_HP) + (R.gear.hp or 0)) * (1 + (R.gear.hpMul or 0)))
   R.hero.hp, R.hero.maxhp = hp, hp
   S.Recalc(R)
@@ -758,7 +761,7 @@ end
 -- an elite's chest: one item, rarer as the run goes on, and some gold
 function S.OpenChest(R, tier)
   local I = S.ITEMS
-  local it = I.Roll(nil, I.ChestRarity(floor(R.t / 60), random), random, R.profile)
+  local it = I.Roll(nil, I.ChestRarity(floor(R.t / 60), random, R.tier), random, R.profile)
   R.found[#R.found + 1] = it
   AddGold(R, floor(S.ELITE.chestGold * (tier or 1) * (R.goldMul or 1) + 0.5))
   if S.Sfx then S.Sfx("statsthump") end

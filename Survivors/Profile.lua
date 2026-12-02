@@ -79,6 +79,17 @@ function S.Profile()
   P.talents = type(P.talents) == "table" and P.talents or {}
   P.talentSpent = type(P.talentSpent) == "number" and P.talentSpent or 0
   if S.Unlocked and not S.Unlocked(P, "hero:" .. P.hero) then P.hero = "footman" end
+  -- the difficulty ladder: wins per hero and tier, and the last tier picked
+  local tw = {}
+  for hero, wins in pairs(type(P.tierWins) == "table" and P.tierWins or {}) do
+    if type(hero) == "string" and type(wins) == "table" then
+      local w = {}
+      for n, v in pairs(wins) do if v == true and type(n) == "number" and S.TIERS[n] then w[n] = true end end
+      tw[hero] = w
+    end
+  end
+  P.tierWins = tw
+  if not (type(P.tier) == "number" and S.TIERS[P.tier] and S.TierUnlocked(P, P.tier)) then P.tier = 1 end
   P.ok = nil
   repaired[P] = true
   return P
@@ -153,8 +164,9 @@ function S.Bank(P, R)
   local rep = {won = R.over == "victory", goldFound = R.goldFound or 0, goldKept = 0, items = {}, autoSold = 0, autoSoldGold = 0}
   if R.banked or not R.over then return rep end
   R.banked = true
+  rep.tierMul = S.TierGoldMul and S.TierGoldMul(P, R.tier or 1) or 1
   if rep.won then
-    rep.goldKept = rep.goldFound
+    rep.goldKept = floor(rep.goldFound * rep.tierMul)
     for _, it in ipairs(R.found or {}) do
       if #P.stash < S.STASH_MAX then
         P.stash[#P.stash + 1] = Tag(P, it)
@@ -165,12 +177,15 @@ function S.Bank(P, R)
       end
     end
   else
-    rep.goldKept = floor(rep.goldFound * (R.lossShare or S.LOSS_GOLD))
+    rep.goldKept = floor(rep.goldFound * (R.lossShare or S.LOSS_GOLD) * rep.tierMul)
   end
   P.gold = P.gold + rep.goldKept + rep.autoSoldGold
   R.bankedGold = rep.goldKept + rep.autoSoldGold
   P.runs = (P.runs or 0) + 1
-  if rep.won then P.wins = (P.wins or 0) + 1 end
+  if rep.won then
+    P.wins = (P.wins or 0) + 1
+    if S.RecordTierWin then rep.firstWin, rep.tierUnlocked = S.RecordTierWin(P, R.heroKind, R.tier or 1) end
+  end
   S.RestockShop(P)
   return rep
 end

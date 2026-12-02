@@ -45,6 +45,7 @@ I.RARITY = {
   {name = "Uncommon", color = {0.12, 1, 0},       affixes = 1, price = 90,  mult = 1.25},
   {name = "Rare",     color = {0.2, 0.55, 1},     affixes = 2, price = 200, mult = 1.5},
   {name = "Epic",     color = {0.75, 0.35, 1},    affixes = 3, price = 450, mult = 2},
+  {name = "Legendary", color = {1, 0.5, 0},       affixes = 4, price = 1000, mult = 2.6},   -- Champion and up only
 }
 
 -- step: values are rolled in these steps; minRarity: the affix only rolls from that rarity up
@@ -106,12 +107,15 @@ function I.Roll(baseId, rarity, rng, P)
 end
 
 -- rarity of a chest's item, by minute: starts 60/28/10/2 and moves 3 points a minute from common to the rest
-function I.ChestRarity(minute, rng)
+-- higher difficulty tiers shift it further; Legendary only from tier 3 (Champion) up
+function I.ChestRarity(minute, rng, tier)
   rng = rng or math.random
-  local shift = min(45, 3 * (minute or 0))
-  local w = {60 - shift, 28 + shift * 0.5, 10 + shift * 0.3, 2 + shift * 0.2}
-  local x = rng() * (w[1] + w[2] + w[3] + w[4])
-  for r = 1, 4 do x = x - w[r]; if x < 0 then return r end end
+  tier = tier or 1
+  local shift = min(54, 3 * (minute or 0) + 8 * (tier - 1))
+  local w = {60 - shift, 28 + shift * 0.5, 10 + shift * 0.3, 2 + shift * 0.2,
+             tier >= 3 and (1 + 1.5 * (tier - 3) + shift * 0.05) or 0}
+  local x = rng() * (w[1] + w[2] + w[3] + w[4] + w[5])
+  for r = 1, 5 do x = x - w[r]; if x < 0 then return r end end
   return 4
 end
 
