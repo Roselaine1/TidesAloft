@@ -177,7 +177,7 @@ end
 
 local function DropPickup(R, x, y, kind, value)
   local P = R.pickups
-  if #P >= 300 then -- fold into an existing gem rather than piling up more
+  if #P >= 300 and kind ~= "magnet" then -- fold into an existing gem rather than piling up more
     local p = P[random(#P)]
     if p.kind == kind then p.value = p.value + value; return end
   end
@@ -205,6 +205,10 @@ function S.Hurt(R, e, dmg)
     R.kills = R.kills + 1
     DropPickup(R, e.x, e.y, "xp", S.TIER_XP[e.tier] or 1)
     if random() < 0.04 * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier) end
+    if not R.magnetOut and R.t - (R.lastMagnet or -1e9) >= S.MAGNET_GAP and random() < S.MAGNET_CHANCE * e.tier then
+      R.magnetOut = true
+      DropPickup(R, e.x, e.y + 0.3, "magnet", 1)
+    end
     if S.OnKill then S.OnKill(R, e) end
   end
 end
@@ -498,8 +502,21 @@ local function MoveHero(R, dt)
   local h = R.hero
   local mx, my = R.move.x or 0, R.move.y or 0
   local m = sqrt(mx * mx + my * my)
+  local sp = h.speed * R.speedMul
+  local tg = R.moveTarget
   if m > 0.001 then
-    local sp = h.speed * R.speedMul
+    R.moveTarget = nil   -- the keys take over from a click
+  elseif tg then
+    -- click to move: walk to the spot, stopping on it
+    local dx, dy = tg.x - h.x, tg.y - h.y
+    local d = sqrt(dx * dx + dy * dy)
+    if d < 0.1 then R.moveTarget = nil
+    else
+      mx, my, m = dx, dy, d
+      if d < sp * dt then sp = d / dt end
+    end
+  end
+  if m > 0.001 then
     h.vx, h.vy = mx / m * sp, my / m * sp
     h.x, h.y = Clamp(h.x + h.vx * dt), Clamp(h.y + h.vy * dt)
     h.dir = Facing(mx, my, h.dir)
@@ -511,6 +528,14 @@ local function MoveHero(R, dt)
   if h.atkT then h.atkT = h.atkT + dt; if h.atkT > max(0.3, SeqLen(h.u, "Attack")) then h.atkT = nil end end
   if h.flash then h.flash = h.flash - dt; if h.flash <= 0 then h.flash = nil end end
   if R.regen > 0 then h.hp = min(h.maxhp, h.hp + R.regen * dt) end
+end
+
+-- the magnet: everything on the field flies to the hero
+function S.Vacuum(R)
+  R.magnetOut, R.lastMagnet = nil, R.t
+  for _, p in ipairs(R.pickups) do p.fly, p.fast = true, true end
+  if S.Sfx then S.Sfx("holy vision") end
+  if S.OnVacuum then S.OnVacuum(R) end
 end
 
 local function UpdatePickups(R, dt)
@@ -529,13 +554,15 @@ local function UpdatePickups(R, dt)
       if d < 0.4 then
         taken = true
       else
-        local sp = 9 * dt
+        local sp = (p.fast and 20 or 9) * dt
         p.x, p.y = p.x + dx / d * min(d, sp), p.y + dy / d * min(d, sp)
       end
     end
     if taken then
       P[i] = P[#P]; P[#P] = nil
-      if p.kind == "xp" then S.GainXP(R, p.value) else R.gold = R.gold + p.value end
+      if p.kind == "xp" then S.GainXP(R, p.value)
+      elseif p.kind == "magnet" then S.Vacuum(R)
+      else R.gold = R.gold + p.value end
     else
       i = i + 1
     end

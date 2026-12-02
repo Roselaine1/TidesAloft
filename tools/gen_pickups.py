@@ -42,11 +42,41 @@ def orb(core, glow, size):
     im.putpixel((hx, hy), (255, 255, 255, 255)); im.putpixel((hx + 1, hy), (230, 240, 255, 230))
     return im
 
+def magnet():
+    # a red horseshoe magnet with silver tips, lit from the top-left, with a soft golden glow
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    c = S / 2 - 0.5
+    for y in range(S):
+        for x in range(S):
+            r = math.hypot(x - c, y - c)
+            if 9 < r < 12.5:
+                im.putpixel((x, y), (255, 220, 90, int(70 * (1 - (r - 9) / 3.5))))
+    cx, cy, R1, R2 = 11.5, 10.5, 7.5, 3.5
+    for y in range(S):
+        for x in range(S):
+            dx, dy = x - cx, y - cy
+            r = math.hypot(dx, dy)
+            arm = (R2 <= abs(dx) <= R1) and cy <= y <= cy + 8   # the two legs
+            bow = R2 <= r <= R1 and y <= cy                     # the curve on top
+            if arm or bow:
+                tip = arm and y >= cy + 5
+                lit = 0.55 + 0.45 * max(0, (-dx - dy) / 12) if not tip else 0.8
+                if tip:
+                    col = (int(200 * lit), int(205 * lit), int(215 * lit))
+                else:
+                    col = (int(230 * lit), int(40 * lit), int(30 * lit))
+                edge = (abs(r - R1) < 0.8 and bow) or (abs(r - R2) < 0.8 and bow) or (arm and (abs(abs(dx) - R1) < 0.8 or abs(abs(dx) - R2) < 0.8)) or y >= cy + 8
+                if edge: col = tuple(v // 2 for v in col)
+                im.putpixel((x, y), col + (255,))
+    im.putpixel((7, 8), (255, 200, 190, 255)); im.putpixel((8, 7), (255, 200, 190, 255))
+    return im
+
 pieces = [gold_pile(),
           orb((120, 190, 255), (60, 120, 255), 3.6),     # small XP: blue
           orb((140, 255, 150), (40, 200, 70), 4.4),      # medium: green
-          orb((230, 150, 255), (170, 60, 255), 5.4)]     # large: purple
-sheet = Image.new('RGBA', (128, 32), (0, 0, 0, 0))     # power-of-two texture, 4 cells of 32
+          orb((230, 150, 255), (170, 60, 255), 5.4),     # large: purple
+          magnet()]                                     # the magnet (rare): pulls in everything
+sheet = Image.new('RGBA', (256, 32), (0, 0, 0, 0))     # power-of-two texture, 8 cells of 32 (5 used)
 for i, p in enumerate(pieces): sheet.paste(p, (i * 32 + 4, 4), p)
 sheet.save('../Media/Survivors/pickups.tga')
 

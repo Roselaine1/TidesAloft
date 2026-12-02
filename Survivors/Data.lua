@@ -53,6 +53,9 @@ S.PASSIVES = {
 }
 S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen"}
 S.MAXOWNED = 6
+-- the magnet: a rare drop that pulls every orb and gold pile on the field to you
+S.MAGNET_CHANCE = 0.004   -- per kill, times the foe's tier
+S.MAGNET_GAP = 45         -- seconds after one is picked up before another can drop
 
 -- XP needed to go from level L to L+1
 function S.XPNEED(L)

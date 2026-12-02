@@ -3158,6 +3158,8 @@ local function Slider(parent, x, y, get, set)
   f:Refresh()
   return f
 end
+ns.Slider = Slider
+ns.VolumeOptions = function() return OPTIONS[1], OPTIONS[2] end
 
 BuildOptions = function()
   local s = Screen(menu, "ui/Menu_background_without_title")
@@ -4231,11 +4233,10 @@ local floor, min, max, sin = math.floor, math.min, math.max, math.sin
 local PICKUPS = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\pickups"
 local SW, SH = 640, 480
 local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13}, other = {0.47, 1, 0.47}}
-local GRASS = {}
-for c = 0, 15 do GRASS[#GRASS + 1] = 240 + c end
-for c = 0, 12 do GRASS[#GRASS + 1] = 256 + c end
-local DEBRIS = {}
-for c = 4, 11 do DEBRIS[#DEBRIS + 1] = 22 * 16 + c end
+-- summer light grass: the four solid tiles, and now and then one with a stone or mushrooms
+-- (most "grass" tiles in the sheet are halfway pieces between light and dark grass)
+local GRASS = {356, 357, 358, 359}
+local DEBRIS = {360, 362, 363}
 
 local scr, pick, field, ground, hud, lv, pause, ended
 local held = {}
@@ -4356,7 +4357,13 @@ end
 local function IconIdx(name) return name and R.icons[name] end
 local function SetSlot(slot, iconName)
   local idx = IconIdx(iconName)
-  if idx then slot:SetIcon(idx) else slot.idx = nil; slot.icon:SetColorTexture(0.08, 0.08, 0.08, 1) end
+  if idx then slot:SetIcon(idx)
+  elseif slot.idx ~= false then
+    -- forget the cached texture and coordinates, or the next icon wouldn't be set
+    local t = slot.icon
+    slot.idx, t.path, t.l, t.r, t.tp, t.b = false, nil, nil, nil, nil, nil
+    t:SetColorTexture(0.08, 0.08, 0.08, 1)
+  end
 end
 -- coloured border around an icon slot (rarity / kind)
 local function SlotBorder(slot)
@@ -4435,6 +4442,8 @@ local function BuildHUD(stage)
     hud.passives[i] = fr
   end
   hud.kills = Label(hud.bottom, "game", 562, 19, "")
+  hud.toast = NewText(hud, "large"); hud.toast:SetWrap(SW, "CENTER"); hud.toast:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, -150)
+  hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:Hide()
 end
 
 local function BuildLevelUp(stage)
@@ -4525,12 +4534,18 @@ local function BuildScreens()
   field.bars = NewPool(actors, "OVERLAY", 2)
   BuildHUD(scr.stage)
   BuildLevelUp(scr.stage)
-  pause = Overlay(scr.stage, 260, 150)
+  pause = Overlay(scr.stage, 340, 200)
   pause.title:SetText("Paused")
+  pause.sliders = {}
+  local fx, mus = ns.VolumeOptions()
+  for i, o in ipairs({fx, mus}) do
+    Label(pause.panel, "game", 20, 50 + (i - 1) * 28, i == 1 and "Effects" or "Music")
+    pause.sliders[i] = ns.Slider(pause.panel, 96, 48 + (i - 1) * 28, o.slider.get, o.slider.set)
+  end
   pause.resume = WButton(pause.panel, "medium", "~!Resume", function() ns.SURV.TogglePause(false) end, "R")
-  pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 48, -52)
+  pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -112)
   pause.abandon = WButton(pause.panel, "medium", "~!Abandon Run", function() ns.SURV.Abandon() end, "A")
-  pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 48, -92)
+  pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -152)
   ended = Overlay(scr.stage, 360, 250)
   ended.lines = {}
   for i = 1, 4 do
@@ -4540,6 +4555,13 @@ local function BuildScreens()
   ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 98, -168)
   ended.menu = WButton(ended.panel, "medium", "~!Main Menu", function() ns.SURV.Leave() end, "M")
   ended.menu:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 98, -204)
+  -- click to move; hold the button and the hero follows the cursor
+  field:EnableMouse(true)
+  field:SetScript("OnMouseDown", function(_, button)
+    held.mouse = button or "LeftButton"
+    ns.SURV.MouseMove(true)
+  end)
+  field:SetScript("OnMouseUp", function() held.mouse = nil end)
   scr:SetScript("OnHide", function() wipe(held) end)
   function scr:Tick(dt) ns.SURV.Frame(dt) end
 
@@ -4549,7 +4571,7 @@ local function BuildScreens()
   pick.title = Label(pick.stage, "large", 320, 34, "Survivors", "CENTER")
   pick.subtitle = NewText(pick.stage, "game"); pick.subtitle:SetWrap(520, "CENTER")
   pick.subtitle:SetPoint("TOPLEFT", pick.stage, "TOPLEFT", 60, -58)
-  pick.subtitle:SetText("Survive fifteen minutes of ever larger waves.\nMove with WASD or the arrow keys; you attack on your own.")
+  pick.subtitle:SetText("Survive fifteen minutes of ever larger waves. Click (or hold) to move, or use\nWASD or the arrow keys; you attack on your own. Esc pauses.")
   pick.choice = "footman"
   pick.cards = {}
   for i, id in ipairs({"footman", "grunt"}) do
@@ -4613,7 +4635,7 @@ local function DrawGround()
       local t = ground.tiles[n]
       local tx, ty = bx + i, by + j
       local h = (tx * 92821 + ty * 68917 + tx * ty * 31) % 1009
-      local g = (h % 17 == 0) and DEBRIS[h % #DEBRIS + 1] or GRASS[h % #GRASS + 1]
+      local g = (h % 23 == 0) and DEBRIS[floor(h / 23) % #DEBRIS + 1] or GRASS[floor(h / 7) % #GRASS + 1]
       if ts then
         if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
         local col, row = g % 16, floor(g / 16)
@@ -4708,12 +4730,12 @@ local function DrawWorld(R)
     local px, py = p.x * 32 - camX, p.y * 32 - camY
     if px > -20 and py > -20 and px < SW + 20 and py < SH + 20 then
       local t = Use(field.pick)
-      local cell = p.kind == "gold" and 0 or (p.value >= 10 and 3 or (p.value >= 3 and 2 or 1))
+      local cell = p.kind == "gold" and 0 or (p.kind == "magnet" and 4 or (p.value >= 10 and 3 or (p.value >= 3 and 2 or 1)))
       if t.cell ~= cell then
         if t.path ~= PICKUPS then t:SetTexture(PICKUPS, nil, nil, "NEAREST"); t.path = PICKUPS end
-        t:SetTexCoord(cell * 0.25, (cell + 1) * 0.25, 0, 1); t:SetSize(32, 32); t.cell = cell
+        t:SetTexCoord(cell * 0.125, (cell + 1) * 0.125, 0, 1); t:SetSize(32, 32); t.cell = cell
       end
-      Place(t, px, py + (cell == 0 and 0 or sin(now * 4 + i) * 2))
+      Place(t, px, py + (cell == 0 and 0 or sin(now * 4 + i) * (cell == 4 and 3 or 2)))
     end
   end
   Finish(field.pick)
@@ -4725,9 +4747,29 @@ local function DrawWorld(R)
     local f = R.fx[i]
     if f.kind == "boom" then DrawMissile(f.missile, f.x, f.y, 0, 1, f.t) end
   end
+  if R.moveTarget and R.moveTarget.mark and (GetTime and GetTime() or 0) - R.moveTarget.mark < 0.6 then
+    DrawMissile("missile-green-cross", R.moveTarget.x, R.moveTarget.y, 0, 1, (GetTime and GetTime() or 0) - R.moveTarget.mark)
+  end
   Finish(field.fx)
   Bar(h.x * 32 - camX, h.y * 32 - camY + 18, 32, max(0, h.hp / h.maxhp), 0.16, 0.8, 0.16)
   Finish(field.bars)
+end
+
+-- the map spot under the cursor
+local function CursorSpot()
+  local cx, cy = GetCursorPosition()
+  local s = field:GetEffectiveScale()
+  local px, py = cx / s - (field:GetLeft() or 0), (field:GetTop() or 0) - cy / s
+  return (px + camX) / 32, (py + camY) / 32
+end
+
+function S.MouseMove(click)
+  local R = S.run
+  if not R or R.over or R.paused then return end
+  local x, y = CursorSpot()
+  x, y = max(0.5, min(S.ARENA - 0.5, x)), max(0.5, min(S.ARENA - 0.5, y))
+  local old = R.moveTarget
+  R.moveTarget = {x = x, y = y, mark = click and (GetTime and GetTime() or 0) or (old and old.mark)}
 end
 
 local hudAcc = 1
@@ -4819,7 +4861,14 @@ function S.Frame(dt)
   local mx = ((held.D or held.RIGHT) and 1 or 0) - ((held.A or held.LEFT) and 1 or 0)
   local my = ((held.S or held.DOWN) and 1 or 0) - ((held.W or held.UP) and 1 or 0)
   R.move.x, R.move.y = mx, my
+  if held.mouse then
+    if IsMouseButtonDown(held.mouse) then S.MouseMove(false) else held.mouse = nil end
+  end
   S.Tick(R, dt)
+  if hud.toastT then
+    hud.toastT = hud.toastT - dt
+    if hud.toastT <= 0 then hud.toastT = nil; hud.toast:Hide() end
+  end
   DrawWorld(R)
   DrawHUD(R, dt)
   if R.over then ShowEnd(R)
@@ -4836,6 +4885,9 @@ function S.Start(heroKind)
       if e.u.file and e.u.file:find("^orc") then snd = e.kind == "skeleton" and "skeleton-dead" or "basic orc voices dead" end
       ns.PlaySoundGroup(snd, false, 0.25)
     end
+  end
+  S.OnVacuum = function()
+    hud.toast:SetText("Magnet!"); hud.toast:Show(); hud.toastT = 1.5
   end
   S.OnLevel = function(R)
     if ns.PlaySoundGroup then ns.PlaySoundGroup(R.H.race == "orc" and "basic orc voices research complete" or "basic human voices research complete", false, 0.5) end
@@ -4861,7 +4913,10 @@ function S.TogglePause(on)
   if not R or R.over then return end
   if on == nil then on = not pause:IsShown() end
   S.SetMenuPause(R, on)
-  if on then pause:Show() else pause:Hide() end
+  if on then
+    for _, sl in ipairs(pause.sliders) do sl:Refresh() end
+    pause:Show()
+  else pause:Hide() end
 end
 
 function S.Abandon()

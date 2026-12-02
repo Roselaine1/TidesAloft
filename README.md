@@ -8,9 +8,7 @@ The addon contains no Warcraft II files. A one-time converter reads the game you
 
 ## Setup (one time)
 
-1. **Install the addon.** The easy way (Windows): download **[Install-Addons.bat](https://github.com/Roselaine1/TidesAloft/releases/latest/download/Install-Addons.bat)**, double-click it and say yes to Tides Aloft. It installs the addon and keeps it updated by itself, and updates never touch the files the converter makes. To uninstall the updater later, see [Automatic updates](#automatic-updates).
-
-   Or by hand: download the `TidesAloft-v….zip` from the [latest release](https://github.com/Roselaine1/TidesAloft/releases/latest) and unzip it so the `TidesAloft` folder lands in
+1. **Install the addon.** Copy the `TidesAloft` folder into
    `World of Warcraft\_forever_\Interface\AddOns\`
    (create `Interface\AddOns` if it isn't there yet; launch Forever once first so the folder exists).
    This is the Forever folder, not `_classic_era_` or `_retail_`.
@@ -80,10 +78,10 @@ If the mouse pointer turns into a black square over the window, your client didn
 *Survivors* on the main menu is a different way to play: one hero against ever larger waves, for fifteen minutes.
 
 - **Pick a hero**: the Footman (starts with a sword, fights the Horde) or the Grunt (starts with throwing axes, fights the Alliance).
-- **Move with WASD or the arrow keys.** Your hero attacks on their own; your job is to keep moving and stay out of the crowd.
-- Fallen enemies drop **experience orbs** (blue, green and purple for small, medium and large) and now and then a **gold pile**. Walk near them to pick them up.
+- **Click to move** (hold the button and your hero follows the cursor), **or use WASD or the arrow keys.** Your hero attacks on their own; your job is to keep moving and stay out of the crowd.
+- Fallen enemies drop **experience orbs** (blue, green and purple for small, medium and large) and now and then a **gold pile**. Walk near them to pick them up. Very rarely a **magnet** drops: grab it and every orb and gold pile on the field flies to you.
 - **Every level-up offers three cards**: a new skill, a skill upgrade or a passive. Press **1**, **2** or **3**, or click a card. Six skills (Sword, Throwing Axes, Arrows, Fireball, Death Coil, Whirlwind, up to level 8) and six passives (up to level 5) can be combined in one run.
-- **Esc** pauses (Resume or Abandon Run). Survive to **15:00** to win.
+- **Esc** pauses: effects and music volume, Resume, or Abandon Run. Survive to **15:00** to win.
 - Closing the window or landing freezes the run; it carries on when you open the window again. A /reload ends it for now.
 
 Coming next: a town between runs with a shop, a stash and gear to equip, talents, more heroes to unlock, and bosses.
@@ -128,19 +126,3 @@ Type `/console scriptErrors 1`, reproduce the problem, and copy the error text. 
 The file formats, tile tables and unit stats come from the
 [Wargus](https://github.com/Wargus/wargus) project (GPL-2, © the Stratagus Project). Tides Aloft is released under the GPL-2 as well.
 Warcraft II is © Blizzard Entertainment. Use the converter only on a copy you own, and don't redistribute the generated `Art`/`Data` folders.
-
-## Automatic updates
-
-`Install-Addons.bat` (attached to every [release](https://github.com/Roselaine1/TidesAloft/releases/latest)) installs any of Rose Laine's WoW: Forever addons (StealthCombatUI, Artisan Ledger, Tides Aloft) and keeps them updated:
-
-- It finds your `_forever_` folder, asks which addons you want, and installs the newest versions.
-- A hidden Windows task then checks GitHub when you log in and every hour. If the game is open, type `/reload` to load an update.
-- Your settings (in `WTF`) are never touched, and neither is anything an addon creates in its own folder.
-- Double-click the file again to add or remove addons. To turn automatic updates off, run in PowerShell:
-  `& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/Roselaine1/ArtisanLedger/main/updater/RoseAddons.ps1'))) -Uninstall`
-
-What it did last is in `%LOCALAPPDATA%\RoseAddons\update.log`.
-
-### For the developer: releasing
-
-Just push to `main`. Any push that changes the addon publishes a new release by itself and bumps the last number of `## Version:` (for example 2.3.0 to 2.3.1); change the version yourself for bigger jumps. Pushes that only touch the README, tests or tools release nothing, and `[skip release]` in a commit message holds that push back. Everyone's updater installs new releases within the hour.
