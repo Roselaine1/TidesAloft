@@ -28,6 +28,7 @@ Survivors\Tiers.lua
 Survivors\Sim.lua
 Survivors\Skills.lua
 Survivors\Heroes.lua
+Survivors\Arsenal.lua
 Core.lua
 Mechanics.lua
 Sound.lua

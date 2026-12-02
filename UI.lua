@@ -4233,7 +4233,7 @@ local floor, min, max, sin = math.floor, math.min, math.max, math.sin
 local PICKUPS = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\pickups"
 local TELEGRAPH = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\telegraph"
 local SW, SH = 640, 480
-local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13}, other = {0.47, 1, 0.47}}
+local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13}, other = {0.47, 1, 0.47}, evolve = {1, 0.5, 0}}
 -- summer light grass: the four solid tiles, and now and then one with a stone or mushrooms
 -- (most "grass" tiles in the sheet are halfway pieces between light and dark grass)
 local GRASS = {356, 357, 358, 359}
@@ -4400,6 +4400,9 @@ local function ChoiceInfo(R, ch)
     local p = S.PASSIVES[ch.id]
     local new = not R.passives[ch.id]
     return p.icon, p.name, new and "NEW" or ("Lv " .. (ch.level - 1) .. " > " .. ch.level), p.desc, RARE.passive, ch.level, p.max
+  elseif ch.type == "evolve" then
+    local sk = S.SKILLS[ch.id]
+    return sk.icon, sk.name, "EVOLVE", sk.desc .. " Replaces " .. S.SKILLS[ch.from].name .. ".", RARE.evolve, 1, 1
   elseif ch.type == "gold" then
     return "icon-gold-mine", "Gold", "", "Take ~<" .. ch.level .. " gold~>.", RARE.other, 0, 0
   else
@@ -4916,8 +4919,12 @@ local function DrawWorld(R)
       if fill.path ~= TELEGRAPH then fill:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); fill.path = TELEGRAPH end
       ring:SetTexCoord(0, 0.5, 0, 1); fill:SetTexCoord(0.5, 1, 0, 1)
       local pulse = f > 0.75 and (0.75 + 0.25 * sin(R.t * 40)) or 0.85
-      ring:SetVertexColor(1, 0.2, 0.1); ring:SetAlpha(pulse)
-      fill:SetVertexColor(1, 0.25 + 0.3 * (1 - f), 0.05); fill:SetAlpha(0.25 + 0.3 * f)
+      if d.heroDmg > 0 then
+        ring:SetVertexColor(1, 0.2, 0.1); fill:SetVertexColor(1, 0.25 + 0.3 * (1 - f), 0.05)
+      else   -- yours (runes, demolition charges): blue, safe to stand in
+        ring:SetVertexColor(0.3, 0.6, 1); fill:SetVertexColor(0.25, 0.5, 1)
+      end
+      ring:SetAlpha(pulse); fill:SetAlpha(0.25 + 0.3 * f)
       ring:SetSize(size, size); fill:SetSize(max(1, size * f), max(1, size * f))
       Place(ring, px, py); Place(fill, px, py)
     end
@@ -4997,7 +5004,10 @@ local function DrawHUD(R, dt)
     hud.goldSet = PaintFrame(hud.goldIcon, "ui/gold,wood,oil,mana", 0) or hud.goldIcon:SetColorTexture(1, 0.85, 0, 1) or true
   end
   local i = 0
-  for _, id in ipairs(S.SKILL_ORDER) do
+  local owned = {}
+  for _, id in ipairs(S.SKILL_ORDER) do owned[#owned + 1] = id end
+  for _, ev in ipairs(S.EVOLUTIONS or {}) do owned[#owned + 1] = ev.to end
+  for _, id in ipairs(owned) do
     if R.skills[id] then
       i = i + 1
       SetSlot(hud.skills[i], S.SKILLS[id].icon); hud.skills[i].lvl:SetText(tostring(R.skills[id])); hud.skills[i].skillId = id
@@ -5602,7 +5612,10 @@ RefreshExtra = function(p)
   town.talentHero:SetText("Talents: " .. (S.HEROES[hero] and S.HEROES[hero].name or hero))
   town.talentPoints:SetText(("Points: ~<%d~> free of %d"):format(S.PointsFree(p, hero), S.TalentPoints(p)))
   -- heroes
+  town.heroFaction = town.heroFaction or (S.HEROES[p.hero] and S.HEROES[p.hero].race) or "human"
+  for f, b in pairs(town.factionBtns or {}) do b:SetDisabled(f == town.heroFaction) end
   for id, c in pairs(town.heroes) do
+    if c.faction == town.heroFaction then c:Show() else c:Hide() end
     local locked = not S.Unlocked(p, "hero:" .. id)
     c.locked = locked
     c.bg.dim = locked and 0.35 or (id == p.hero and 1 or 0.7); c.bg:Skin()
@@ -5611,8 +5624,14 @@ RefreshExtra = function(p)
     c.slot.icon:SetVertexColor(locked and 0.4 or 1, locked and 0.4 or 1, locked and 0.4 or 1)
   end
   -- challenges
+  local pages = math.ceil(#S.CHALLENGES / 10)
+  town.chPage = math.max(1, math.min(town.chPage or 1, pages))
+  if town.chPageText then town.chPageText:SetText(("Page %d of %d"):format(town.chPage, pages)) end
+  if town.chPrev then town.chPrev:SetDisabled(town.chPage <= 1); town.chNext:SetDisabled(town.chPage >= pages) end
   for i, row in ipairs(town.challengeRows) do
-    local c = S.CHALLENGES[i]
+    local c = S.CHALLENGES[(town.chPage - 1) * 10 + i]
+    if c then row:Show() else row:Hide() end
+    if c then
     local cur, goal = S.ChallengeProgress(p, c)
     local done = S.ChallengeDone(p, c)
     row.name:SetColors(done and {0.47, 1, 0.47} or YELLOW); row.name:SetText(c.name)
@@ -5625,6 +5644,7 @@ RefreshExtra = function(p)
     if sp then SetFrame(row.reward, sp, U.IconIdx(icon) or 0, false) end
     row.rewardName:SetColors(done and {0.47, 1, 0.47} or WHITE)
     row.rewardName:SetText((done and "Unlocked: " or "") .. name)
+    end
   end
 end
 
@@ -5686,8 +5706,11 @@ BuildPhase3 = function(st, Panel, Btn)
   local hp = CreateFrame("Frame", nil, st); hp:SetAllPoints(st); hp:Hide()
   town.pages.heroes = hp
   town.heroes = {}
-  for i, id in ipairs(S.HERO_ORDER) do
+  local nth = {human = 0, orc = 0}
+  for _, id in ipairs(S.HERO_ORDER) do
     local H = S.HEROES[id]
+    nth[H.race] = nth[H.race] + 1
+    local i = nth[H.race]
     local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
     local c = CreateFrame("Button", nil, hp)
     c:SetPoint("TOPLEFT", hp, "TOPLEFT", 12 + col * 156, -(40 + row * 178))
@@ -5697,8 +5720,11 @@ BuildPhase3 = function(st, Panel, Btn)
     c.name = NewText(c.bg, "game"); c.name:SetWrap(84, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -8)
     c.name:SetColors(YELLOW); c.name:SetText(H.name)
     local ny = 10 + math.max(15, c.name:Height())   -- under the name, which may take two lines
-    c.style = NewText(c.bg, "small"); c.style:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -ny); c.style:SetText(H.style or "")
-    c.lock = NewText(c.bg, "small"); c.lock:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -(ny + 10)); c.lock:SetColors(RED)
+    c.faction = H.race
+    c.style = NewText(c.bg, "small"); c.style:SetWrap(84, "LEFT"); c.style:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -ny)
+    c.style:SetText((H.title and (H.title .. ", ") or "") .. (H.style or ""):lower())
+    ny = ny + math.max(9, c.style:Height())
+    c.lock = NewText(c.bg, "small"); c.lock:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -(ny + 2)); c.lock:SetColors(RED)
     local pinfo = S.PASSIVE_INFO[H.passive] or {name = "", desc = ""}
     local ab = S.ABILITIES[H.ability] or {name = "", desc = ""}
     local lines = {
@@ -5706,7 +5732,7 @@ BuildPhase3 = function(st, Panel, Btn)
       {"~<" .. pinfo.name .. "~>", pinfo.desc},
       {"Space: ~<" .. ab.name .. "~>", ab.desc},
     }
-    local y = math.max(54, ny + 24)
+    local y = math.max(54, ny + 16)
     for _, l in ipairs(lines) do
       local a = NewText(c.bg, "small"); a:SetWrap(134, "LEFT"); a:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -y); a:SetText(l[1])
       local b = NewText(c.bg, "small"); b:SetWrap(134, "LEFT"); b:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -(y + 9)); b:SetText(l[2])
@@ -5729,7 +5755,14 @@ BuildPhase3 = function(st, Panel, Btn)
     c:SetScript("OnClick", click); c.fn = click
     town.heroes[id] = c
   end
-  town.heroNote = NewText(hp, "game"); town.heroNote:SetWrap(616, "CENTER"); town.heroNote:SetPoint("TOPLEFT", hp, "TOPLEFT", 12, -400)
+  -- Alliance and Horde: seven heroes each
+  town.factionBtns = {}
+  for k, f in ipairs({{"human", "~!Alliance", "A"}, {"orc", "~!Horde", "O"}}) do
+    local b = Btn(hp, "thin-small", f[2], function() town.heroFaction = f[1]; Refresh() end, f[3])
+    b:SetPoint("TOPLEFT", hp, "TOPLEFT", 12 + (k - 1) * 88, -402)
+    town.factionBtns[f[1]] = b
+  end
+  town.heroNote = NewText(hp, "game"); town.heroNote:SetWrap(440, "CENTER"); town.heroNote:SetPoint("TOPLEFT", hp, "TOPLEFT", 188, -404)
   town.heroNote:SetText("Pick a hero. Each plays differently.")
 
   -- challenges page
@@ -5737,7 +5770,12 @@ BuildPhase3 = function(st, Panel, Btn)
   town.pages.challenges = cp
   Panel(cp, 12, 40, 616, 360, false, 0.75)
   town.challengeRows = {}
-  for i = 1, #S.CHALLENGES do
+  town.chPrev = Btn(cp, "thin-small", "~!< Prev", function() town.chPage = (town.chPage or 1) - 1; Refresh() end, "<")
+  town.chPrev:SetPoint("TOPLEFT", cp, "TOPLEFT", 12, -404)
+  town.chNext = Btn(cp, "thin-small", "Ne~!xt >", function() town.chPage = (town.chPage or 1) + 1; Refresh() end, ">")
+  town.chNext:SetPoint("TOPLEFT", cp, "TOPLEFT", 548, -404)
+  town.chPageText = Label(cp, "game", 320, 406, "", "CENTER")
+  for i = 1, 10 do
     local row = CreateFrame("Frame", nil, cp)
     row:SetPoint("TOPLEFT", cp, "TOPLEFT", 22, -(48 + (i - 1) * 35)); row:SetSize(596, 32)
     row.name = NewText(row, "game"); row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)

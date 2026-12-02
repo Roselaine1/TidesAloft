@@ -16,24 +16,38 @@ S.BASE_REGEN = 0.25   -- HP per second; stray hits wear off between fights
 local HORDE = {"peon", "grunt", "axethrower", "ogre", "skeleton"}      -- who the Alliance heroes fight
 local ALLIANCE = {"peasant", "footman", "archer", "knight", "skeleton"} -- who the Horde heroes fight
 S.HEROES = {
-  footman        = {race = "human", unit = "unit-footman", skill = "sword", name = "Footman", icon = "icon-footman", foes = HORDE,
+  footman        = {race = "human", unit = "unit-footman", skill = "sword", name = "Danath", title = "Footman", icon = "icon-ugly-guy", foes = HORDE,
                     passive = "shieldwall", ability = "shieldcharge", style = "Defender"},
-  grunt          = {race = "orc", unit = "unit-grunt", skill = "cleave", name = "Grunt", icon = "icon-grunt", foes = ALLIANCE,
+  grunt          = {race = "orc", unit = "unit-grunt", skill = "cleave", name = "Grom Hellscream", title = "Grunt", icon = "icon-beast-cry", foes = ALLIANCE,
                     passive = "bloodlust", ability = "leapsmash", hp = 160, style = "Brawler"},
-  archer         = {race = "human", unit = "unit-archer", skill = "arrows", name = "Elven Archer", icon = "icon-archer", foes = HORDE,
+  archer         = {race = "human", unit = "unit-archer", skill = "arrows", name = "Alleria", title = "Elven Archer", icon = "icon-female-hero", foes = HORDE,
                     passive = "eagleeye", ability = "tumble", hp = 120, style = "Kiter"},
-  axethrower     = {race = "orc", unit = "unit-axethrower", skill = "axes", name = "Troll Axethrower", icon = "icon-axethrower", foes = ALLIANCE,
+  axethrower     = {race = "orc", unit = "unit-axethrower", skill = "axes", name = "Zul'jin", title = "Troll Axethrower", icon = "icon-sharp-axe", foes = ALLIANCE,
                     passive = "ricochet", ability = "berserk", style = "Ricochet"},
-  knight         = {race = "human", unit = "unit-knight", skill = "lance", name = "Knight", icon = "icon-knight", foes = HORDE,
+  knight         = {race = "human", unit = "unit-knight", skill = "lance", name = "Turalyon", title = "Knight", icon = "icon-knight-rider", foes = HORDE,
                     passive = "momentum", ability = "charge", style = "Charger"},
-  ogre           = {race = "orc", unit = "unit-ogre", skill = "club", name = "Ogre", icon = "icon-ogre", foes = ALLIANCE,
+  ogre           = {race = "orc", unit = "unit-ogre", skill = "club", name = "Dentarg", title = "Ogre", icon = "icon-fad-man", foes = ALLIANCE,
                     passive = "ogrehide", ability = "groundslam", hp = 170, style = "Juggernaut"},
-  mage           = {race = "human", unit = "unit-mage", skill = "lightning", name = "Mage", icon = "icon-mage", foes = HORDE,
+  mage           = {race = "human", unit = "unit-mage", skill = "lightning", name = "Khadgar", title = "Mage", icon = "icon-white-mage", foes = HORDE,
                     passive = "arcane", ability = "blink", hp = 110, style = "Glass cannon"},
-  ["death-knight"] = {race = "orc", unit = "unit-death-knight", skill = "deathcoil", name = "Death Knight", icon = "icon-death-knight", foes = ALLIANCE,
+  ["death-knight"] = {race = "orc", unit = "unit-death-knight", skill = "deathcoil", name = "Teron Gorefiend", title = "Death Knight", icon = "icon-evil-knight", foes = ALLIANCE,
                     passive = "unholy", ability = "deathdecay", style = "Lifesteal"},
+  -- heroes of the Second War, unlocked by challenges
+  uther          = {race = "human", unit = "unit-paladin", skill = "holylight", name = "Uther Lightbringer", title = "Paladin", icon = "icon-man-of-light",
+                    foes = HORDE, passive = "devotion", ability = "exorcism", hp = 140, style = "Healer"},
+  lothar         = {race = "human", unit = "unit-knight", skill = "sword", name = "Lothar", title = "Regent Lord", icon = "icon-wise-man",
+                    foes = HORDE, passive = "commander", ability = "rally", hp = 150, style = "Commander"},
+  kurdan         = {race = "human", unit = "unit-gryphon-rider", skill = "hammer", name = "Kurdan and Sky'ree", title = "Gryphon Rider", icon = "icon-flying-angel",
+                    foes = HORDE, passive = "skyrider", ability = "dive", hp = 120, style = "Skirmisher"},
+  chogall        = {race = "orc", unit = "unit-ogre-mage", skill = "runes", name = "Cho'gall", title = "Ogre Mage", icon = "icon-double-head",
+                    foes = ALLIANCE, passive = "twoheads", ability = "ogrelust", hp = 150, style = "Rune caster"},
+  korgath        = {race = "orc", unit = "unit-grunt", skill = "whirlwind", name = "Korgath Bladefist", title = "Blademaster", icon = "icon-quick-blade",
+                    foes = ALLIANCE, passive = "bladefist", ability = "bladestorm", hp = 150, style = "Duelist"},
+  deathwing      = {race = "orc", unit = "unit-dragon", skill = "breath", name = "Deathwing", title = "Black Dragon", icon = "icon-fire-breeze",
+                    foes = ALLIANCE, passive = "aspect", ability = "cataclysm", hp = 200, style = "Destroyer"},
 }
-S.HERO_ORDER = {"footman", "grunt", "archer", "axethrower", "knight", "ogre", "mage", "death-knight"}
+S.HERO_ORDER = {"footman", "grunt", "archer", "axethrower", "knight", "ogre", "mage", "death-knight",
+                "uther", "chogall", "lothar", "korgath", "kurdan", "deathwing"}
 
 
 -- enemies: WC2 unit, tier (1 fodder, 2 soldier, 3 brute), XP dropped
@@ -62,9 +76,37 @@ S.SKILLS = {
   -- unlocked by challenges, then offered to everyone (the mage starts with chain lightning)
   lightning = {name = "Chain Lightning", icon = "icon-lightning", max = 8, spell = true, desc = "Strikes a foe and jumps to others."},
   blizzard  = {name = "Blizzard", icon = "icon-blizzard", max = 8, spell = true, desc = "Ice storms where the foes are."},
+  -- spells and engines of the Second War (Arsenal.lua)
+  hammer      = {name = "Gryphon Hammer", icon = "icon-gryphon-rider", max = 8, desc = "A storm hammer that bounces down a line of foes."},
+  breath      = {name = "Dragon Breath", icon = "icon-dragon", max = 8, desc = "A cone of fire in front of you."},
+  bolt        = {name = "Ballista Bolt", icon = "icon-ballista", max = 8, desc = "A slow, huge bolt through everything in its path."},
+  runes       = {name = "Runes", icon = "icon-runes", max = 8, spell = true, desc = "Lays runes that burst under the foes."},
+  flameshield = {name = "Flame Shield", icon = "icon-flame-shield", max = 8, spell = true, desc = "Fire circles you, burning what it touches."},
+  polymorph   = {name = "Polymorph", icon = "icon-polymorph", max = 8, spell = true, desc = "Turns the toughest nearby foe into a harmless critter."},
+  sappers     = {name = "Goblin Sappers", icon = "icon-goblin-sappers", max = 8, desc = "Sappers run at the foes and blow up."},
+  holylight   = {name = "Holy Light", icon = "icon-heal", max = 8, spell = true, desc = "Heals you and sears the foes around you."},
+  slow        = {name = "Slow", icon = "icon-slow", max = 8, spell = true, desc = "Foes near you move slower and wither."},
 }
 S.SKILLS.fireball.spell, S.SKILLS.deathcoil.spell = true, true
-S.SKILL_ORDER = {"sword", "axes", "arrows", "fireball", "deathcoil", "whirlwind", "cleave", "lance", "club", "lightning", "blizzard"}
+S.SKILL_ORDER = {"sword", "axes", "arrows", "fireball", "deathcoil", "whirlwind", "cleave", "lance", "club", "lightning", "blizzard",
+                 "hammer", "breath", "bolt", "runes", "flameshield", "polymorph", "sappers", "holylight", "slow"}
+
+-- evolutions: a skill at its top level, plus the passive named here (any rank), offers the evolved
+-- skill at level-up; it replaces the skill and is far stronger (Arsenal.lua)
+S.EVOLUTIONS = {
+  {from = "sword",       passive = "damage", to = "runeblade",   name = "Runeblade",          icon = "icon-sword3",          desc = "Lothar's runed blade: two great sweeping arcs."},
+  {from = "axes",        passive = "frenzy", to = "axestorm",    name = "Berserker Storm",    icon = "icon-berserker",       desc = "A whirl of axes that ricochet through the crowd."},
+  {from = "arrows",      passive = "magnet", to = "volley",      name = "Ranger's Volley",    icon = "icon-ranger",          desc = "Arrows rain on everything in range."},
+  {from = "fireball",    passive = "haste",  to = "firestorm",   name = "Firestorm",          icon = "icon-fireball",        desc = "Fireballs in every direction."},
+  {from = "deathcoil",   passive = "regen",  to = "soulharvest", name = "Soul Harvest",       icon = "icon-death-coil",      desc = "Coils that seek out every foe nearby."},
+  {from = "lightning",   passive = "keen",   to = "thunder",     name = "Wrath of the Kirin Tor", icon = "icon-lightning",   desc = "Lightning that never stops jumping."},
+  {from = "blizzard",    passive = "armor",  to = "winter",      name = "Endless Winter",     icon = "icon-blizzard",        desc = "The whole field freezes."},
+  {from = "whirlwind",   passive = "damage", to = "maelstrom",   name = "Maelstrom",          icon = "icon-whirlwind",       desc = "Storms that tear through the horde."},
+  {from = "hammer",      passive = "keen",   to = "stormhammer", name = "Stormhammer",        icon = "icon-flying-angel",    desc = "Hammers that thunder from foe to foe."},
+  {from = "breath",      passive = "regen",  to = "inferno",     name = "Inferno",            icon = "icon-fire-breeze",     desc = "Deathwing's own fire."},
+  {from = "flameshield", passive = "armor",  to = "ringoffire",  name = "Ring of Fire",       icon = "icon-flame-shield",    desc = "A wall of flame that never goes out."},
+  {from = "runes",       passive = "magnet", to = "runefield",   name = "Rune Field",         icon = "icon-runes",           desc = "Runes everywhere the foes walk."},
+}
 
 -- passives: max level 5; per-level effect
 S.PASSIVES = {
@@ -74,8 +116,11 @@ S.PASSIVES = {
   frenzy = {name = "Bloodlust", icon = "icon-bloodlust", max = 5, per = 0.08, desc = "-8% cooldowns"},
   magnet = {name = "Rune of Reach", icon = "icon-runes", max = 5, per = 0.75, desc = "+0.75 pickup range"},
   regen  = {name = "Regeneration", icon = "icon-berserker-regeneration", max = 5, per = 0.3, desc = "+0.3 HP per second"},
+  keen   = {name = "Keen Eye", icon = "icon-ranger-marksmanship", max = 5, per = 0.04, desc = "+4% crit chance (crits deal double)"},
+  pierce = {name = "Piercing Shots", icon = "icon-arrow3", max = 3, per = 1, desc = "Your missiles pass through 1 more foe"},
+  tome   = {name = "Tome of Knowledge", icon = "icon-mage-tower", max = 5, per = 0.08, desc = "+8% experience"},
 }
-S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen"}
+S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen", "keen", "pierce", "tome"}
 S.MAXOWNED = 6
 -- elites: one at 1:00, then every 2:30 (six in a full run), the wave's toughest kind with 8x health; they drop a chest
 S.ELITE = {start = 60, gap = 150, hpMul = 8, chestGold = 15}

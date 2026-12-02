@@ -36,7 +36,22 @@ function S.HeroTick(R, dt)
   elseif p == "ricochet" then
     if h.hp < h.maxhp * 0.5 and h.hp > 0 then S.Heal(R, 0.8 * dt) end
   end
-  -- the death knight's skeletons
+  if p == "commander" then   -- Lothar: a footman answers the call every 20 s
+    R.cmdT = (R.cmdT or 5) - dt
+    if R.cmdT <= 0 then R.cmdT = 20; S.AddAlly(R, "unit-footman", 15, {kind = "footman", dmg = 10 + R.level}) end
+  end
+  if R.stormT then   -- Korgath's bladestorm: spin, cutting everything close
+    R.stormT = R.stormT - dt
+    R.stormTick = (R.stormTick or 0) - dt
+    if R.stormTick <= 0 then
+      R.stormTick = 0.25
+      local dmg = (24 + 3 * R.level) * R.dmgMul
+      S.ForNear(R, h.x, h.y, 1.8 * (R.areaMul or 1), function(e) S.Hurt(R, e, dmg) end)
+      S.AddFx(R, {kind = "boom", x = h.x, y = h.y, life = 0.3, missile = "missile-whirlwind"})
+    end
+    if R.stormT <= 0 then R.stormT = nil end
+  end
+  -- allies: skeletons, footmen, sappers
   local A = R.allies
   for i = #A, 1, -1 do
     local a = A[i]
@@ -51,16 +66,18 @@ function S.HeroTick(R, dt)
         local d = sqrt(dx * dx + dy * dy)
         a.dir = S.Facing(dx, dy, a.dir)
         if d > 0.8 then
-          local sp = 2.0 * dt
+          local sp = (a.speed or 2.0) * dt
           a.ox, a.oy = a.x, a.y
           a.x, a.y = a.x + dx / d * sp, a.y + dy / d * sp
           a.moving = true
           a.animT = a.animT + dt
         end
         a.hitCD = a.hitCD - dt
-        if d <= 1.0 and a.hitCD <= 0 then
+        if a.bomb and d <= 1.0 then
+          S.AllyBlast(R, a)
+        elseif d <= 1.0 and a.hitCD <= 0 then
           a.hitCD, a.atkT = 1.0, 0
-          S.Hurt(R, t, (8 + R.level) * R.dmgMul)
+          S.Hurt(R, t, (a.dmg or (8 + R.level)) * R.dmgMul)
         end
       end
       if a.atkT then a.atkT = a.atkT + dt; if a.atkT > 0.6 then a.atkT = nil end end
@@ -77,6 +94,12 @@ function S.HeroRecalc(R)
     R.cdMul = max(0.3, R.cdMul * (1 - 0.015 * min(30, R.lust and #R.lust or 0)))
   elseif p == "momentum" then
     R.dmgMul = R.dmgMul * (1 + 0.5 * (R.momentum or 0))
+  elseif p == "devotion" then
+    h.armor = h.armor + 2
+  elseif p == "skyrider" then
+    R.speedMul = R.speedMul * 1.1
+  elseif p == "bladefist" then
+    R.crit = (R.crit or 0) + 0.15
   end
   if R.berserkT then
     R.speedMul = R.speedMul * 1.5
@@ -96,11 +119,7 @@ function S.HeroKill(R, e)
     R.raise = (R.raise or 0) + 1
     if R.raise >= 25 then
       R.raise = 0
-      local a = random() * 2 * PI
-      local u = R_.units["unit-skeleton"]
-      R.allies[#R.allies + 1] = {x = h.x + cos(a), y = h.y + sin(a), dir = 4, animT = 0, life = 15, hitCD = 0.5,
-                                 u = u, kind = "skeleton", ally = true}
-      S.AddFx(R, {kind = "boom", x = h.x + cos(a), y = h.y + sin(a), life = 0.6, missile = "missile-death-and-decay"})
+      S.RaiseSkeleton(R)
     end
   end
 end
@@ -255,6 +274,75 @@ function S.Ability(R, tx, ty)
   return true
 end
 
+-- the Second War's heroes
+AB.exorcism = {name = "Exorcism", cd = 6, desc = "A beam of holy light through every foe in a line",
+  use = function(R, tx, ty)
+    local h = R.hero
+    local dx, dy, d = Toward(R, tx, ty)
+    if d < 0.01 then dx, dy, d = 1, 0, 1 end
+    local ux, uy = dx / d, dy / d
+    local dmg = (50 + 5 * R.level) * R.dmgMul
+    local hit = {}
+    for k = 1, 6 do
+      local x, y = h.x + ux * k, h.y + uy * k
+      S.ForNear(R, x, y, 0.9, function(e) if not hit[e] then hit[e] = true; S.Hurt(R, e, e.kind == "skeleton" and dmg * 2 or dmg) end end)
+      S.AddFx(R, {kind = "boom", x = x, y = y, life = 0.4, missile = "missile-exorcism"})
+    end
+    h.atkT = 0
+    Sfx("holy vision")
+    return true
+  end}
+
+AB.rally = {name = "Rally", cd = 15, desc = "Three footmen answer your call for 10 s",
+  use = function(R)
+    for _ = 1, 3 do S.AddAlly(R, "unit-footman", 10, {kind = "footman", dmg = 10 + R.level}) end
+    Sfx("knight-attack")
+    return true
+  end}
+
+AB.dive = {name = "Dive", cd = 4, desc = "Sky'ree swoops to the spot and the hammer comes down",
+  use = function(R, tx, ty)
+    local dx, dy, d = Toward(R, tx, ty)
+    local dist = max(0.5, min(5, d))
+    return S.DashMove(R, dx, dy, dist, 0.3, 0.45, nil, function(R)
+      local h = R.hero
+      local dmg = (30 + 3 * R.level) * R.dmgMul
+      S.ForNear(R, h.x, h.y, 1.8 * (R.areaMul or 1), function(e) S.Hurt(R, e, dmg) end)
+      S.AddFx(R, {kind = "boom", x = h.x, y = h.y, life = 0.5, missile = "missile-griffon-hammer"})
+      Sfx("fist", true)
+    end)
+  end}
+
+AB.ogrelust = {name = "Bloodlust", cd = 12, desc = "Four seconds of +50% attack and move speed",
+  use = function(R)
+    R.berserkT = 4
+    S.AddFx(R, {kind = "boom", x = R.hero.x, y = R.hero.y, life = 0.5, missile = "missile-normal-spell"})
+    Sfx("bloodlust")
+    return true
+  end}
+
+AB.bladestorm = {name = "Bladestorm", short = "Storm", cd = 12, desc = "Three seconds of spinning steel",
+  use = function(R)
+    R.stormT, R.stormTick = 3, 0
+    Sfx("whirlwind")
+    return true
+  end}
+
+AB.cataclysm = {name = "Cataclysm", cd = 12, desc = "Fire erupts all around you",
+  use = function(R)
+    local h = R.hero
+    local dmg = (60 + 6 * R.level) * R.dmgMul
+    local hit = {}
+    S.ForNear(R, h.x, h.y, 4 * (R.areaMul or 1), function(e) hit[#hit + 1] = e end)
+    for _, e in ipairs(hit) do S.Hurt(R, e, dmg); if not e.dead then S.Knock(R, e, h.x, h.y, 1.0) end end
+    for k = 0, 7 do
+      local a = k / 8 * 2 * PI
+      S.AddFx(R, {kind = "boom", x = h.x + cos(a) * 2.5, y = h.y + sin(a) * 2.5, life = 0.5, missile = "missile-big-fire"})
+    end
+    Sfx("explosion", true)
+    return true
+  end}
+
 -- what the town's hero cards say
 S.PASSIVE_INFO = {
   shieldwall = {name = "Shield Wall", desc = "Blocks a hit every 6 s; +1 armor every 4 levels"},
@@ -265,4 +353,10 @@ S.PASSIVE_INFO = {
   ogrehide   = {name = "Ogre Hide", desc = "+60 health and +2 max health per level"},
   arcane     = {name = "Arcane Power", desc = "Spells +3% damage per level"},
   unholy     = {name = "Unholy", desc = "Kills heal; every 25 kills a skeleton fights for you"},
+  devotion   = {name = "Devotion", desc = "+2 armor; every heal is 50% stronger"},
+  commander  = {name = "Commander", desc = "Every 20 s a footman joins the fight"},
+  skyrider   = {name = "Sky Rider", desc = "Flies over cursed ground; 10% faster"},
+  twoheads   = {name = "Two Heads", desc = "Spells come back 20% sooner"},
+  bladefist  = {name = "Bladefist", desc = "+15% crit chance"},
+  aspect     = {name = "Aspect of Death", desc = "Takes 15% less damage; flies over cursed ground"},
 }

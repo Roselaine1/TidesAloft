@@ -10,6 +10,7 @@ S.TALENT_BRANCH_NAMES = {might = "Might", bulwark = "Bulwark", cunning = "Cunnin
 S.TALENT_ROW_GATE = 3     -- a row needs 3 points per row above it, in its branch
 S.REBUILD_FEE = 50        -- taking points back: once per visit to the Talents page
 S.TALENT_START = 3
+S.TALENT_MAX = 61         -- points stop here, however many heroes and challenges there are
 
 -- stat: per-rank gear-style stats; rule: a named run rule (rank sum) the sim reads
 S.TALENTS = {
@@ -66,7 +67,7 @@ function S.TalentPoints(P)
     if type(wins) == "table" then for _, v in pairs(wins) do if v == true then n = n + 1 end end end
   end
   for _, c in ipairs(S.CHALLENGES or {}) do if S.ChallengeDone(P, c) then n = n + 1 end end
-  return n
+  return math.min(n, S.TALENT_MAX)
 end
 
 local function HeroOf(P, hero) return hero or (P and P.hero) or "footman" end

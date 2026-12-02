@@ -103,16 +103,30 @@ If the mouse pointer turns into a black square over the window, your client didn
 
 | Hero | Weapon | Passive | Space |
 |---|---|---|---|
-| Footman | Sword | Shield Wall: blocks a hit every 6 s, more armor as you level | Shield Charge: dash, stunning foes in the way |
-| Grunt | Cleave | Bloodlust: kills speed up your attacks | Leap Smash: leap to the cursor and smash |
-| Elven Archer | Arrows | Eagle Eye: arrows hit harder from far away | Tumble: roll and fire a volley back |
-| Troll Axethrower | Throwing Axes | Ricochet: axes bounce more and harder; regenerates when hurt | Berserk: faster attacks and movement |
-| Knight | Lance | Momentum: keep moving to hit harder | Charge: a long charge through the crowd |
-| Ogre | Club | Ogre Hide: lots of health, more every level | Ground Slam: shockwave around you |
-| Mage | Chain Lightning | Arcane Power: spells grow with your level | Blink: teleport to the cursor |
-| Death Knight | Death Coil | Unholy: kills heal you and raise skeletons that fight for you | Death and Decay: rotting ground at the cursor |
+| Danath (Footman) | Sword | Shield Wall: blocks a hit every 6 s, more armor as you level | Shield Charge: dash, stunning foes in the way |
+| Grom Hellscream (Grunt) | Cleave | Bloodlust: kills speed up your attacks | Leap Smash: leap to the cursor and smash |
+| Alleria (Elven Archer) | Arrows | Eagle Eye: arrows hit harder from far away | Tumble: roll and fire a volley back |
+| Zul'jin (Troll Axethrower) | Throwing Axes | Ricochet: axes bounce more and harder; regenerates when hurt | Berserk: faster attacks and movement |
+| Turalyon (Knight) | Lance | Momentum: keep moving to hit harder | Charge: a long charge through the crowd |
+| Dentarg (Ogre) | Club | Ogre Hide: lots of health, more every level | Ground Slam: shockwave around you |
+| Khadgar (Mage) | Chain Lightning | Arcane Power: spells grow with your level | Blink: teleport to the cursor |
+| Teron Gorefiend (Death Knight) | Death Coil | Unholy: kills heal you and raise skeletons that fight for you | Death and Decay: rotting ground at the cursor |
+| Uther Lightbringer (Paladin) | Holy Light | Devotion: +2 armor, every heal 50% stronger | Exorcism: a beam of holy light |
+| Lothar (Regent Lord) | Sword | Commander: a footman joins you every 20 s | Rally: three footmen for 10 s |
+| Kurdan and Sky'ree (Gryphon Rider) | Gryphon Hammer | Sky Rider: flies over cursed ground, faster | Dive: swoop and smash |
+| Cho'gall (Ogre Mage) | Runes | Two Heads: spells come back 20% sooner | Bloodlust: faster attacks and movement |
+| Korgath Bladefist (Blademaster) | Whirlwind | Bladefist: +15% crit chance | Bladestorm: three seconds of spinning steel |
+| Deathwing (Black Dragon) | Dragon Breath | Aspect of Death: 15% less damage, flies over cursed ground | Cataclysm: fire all around you |
+
+The heroes tab splits them into **Alliance** and **Horde**. The last six are unlocked by challenges (win Veteran, Champion and Nightmare; win with three heroes; reach level 30; slay 20,000 foes).
 
 Abilities aim where you're walking with the keys, or at the mouse cursor. Hover over any skill, passive or your Space readout during a run, any item on the results screen, or any item in town, to see what it does.
+
+**Skills**: besides each hero's weapon, level-ups offer Sword, Throwing Axes, Arrows, Fireball, Death Coil, Whirlwind, Gryphon Hammer, Dragon Breath, Ballista Bolt, Runes, Flame Shield, Polymorph, Goblin Sappers, Holy Light and Slow (plus Chain Lightning and Blizzard once unlocked). Passives now include Keen Eye (crits), Piercing Shots and Tome of Knowledge.
+
+**Evolutions**: take a skill to its top level while holding the right passive and the next level-up offers its evolved form (orange card), which replaces it: Sword + Sharpened Steel → Runeblade, Axes + Bloodlust → Berserker Storm, Arrows + Rune of Reach → Ranger's Volley, Fireball + Haste → Firestorm, Death Coil + Regeneration → Soul Harvest, Chain Lightning + Keen Eye → Wrath of the Kirin Tor, Blizzard + Thick Hide → Endless Winter, Whirlwind + Sharpened Steel → Maelstrom, Gryphon Hammer + Keen Eye → Stormhammer, Dragon Breath + Regeneration → Inferno, Flame Shield + Thick Hide → Ring of Fire, Runes + Rune of Reach → Rune Field.
+
+**Legendary items** each carry an effect: Doomhammer (every 10th hit shakes the earth), Alleria's Longbow (+1 projectile), Cloak of Flames, Helm of Unholy Armor, Gnomish Battle Gyro, Dwarven Demolition Charge, Eye of Kilrogg and Skull of Gul'dan. Items can also roll crit chance and experience.
 
 **Talents** (town → *Talents*): a tree of 35 talents in three branches — **Might** (damage, crits, execute), **Bulwark** (armor, healing, thorns) and **Cunning** (cooldowns, rerolls and banishes, pickup range, gold). You earn **talent points** for your whole profile: 3 to start, 1 for each hero's first win on each difficulty tier, and 1 per challenge. Every hero spends that full total on **their own build**, so your Archer and your Ogre can be built completely differently. A row opens once you have 3 points per row above it in that branch. Six talents come in **either/or pairs** (such as Glass Cannon or Ironhide): taking one locks the other for that hero. Even with every point earned you can fill only about half the tree. Left-click adds a rank; right-click takes one back, for 50 gold the first time on each visit to the page.
 

@@ -133,6 +133,9 @@ function S.Recalc(R)
   R.areaMul = 1 + (g.area or 0)
   R.projBonus = floor(g.proj or 0)
   R.goldMul = 1 + (g.gold or 0)
+  R.crit = (R.critBase or 0) + (P.keen or 0) * S.PASSIVES.keen.per + (g.crit or 0)
+  R.pierceBonus = (P.pierce or 0) * S.PASSIVES.pierce.per
+  R.xpMul = (R.xpBase or 1) + (P.tome or 0) * S.PASSIVES.tome.per + (g.xp or 0)
   if S.HeroRecalc then S.HeroRecalc(R) end   -- hero passives that change with level, kills or movement
   local tal = R.tal
   if tal then
@@ -178,9 +181,14 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
     tal[rule] = (P and S.TalentRule) and S.TalentRule(P, rule, heroKind) or 0
   end
   R.tal = tal
-  R.crit, R.critMul = 0.04 * tal.keen, 2 + 0.2 * tal.precision
+  R.critBase, R.critMul = 0.04 * tal.keen, 2 + 0.2 * tal.precision
   R.noHeal = tal.noheal > 0
-  R.xpMul = 1 + 0.04 * tal.study + 0.25 * tal.prodigy
+  R.xpBase = 1 + 0.04 * tal.study + 0.25 * tal.prodigy
+  -- legendary item effects worn into the run
+  R.uniq = {}
+  for _, it in ipairs(R.gearItems or {}) do if it.u then R.uniq[it.u] = true end end
+  if R.uniq.alleria then R.gear.proj = (R.gear.proj or 0) + 1 end
+  R.evolvedFrom = {}
   R.iframes = S.IFRAMES + 0.1 * tal.recovery
   if tal.barrage >= 3 then R.gear.proj = (R.gear.proj or 0) + 1 end
   if tal.prodigy > 0 then R.skills[H.skill] = 2 end
@@ -233,6 +241,7 @@ function S.HealMul(R) return (R.tier or 1) >= 5 and 0.5 or 1 end
 function S.Heal(R, n)
   local h = R.hero
   if not n or n <= 0 or h.hp <= 0 or R.noHeal then return end
+  if R.H.passive == "devotion" then n = n * 1.5 end   -- Uther: every heal is stronger
   h.hp = min(h.maxhp, h.hp + n * S.HealMul(R))
 end
 
@@ -267,8 +276,9 @@ function S.Hurt(R, e, dmg)
   if tal then
     if tal.execute > 0 and e.hp < e.maxhp * 0.3 then dmg = dmg * (1 + 0.08 * tal.execute) end
     if tal.slayer > 0 and (e.elite or e.boss) then dmg = dmg * (1 + 0.08 * tal.slayer) end
-    if R.crit > 0 and random() < R.crit then dmg = dmg * R.critMul; e.crit = true end
+    if (R.crit or 0) > 0 and random() < R.crit then dmg = dmg * (R.critMul or 2); e.crit = true end
   end
+  if S.ArsenalHit then dmg = S.ArsenalHit(R, e, dmg) end
   e.hp = e.hp - dmg
   e.flash = 0.12
   if e.hp <= 0 then
@@ -300,6 +310,7 @@ function S.Hurt(R, e, dmg)
       DropPickup(R, e.x, e.y + 0.3, "magnet", 1)
     end
     if S.HeroKill then S.HeroKill(R, e) end
+    if S.ArsenalKill then S.ArsenalKill(R, e) end
     if S.OnKill then S.OnKill(R, e) end
   end
 end
@@ -310,6 +321,7 @@ function S.HurtHero(R, dmg, src)
   if R.god or (h.safe or 0) > R.t then return end
   if S.HeroBlock and S.HeroBlock(R, dmg) then return end
   dmg = dmg * (R.T and R.T.foeDmg or 1)   -- harder tiers hit harder
+  if R.H.passive == "aspect" then dmg = dmg * 0.85 end   -- Deathwing's hide
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
@@ -322,6 +334,7 @@ end
 function S.Shot(R, s)
   s.radius = s.radius or 0.3
   s.pierce = s.pierce or 0
+  if not s.foe and (R.pierceBonus or 0) > 0 then s.pierce = s.pierce + R.pierceBonus end
   s.life = s.life or 2
   s.hit = s.hit or {}
   s.age = 0
@@ -525,6 +538,7 @@ function S.DashMove(R, dx, dy, dist, time, safe, onStep, onEnd)
   dx, dy = dx or 0, dy or 0
   local d = sqrt(dx * dx + dy * dy)
   if d < 0.01 then dx, dy = DIRV[h.dir or 4][1], DIRV[h.dir or 4][2]; d = 1 end
+  if S.ArsenalDash then S.ArsenalDash(R, h.x, h.y) end   -- a Demolition Charge stays where the dash began
   local v = dist / time
   h.dashT, h.dvx, h.dvy = time, dx / d * v, dy / d * v
   h.dashStep, h.dashEnd = onStep, onEnd
@@ -553,7 +567,7 @@ local function MakeOffer(R)
   for _, id in ipairs(S.SKILL_ORDER) do
     local lv = R.skills[id]
     local sk = S.SKILLS[id]
-    local allowed = lv or (sk.signature and sk.signature == R.heroKind) or
+    local allowed = (R.evolvedFrom and R.evolvedFrom[id]) and false or lv or (sk.signature and sk.signature == R.heroKind) or
       (not sk.signature and (not R.profile or not S.Unlocked or S.Unlocked(R.profile, "skill:" .. id)))
     if not allowed then
     elseif lv then
@@ -575,6 +589,8 @@ local function MakeOffer(R)
     if ban[c.type .. (c.id or "")] then table.remove(cands, i) end
   end
   local offer = {}
+  local evo = S.EvolutionOffers and S.EvolutionOffers(R) or {}
+  if evo[1] then offer[1] = evo[random(#evo)] end   -- a ready evolution is always on offer
   while #offer < 3 and #cands > 0 do
     offer[#offer + 1] = table.remove(cands, random(#cands))
   end
@@ -610,6 +626,12 @@ local function Apply(R, ch)
     if (lv or 0) >= S.PASSIVES[ch.id].max then AddGold(R, 25); return end
     R.passives[ch.id] = (lv or 0) + 1
     S.Recalc(R)
+  elseif ch.type == "evolve" then
+    R.skills[ch.from] = nil
+    R.skills[ch.id] = 1
+    R.cds[ch.id] = 0
+    R.evolvedFrom[ch.from] = true
+    if S.Sfx then S.Sfx("holy vision") end
   elseif ch.type == "gold" then
     AddGold(R, ch.level)
   elseif ch.type == "heal" then
@@ -718,7 +740,11 @@ local function MoveEnemies(R, dt)
       local want = true
       if e.ranged and d < e.range - 0.5 then want = false end
       if d2 < touchR2 then want = false end
-      if want then mvx, mvy = dx / d * e.speed, dy / d * e.speed end
+      if want then
+        local sp = e.speed
+        if R.slowR and d < R.slowR then sp = sp * R.slowMul end   -- the Slow aura
+        mvx, mvy = dx / d * sp, dy / d * sp
+      end
     end
     e.dir = Facing(dx, dy, e.dir)
     -- separation from neighbours
@@ -944,7 +970,7 @@ local function UpdateSkills(R, dt)
       cds[id] = (cds[id] or 0) - dt
       if cds[id] <= 0 then
         local ok = sk.fire(R, lv)
-        cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul
+        cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul * ((sk.spell and R.H.passive == "twoheads") and 0.8 or 1)
       end
     end
   end
@@ -970,7 +996,8 @@ local function UpdateZones(R, dt)
     if z.t >= z.life then
       table.remove(Z, i)
     else
-      if z.t >= S.ZONE.fade and not R.god and (h.safe or 0) <= R.t and h.hp > 0 then
+      local flier = R.H.passive == "skyrider" or R.H.passive == "aspect"   -- fliers pass over cursed ground
+      if z.t >= S.ZONE.fade and not R.god and not flier and (h.safe or 0) <= R.t and h.hp > 0 then
         local dx, dy = h.x - z.x, h.y - z.y
         if dx * dx + dy * dy < z.r * z.r then h.hp = max(0, h.hp - z.dps * (1 - 0.06 * (R.tal and R.tal.ward or 0)) * dt) end
       end
@@ -1009,6 +1036,7 @@ local function Step(R, dt)
   BuildGrid(R)
   MoveHero(R, dt)
   UpdateZones(R, dt)
+  if S.ArsenalTick then S.ArsenalTick(R, dt) end
   MoveEnemies(R, dt)
   BuildGrid(R)
   if S.HeroTick then S.HeroTick(R, dt) end

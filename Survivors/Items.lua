@@ -60,16 +60,32 @@ I.AFFIX = {
   area   = {stat = "area",   min = 0.04, max = 0.10, step = 0.01},
   proj   = {stat = "proj",   min = 1,    max = 1,    step = 1, minRarity = 4},
   gold   = {stat = "gold",   min = 0.05, max = 0.15, step = 0.01},
+  crit   = {stat = "crit",   min = 0.02, max = 0.05, step = 0.01},
+  xp     = {stat = "xp",     min = 0.04, max = 0.10, step = 0.01},
 }
-I.AFFIX_ORDER = {"dmg", "armor", "hp", "speed", "cdr", "magnet", "regen", "area", "proj", "gold"}
+I.AFFIX_ORDER = {"dmg", "armor", "hp", "speed", "cdr", "magnet", "regen", "area", "proj", "gold", "crit", "xp"}
+
+-- legendary effects: every Legendary item carries one, for its slot (Arsenal.lua makes them work)
+I.UNIQUES = {
+  doomhammer = {slot = "weapon",  name = "Doomhammer",                 desc = "Every 10th hit shakes the earth"},
+  alleria    = {slot = "weapon",  name = "Alleria's Longbow",          desc = "+1 projectile on every skill"},
+  flamecloak = {slot = "armor",   name = "Cloak of Flames",            desc = "Fire circles you"},
+  unholy     = {slot = "helm",    name = "Helm of Unholy Armor",       desc = "Every 20 s, 2 s untouchable"},
+  gyro       = {slot = "trinket", name = "Gnomish Battle Gyro",        desc = "A flying machine circles you and fires"},
+  charge     = {slot = "trinket", name = "Dwarven Demolition Charge",  desc = "Every dash or leap leaves a bomb"},
+  kilrogg    = {slot = "trinket", name = "Eye of Kilrogg",             desc = "Elites and bosses take 25% more damage"},
+  guldan     = {slot = "relic",   name = "Skull of Gul'dan",           desc = "1 in 12 kills rises as your skeleton"},
+}
+I.UNIQUE_ORDER = {"doomhammer", "alleria", "flamecloak", "unholy", "gyro", "charge", "kilrogg", "guldan"}
 
 -- how each stat reads in a tooltip
 local FMT = {
   dmg = "+%d%% damage", armor = "+%d armor", hp = "+%d max health", speed = "+%d%% move speed",
   cdr = "-%d%% cooldowns", magnet = "+%.1f pickup range", regen = "+%.1f health per second",
   area = "+%d%% area", proj = "+%d projectile", gold = "+%d%% gold found",
+  crit = "+%d%% crit chance", xp = "+%d%% experience",
 }
-local PCT = {dmg = true, speed = true, cdr = true, area = true, gold = true}
+local PCT = {dmg = true, speed = true, cdr = true, area = true, gold = true, crit = true, xp = true}
 function I.StatText(stat, v)
   if PCT[stat] then return FMT[stat]:format(floor(v * 100 + 0.5)) end
   if stat == "magnet" or stat == "regen" then return FMT[stat]:format(v) end
@@ -103,6 +119,12 @@ function I.Roll(baseId, rarity, rng, P)
     local id = table.remove(pool, rng(#pool))
     item.a[#item.a + 1] = {id, RollValue(I.AFFIX[id], rng)}
   end
+  -- Legendary: one effect for the item's slot
+  if rarity >= 5 then
+    local slot, pool = I.BASES[baseId].slot, {}
+    for _, u in ipairs(I.UNIQUE_ORDER) do if I.UNIQUES[u].slot == slot then pool[#pool + 1] = u end end
+    if #pool > 0 then item.u = pool[rng(#pool)] end
+  end
   return item
 end
 
@@ -134,16 +156,18 @@ function I.Stats(items)
   return st
 end
 
-function I.Price(it) return floor(I.RARITY[it.r].price * (1 + 0.1 * #(it.a or {}))) end
+function I.Price(it) return floor(I.RARITY[it.r].price * (1 + 0.1 * #(it.a or {})) * (it.u and 1.5 or 1)) end
 function I.SellValue(it) return floor(I.Price(it) * 0.3) end
 
 -- name, tooltip lines (base stat first, then affixes in green), colour
 function I.Describe(it)
   local b, R = I.BASES[it.k], I.RARITY[it.r]
+  local U = it.u and I.UNIQUES[it.u]
   local lines = {R.name .. " " .. b.slot, I.StatText(b.stat, b.base * R.mult)}
   for _, a in ipairs(it.a or {}) do
     local A = I.AFFIX[a[1]]
     if A then lines[#lines + 1] = "~<" .. I.StatText(A.stat, a[2]) .. "~>" end
   end
-  return b.name, lines, R.color
+  if U then lines[#lines + 1] = "~<" .. U.desc .. "~>" end
+  return U and U.name or b.name, lines, R.color
 end
