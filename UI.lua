@@ -738,6 +738,8 @@ function Text:SetColors(base, hl)
   self.color, self.hl = base, hl or self.hl
   self:SetText(self.text, true)
 end
+function Text:SetFont(font) if font ~= self.font then self.font = font; self:SetText(self.text, true) end end
+function Text:GetFont() return self.font end
 function Text:SetWrap(width, justify) self.maxw, self.justify = width, justify; self:SetText(self.text, true) end
 function Text:SetPoint(...) self.f:ClearAllPoints(); self.f:SetPoint(...) end
 function Text:Show() self.f:Show() end
@@ -803,6 +805,7 @@ function Text:SetText(s, force)
   s = s or ""
   if s == self.text and not force then return end
   self.text = s
+  self.f._text = s   -- read by the layout checks
   local F = UIA.fonts and UIA.fonts[self.font]
   if not F then
     if not self.fs then
@@ -4418,6 +4421,7 @@ end
 local tip
 local function BuildTip(stage)
   tip = CreateFrame("Frame", nil, stage)
+  tip._overlay = true   -- (a floating tooltip: the layout checks let it cover other text)
   tip:SetFrameStrata("TOOLTIP")   -- always above the HUD and the result and level-up panels
   tip:SetFrameLevel(stage:GetFrameLevel() + 80)
   tip:SetSize(260, 60)
@@ -4432,8 +4436,10 @@ end
 local function ShowTip(owner, title, color, body, below)
   if not tip then return end
   tip.title:SetColors(color or {0.97, 0.89, 0.13}); tip.title:SetText(title); tip.body:SetText(body or "")
-  -- the box grows to fit the text
-  local need = 28 + ((body and body ~= "") and tip.body:Height() or 0) + 10
+  -- the body sits under the title, however many lines the title takes; the box grows to fit both
+  local top = 9 + math.max(15, tip.title:Height()) + 4
+  tip.body:SetPoint("TOPLEFT", tip, "TOPLEFT", 10, -top)
+  local need = top + ((body and body ~= "") and tip.body:Height() or 0) + 10
   local h = math.max(40, math.ceil(need / 20) * 20)
   for ph, pnl in pairs(tip.panels) do if ph ~= h then pnl:Hide() end end
   if not tip.panels[h] then tip.panels[h] = StonePanel(tip, 0, 0, 260, h, true) end
@@ -5085,7 +5091,18 @@ local function FillCards(R)
       local icon, name, lvl, desc, color, level, maxl = ChoiceInfo(R, ch)
       SetSlot(c.slot, icon)
       c.slot:SetBorder(color ~= RARE.up and color or nil)
-      c.name:SetColors(color); c.name:SetText(name)
+      c.name:SetColors(color); c.name:SetFont("large"); c.name:SetText(name)
+      if c.name:Height() > 20 then c.name:SetFont("game") end   -- a long name in the smaller font
+      -- level, pips and text stack under the name, however many lines it took
+      local y = 60 + c.name:Height() + 2
+      c.lvl:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -y)
+      y = y + 18
+      for p = 1, 8 do
+        c.pips[p][1]:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 26 + (p - 1) * 14, -y)
+        c.pips[p][2]:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 27 + (p - 1) * 14, -(y + 1))
+      end
+      y = y + 18
+      c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 12, -y)
       c.lvl:SetColors(lvl == "NEW" and {0.97, 0.89, 0.13} or {0.8, 0.8, 0.8}); c.lvl:SetText(lvl)
       for p = 1, 8 do
         local fr, in_ = c.pips[p][1], c.pips[p][2]
@@ -5096,7 +5113,8 @@ local function FillCards(R)
           else in_:SetColorTexture(0.16, 0.16, 0.16, 1) end
         else fr:Hide(); in_:Hide() end
       end
-      c.desc:SetText(desc)
+      c.desc:SetFont("game"); c.desc:SetText(desc)
+      if y + c.desc:Height() > 178 then c.desc:SetFont("small") end   -- clear of the [1] key and Banish
       c:Show()
     else
       c:Hide()
@@ -5420,20 +5438,63 @@ local function Diff(new, old)
   return out
 end
 
+-- a column of text lines; each sits under the real height of the one above, so a line that wraps
+-- pushes the rest down instead of running into them
 local function Lines(parent, x, y, n, w)
-  local t = {}
-  for i = 1, n do
-    t[i] = NewText(parent, "game"); t[i]:SetWrap(w, "LEFT")
-    t[i]:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -(y + (i - 1) * 14))
-  end
+  local t = {parent = parent, x = x, y = y, w = w}
+  for i = 1, n do t[i] = NewText(parent, "game"); t[i]:SetWrap(w, "LEFT") end
   return t
 end
-local function SetLines(lines, list)
-  for i, l in ipairs(lines) do
-    local v = list[i]
-    if v then l:SetColors(v[2] or WHITE); l:SetText(v[1]) else l:SetText("") end
+-- fill a column from y (its own start if nil). If the lines would run past `bottom`, lines switch to
+-- the small font one at a time (the ones that wrap first, then from the end) until the column fits,
+-- so nothing leaves the panel. Returns the y under the last line.
+local function SetLines(lines, list, y, bottom)
+  y = y or lines.y
+  local small = {}
+  local function place()
+    local yy = y
+    for i, v in ipairs(list) do
+      local l = lines[i]
+      if not l then l = NewText(lines.parent, "game"); l:SetWrap(lines.w, "LEFT"); lines[i] = l end
+      l:SetFont(small[i] and "small" or "game"); l:SetColors(v[2] or WHITE); l:SetText(v[1])
+      l:SetPoint("TOPLEFT", lines.parent, "TOPLEFT", lines.x, -yy); l:Show()
+      yy = yy + l:Height() + (small[i] and 3 or 0)
+    end
+    return yy
   end
+  local yy = place()
+  if bottom and yy > bottom then
+    local order = {}
+    for i = 1, #list do order[i] = i end
+    table.sort(order, function(a, b)
+      local ha, hb = lines[a]:Height(), lines[b]:Height()
+      if ha ~= hb then return ha > hb end
+      return a > b
+    end)
+    for _, i in ipairs(order) do
+      small[i] = true
+      yy = place()
+      if yy <= bottom then break end
+    end
+  end
+  for i = #list + 1, #lines do lines[i]:SetText(""); lines[i]:Hide() end
+  return yy
 end
+-- an item's name and rarity ("Epic trinket") beside its icon, when both fit there; otherwise the rarity
+-- leads the stat lines. Returns the stat lines and the y they start at.
+local function KindBesideIcon(panel, name, kind, lines, x)
+  local nameH = math.max(15, name:Height())
+  kind:SetText(lines[1])
+  local list = {}
+  if 10 + nameH + kind:Height() <= 56 then
+    kind:Show(); kind:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -(10 + nameH))
+  else
+    kind:Hide(); list[1] = {lines[1], GREY}
+  end
+  for i = 2, #lines do list[#list + 1] = {lines[i], WHITE} end
+  return list, math.max(56, 10 + nameH + 4)
+end
+local TIP_H = 140   -- the item and comparison panels under the stash
 
 ---------------------------------------------------------------------------
 -- refresh everything from the profile
@@ -5515,10 +5576,10 @@ local function Refresh()
     local name, lines, color = I.Describe(it)
     U.SetSlot(town.tipIcon, I.BASES[it.k].icon); town.tipIcon:SetBorder(it.r > 1 and color or nil)
     town.tipName:SetColors(color); town.tipName:SetText(name)
-    local list = {}
-    for i, l in ipairs(lines) do list[i] = {l, i == 1 and GREY or WHITE} end
+    -- the rarity sits under the name beside the icon; the stats run below
+    local list, y = KindBesideIcon(town.tip, town.tipName, town.tipKind, lines, 62)
     list[#list + 1] = {(cur.kind == "stash" and "Sells for " or "Worth ") .. I.SellValue(it) .. " gold", YELLOW}
-    SetLines(town.tipLines, list)
+    SetLines(town.tipLines, list, y, TIP_H - 9)
     town.tip:Show()
     local cmp = {}
     if cur.kind == "stash" then
@@ -5526,11 +5587,10 @@ local function Refresh()
       local old = p.equipped[slot]
       if old then
         local oname, _, ocolor = I.Describe(old)
-        cmp[#cmp + 1] = {"Worn: " .. oname, ocolor}
+        cmp[#cmp + 1] = {"Instead of " .. oname .. ":", ocolor}
       else
-        cmp[#cmp + 1] = {S.SLOT_NAMES[slot] .. " slot: empty", GREY}
+        cmp[#cmp + 1] = {"In your empty " .. S.SLOT_NAMES[slot]:lower() .. " slot:", GREY}
       end
-      cmp[#cmp + 1] = {"If you equip it:", GREY}
       local d = Diff(it, old)
       if #d == 0 then cmp[#cmp + 1] = {"no change", GREY} end
       for _, x in ipairs(d) do cmp[#cmp + 1] = {x[1], x[3] > 0 and GREEN or RED} end
@@ -5542,10 +5602,10 @@ local function Refresh()
       town.unequip:SetDisabled(#p.stash >= S.STASH_MAX)
       town.unequip:SetLabel(#p.stash >= S.STASH_MAX and "Stash full" or "~!Unequip")
     end
-    SetLines(town.cmpLines, cmp)
+    SetLines(town.cmpLines, cmp, nil, hov and TIP_H - 9 or TIP_H - 30)
   else
     town.tip:Hide()
-    SetLines(town.cmpLines, {{"Click an item in", GREY}, {"your stash, or a", GREY}, {"slot on your hero.", GREY}})
+    SetLines(town.cmpLines, {{"Click an item in your stash, or a slot on your hero.", GREY}})
     town.equip:Hide(); town.sell:Hide(); town.unequip:Hide()
   end
   -- shop
@@ -5555,9 +5615,8 @@ local function Refresh()
       local name, lines, color = I.Describe(s)
       U.SetSlot(card.slot, I.BASES[s.k].icon); card.slot:SetBorder(s.r > 1 and color or nil)
       card.name:SetColors(color); card.name:SetText(name)
-      local list = {}
-      for k, l in ipairs(lines) do list[k] = {l, k == 1 and GREY or WHITE} end
-      SetLines(card.lines, list)
+      local list, y = KindBesideIcon(card.bg, card.name, card.kind, lines, 64)
+      SetLines(card.lines, list, y, 130)
       card.price:SetText(tostring(I.Price(s)))
       local ok, why = S.CanBuy(p, i)
       card.buy:SetDisabled(not ok)
@@ -5637,6 +5696,7 @@ RefreshExtra = function(p)
   town.talentName:SetText(n1); town.talentDesc:SetText(n2)
   if town.talentMsg then n3 = town.talentMsg end
   town.talentInfo:SetText(n3)
+  town.talentInfo:SetPoint("TOPLEFT", town.talentInfoPanel, "TOPLEFT", 12, -(28 + math.max(15, town.talentDesc:Height()) + 4))
   town.talentHero:SetText("Talents: " .. (S.HEROES[hero] and S.HEROES[hero].name or hero))
   town.talentPoints:SetText(("Points: ~<%d~> free of %d"):format(S.PointsFree(p, hero), S.TalentPoints(p)))
   local info = town.talentInfoPanel
@@ -5752,14 +5812,14 @@ BuildPhase3 = function(st, Panel, Btn)
     c:SetSize(148, 172)
     c.bg = Panel(c, 0, 0, 148, 172, true, 0.7)
     c.slot = IconSlot(c.bg, 8, 8); c.slot:Show(); U.SetSlot(c.slot, H.icon)
-    c.name = NewText(c.bg, "game"); c.name:SetWrap(84, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -8)
+    c.name = NewText(c.bg, "game"); c.name:SetWrap(88, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 57, -8)
     c.name:SetColors(YELLOW); c.name:SetText(H.name)
     local ny = 10 + math.max(15, c.name:Height())   -- under the name, which may take two lines
     c.faction = H.race
-    c.style = NewText(c.bg, "small"); c.style:SetWrap(84, "LEFT"); c.style:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -ny)
+    c.style = NewText(c.bg, "small"); c.style:SetWrap(86, "LEFT"); c.style:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 57, -ny)
     c.style:SetText((H.title and (H.title .. ", ") or "") .. (H.style or ""):lower())
     ny = ny + math.max(9, c.style:Height())
-    c.lock = NewText(c.bg, "small"); c.lock:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -(ny + 2)); c.lock:SetColors(RED)
+    c.lock = NewText(c.bg, "small"); c.lock:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 57, -(ny + 2)); c.lock:SetColors(RED)
     local pinfo = S.PASSIVE_INFO[H.passive] or {name = "", desc = ""}
     local ab = S.ABILITIES[H.ability] or {name = "", desc = ""}
     local lines = {
@@ -5917,29 +5977,30 @@ function ns.BuildTown()
     town.stash[i]:SetScript("OnEnter", function() if P().stash[i] then hov = {kind = "stash", i = i}; Refresh() end end)
     town.stash[i]:SetScript("OnLeave", function() if hov then hov = nil; Refresh() end end)
   end
-  local tipP = Panel(eq, 272, 274, 176, 118, true, 0.75)
+  local tipP = Panel(eq, 272, 274, 176, TIP_H, true, 0.75)
   town.tip = CreateFrame("Frame", nil, tipP); town.tip:SetAllPoints(tipP)
   town.tipIcon = IconSlot(town.tip, 10, 10); U.SlotBorder(town.tipIcon); town.tipIcon:Show()
   town.tipName = NewText(town.tip, "game"); town.tipName:SetWrap(110, "LEFT"); town.tipName:SetPoint("TOPLEFT", town.tip, "TOPLEFT", 62, -10)
-  town.tipLines = Lines(town.tip, 10, 52, 5, 160)
-  local cmpP = Panel(eq, 454, 274, 174, 118, false, 0.75)
+  town.tipKind = NewText(town.tip, "game"); town.tipKind:SetWrap(110, "LEFT"); town.tipKind:SetColors(GREY)
+  town.tipLines = Lines(town.tip, 10, 56, 6, 160)
+  local cmpP = Panel(eq, 454, 274, 174, TIP_H, false, 0.75)
   town.cmpLines = Lines(cmpP, 10, 8, 6, 158)
   town.equip = Btn(cmpP, "thin-small", "E~!quip", function()
     local p = P()
     if sel and sel.kind == "stash" then local ok, slot = S.Equip(p, sel.i); if ok then sel = {kind = "slot", key = slot} end end
     Refresh()
   end, "Q")
-  town.equip:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 6, -92)
+  town.equip:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 6, -(TIP_H - 26))
   town.sell = Btn(cmpP, "thin-small", "Se~!ll", function()
     if sel and sel.kind == "stash" then S.Sell(P(), sel.i); sel = nil; if ns.PlayUI then ns.PlayUI("place") end end
     Refresh()
   end, "L")
-  town.sell:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 88, -92)
+  town.sell:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 88, -(TIP_H - 26))
   town.unequip = Btn(cmpP, "thin-small", "~!Unequip", function()
     if sel and sel.kind == "slot" then if S.Unequip(P(), sel.key) then sel = {kind = "stash", i = #P().stash} end end
     Refresh()
   end, "U")
-  town.unequip:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 47, -92)
+  town.unequip:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 47, -(TIP_H - 26))
 
   -- shop tab
   local shop = CreateFrame("Frame", nil, st); shop:SetAllPoints(st); town.shop = shop
@@ -5952,6 +6013,7 @@ function ns.BuildTown()
     card.bg = Panel(card, 0, 0, 196, 162, true, 0.75)
     card.slot = IconSlot(card.bg, 10, 10); U.SlotBorder(card.slot); card.slot:Show()
     card.name = NewText(card.bg, "game"); card.name:SetWrap(124, "LEFT"); card.name:SetPoint("TOPLEFT", card.bg, "TOPLEFT", 64, -10)
+    card.kind = NewText(card.bg, "game"); card.kind:SetWrap(124, "LEFT"); card.kind:SetColors(GREY)
     card.lines = Lines(card.bg, 10, 56, 5, 176)
     card.coin = card.bg:CreateTexture(nil, "ARTWORK"); card.coin:SetSize(14, 14); card.coin:SetPoint("TOPLEFT", card.bg, "TOPLEFT", 10, -134)
     card.price = Label(card.bg, "game", 28, 135, ""); card.price:SetColors(YELLOW)

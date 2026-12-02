@@ -99,7 +99,7 @@ S.EVOLUTIONS = {
   {from = "arrows",      passive = "magnet", to = "volley",      name = "Ranger's Volley",    icon = "icon-ranger",          desc = "Arrows rain on everything in range."},
   {from = "fireball",    passive = "haste",  to = "firestorm",   name = "Firestorm",          icon = "icon-fireball",        desc = "Fireballs in every direction."},
   {from = "deathcoil",   passive = "regen",  to = "soulharvest", name = "Soul Harvest",       icon = "icon-death-coil",      desc = "Coils that seek out every foe nearby."},
-  {from = "lightning",   passive = "keen",   to = "thunder",     name = "Wrath of the Kirin Tor", icon = "icon-lightning",   desc = "Lightning that never stops jumping."},
+  {from = "lightning",   passive = "keen",   to = "thunder",     name = "Kirin Tor's Wrath", icon = "icon-lightning",         desc = "Lightning that never stops jumping."},
   {from = "blizzard",    passive = "armor",  to = "winter",      name = "Endless Winter",     icon = "icon-blizzard",        desc = "The whole field freezes."},
   {from = "whirlwind",   passive = "damage", to = "maelstrom",   name = "Maelstrom",          icon = "icon-whirlwind",       desc = "Storms that tear through the horde."},
   {from = "hammer",      passive = "keen",   to = "stormhammer", name = "Stormhammer",        icon = "icon-flying-angel",    desc = "Hammers that thunder from foe to foe."},
