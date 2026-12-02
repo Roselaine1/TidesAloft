@@ -123,15 +123,19 @@ end
 function S.Recalc(R)
   local P = R.passives
   local h = R.hero
-  h.armor = (h.u.armor or 0) + (P.armor or 0) * S.PASSIVES.armor.per
-  R.dmgMul = 1 + (P.damage or 0) * S.PASSIVES.damage.per
-  R.speedMul = 1 + (P.haste or 0) * S.PASSIVES.haste.per
-  R.cdMul = max(0.4, 1 - (P.frenzy or 0) * S.PASSIVES.frenzy.per)
-  R.magnet = 2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per
-  R.regen = S.BASE_REGEN + (P.regen or 0) * S.PASSIVES.regen.per
+  local g = R.gear or {}
+  h.armor = (h.u.armor or 0) + (P.armor or 0) * S.PASSIVES.armor.per + (g.armor or 0)
+  R.dmgMul = 1 + (P.damage or 0) * S.PASSIVES.damage.per + (g.dmg or 0)
+  R.speedMul = 1 + (P.haste or 0) * S.PASSIVES.haste.per + (g.speed or 0)
+  R.cdMul = max(0.4, 1 - (P.frenzy or 0) * S.PASSIVES.frenzy.per - (g.cdr or 0))
+  R.magnet = 2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per + (g.magnet or 0)
+  R.regen = S.BASE_REGEN + (P.regen or 0) * S.PASSIVES.regen.per + (g.regen or 0)
+  R.areaMul = 1 + (g.area or 0)
+  R.projBonus = floor(g.proj or 0)
+  R.goldMul = 1 + (g.gold or 0)
 end
 
-function S.NewRun(heroKind, seed)
+function S.NewRun(heroKind, seed, gearItems)
   local H = S.HEROES[heroKind]
   assert(H, "unknown hero " .. tostring(heroKind))
   if math.randomseed then math.randomseed(seed or 1) end   -- WoW has no randomseed (tests do)
@@ -145,9 +149,13 @@ function S.NewRun(heroKind, seed)
     t = 0, acc = 0, level = 1, xp = 0, kills = 0, gold = 0,
     skills = {[H.skill] = 1}, passives = {}, cds = {}, pending = {},
     move = {x = 0, y = 0}, spawnAcc = 0, hurtBy = {},
+    gearItems = gearItems or {}, gear = S.ITEMS and S.ITEMS.Stats(gearItems) or {},
+    found = {}, goldFound = 0, nextElite = S.ELITE.start,
     dangers = {}, trail = {}, dashCD = 0, nextBarrage = S.BARRAGE.start,
     ghead = {}, gstamp = {}, gs = 0, nextId = 1,
   }
+  local hp = S.HERO_HP + floor(R.gear.hp or 0)
+  R.hero.hp, R.hero.maxhp = hp, hp
   S.Recalc(R)
   S.run = R
   return R
@@ -176,9 +184,16 @@ function S.Spawn(R, kind, x, y, hpMul)
   return e
 end
 
+-- gold found this run (what goes home): R.gold is the same number, shown in the HUD
+local function AddGold(R, n)
+  R.gold = R.gold + n
+  R.goldFound = (R.goldFound or 0) + n
+end
+S.AddGold = AddGold
+
 local function DropPickup(R, x, y, kind, value)
   local P = R.pickups
-  if #P >= 300 and kind ~= "magnet" then -- fold into an existing gem rather than piling up more
+  if #P >= 300 and kind ~= "magnet" and kind ~= "chest" then -- fold into an existing gem rather than piling up more
     local p = P[random(#P)]
     if p.kind == kind then p.value = p.value + value; return end
   end
@@ -207,6 +222,7 @@ function S.Hurt(R, e, dmg)
     R.kills = R.kills + 1
     DropPickup(R, e.x, e.y, "xp", S.TIER_XP[e.tier] or 1)
     if random() < 0.04 * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier) end
+    if e.elite then DropPickup(R, e.x, e.y - 0.3, "chest", e.tier) end
     if not R.magnetOut and R.t - (R.lastMagnet or -1e9) >= S.MAGNET_GAP and random() < S.MAGNET_CHANCE * e.tier then
       R.magnetOut = true
       DropPickup(R, e.x, e.y + 0.3, "magnet", 1)
@@ -472,17 +488,17 @@ end
 local function Apply(R, ch)
   if ch.type == "skill" then
     local lv = R.skills[ch.id]
-    if not lv and OwnedCount(R.skills) >= S.MAXOWNED then R.gold = R.gold + 25; return end
+    if not lv and OwnedCount(R.skills) >= S.MAXOWNED then AddGold(R, 25); return end
     R.skills[ch.id] = min(S.SKILLS[ch.id].max, (lv or 0) + 1)
-    if (lv or 0) >= S.SKILLS[ch.id].max then R.gold = R.gold + 25 end
+    if (lv or 0) >= S.SKILLS[ch.id].max then AddGold(R, 25) end
   elseif ch.type == "passive" then
     local lv = R.passives[ch.id]
-    if not lv and OwnedCount(R.passives) >= S.MAXOWNED then R.gold = R.gold + 25; return end
-    if (lv or 0) >= S.PASSIVES[ch.id].max then R.gold = R.gold + 25; return end
+    if not lv and OwnedCount(R.passives) >= S.MAXOWNED then AddGold(R, 25); return end
+    if (lv or 0) >= S.PASSIVES[ch.id].max then AddGold(R, 25); return end
     R.passives[ch.id] = (lv or 0) + 1
     S.Recalc(R)
   elseif ch.type == "gold" then
-    R.gold = R.gold + ch.level
+    AddGold(R, ch.level)
   elseif ch.type == "heal" then
     R.hero.hp = min(R.hero.maxhp, R.hero.hp + ch.level)
   end
@@ -654,6 +670,33 @@ local function MoveHero(R, dt)
   if R.regen > 0 then h.hp = min(h.maxhp, h.hp + R.regen * dt) end
 end
 
+-- an elite's chest: one item, rarer as the run goes on, and some gold
+function S.OpenChest(R, tier)
+  local I = S.ITEMS
+  local it = I.Roll(nil, I.ChestRarity(floor(R.t / 60), random), random)
+  R.found[#R.found + 1] = it
+  AddGold(R, floor(S.ELITE.chestGold * (tier or 1) * (R.goldMul or 1) + 0.5))
+  if S.Sfx then S.Sfx("statsthump") end
+  if S.OnChest then S.OnChest(R, it) end
+  return it
+end
+
+-- an elite: the current wave's toughest kind, much tougher, from the spawn ring
+function S.SpawnElite(R)
+  local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
+  local foes, best, bt = R.H.foes, nil, -1
+  for _, slot in ipairs(w.kinds) do
+    local k = foes[slot]
+    local t = S.ENEMIES[k].tier
+    if t > bt then best, bt = k, t end
+  end
+  local h = R.hero
+  local a = random() * 2 * PI
+  local e = S.Spawn(R, best, h.x + cos(a) * S.RING, h.y + sin(a) * S.RING, (w.hpMul or 1) * S.ELITE.hpMul)
+  e.elite = true
+  return e
+end
+
 -- the magnet: everything on the field flies to the hero
 function S.Vacuum(R)
   R.magnetOut, R.lastMagnet = nil, R.t
@@ -686,7 +729,8 @@ local function UpdatePickups(R, dt)
       P[i] = P[#P]; P[#P] = nil
       if p.kind == "xp" then S.GainXP(R, p.value)
       elseif p.kind == "magnet" then S.Vacuum(R)
-      else R.gold = R.gold + p.value end
+      elseif p.kind == "chest" then S.OpenChest(R, p.value)
+      else AddGold(R, floor(p.value * (R.goldMul or 1) + 0.5)) end
     else
       i = i + 1
     end
@@ -730,6 +774,10 @@ local function Step(R, dt)
   for i = 1, #R.ents do local e = R.ents[i]; e.ox, e.oy = e.x, e.y end
   for i = 1, #R.shots do local s = R.shots[i]; s.ox, s.oy = s.x, s.y end
   R.t = R.t + dt
+  if R.t >= (R.nextElite or 1e9) then
+    R.nextElite = R.nextElite + S.ELITE.gap
+    S.SpawnElite(R)
+  end
   if R.t >= R.nextBarrage then
     R.nextBarrage = R.t + S.BARRAGE.gapMin + random() * (S.BARRAGE.gapMax - S.BARRAGE.gapMin)
     S.Barrage(R)

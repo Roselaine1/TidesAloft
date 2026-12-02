@@ -29,7 +29,7 @@ K.sword.cd = function(l) return 1.15 - 0.06 * (l - 1) end
 K.sword.info = function(l) return ("%d damage, reach %.1f"):format(22 + 6 * (l - 1), 1.8 + 0.1 * l) end
 K.sword.fire = function(R, l)
   local h = R.hero
-  local reach = 1.8 + 0.1 * l
+  local reach = (1.8 + 0.1 * l) * (R.areaMul or 1)
   local target = S.Nearest(R, h.x, h.y, reach + 0.6)
   if not target then return false end
   local fx, fy = target.x - h.x, target.y - h.y
@@ -53,7 +53,7 @@ K.axes.cd = function(l) return 1.5 - 0.07 * (l - 1) end
 K.axes.info = function(l) return ("%d axe%s, %d damage"):format(1 + floor(l / 4) + (l >= 7 and 1 or 0) - (l >= 8 and 1 or 0), l >= 4 and "s" or "", 12 + 4 * (l - 1)) end
 K.axes.fire = function(R, l)
   local h = R.hero
-  local n = 1 + (l >= 4 and 1 or 0) + (l >= 7 and 1 or 0)
+  local n = 1 + (l >= 4 and 1 or 0) + (l >= 7 and 1 or 0) + (R.projBonus or 0)
   local targets = NearestN(R, h.x, h.y, 9, n)
   if #targets == 0 then return false end
   for i = 1, n do
@@ -71,7 +71,7 @@ K.arrows.cd = function(l) return 0.95 - 0.045 * (l - 1) end
 K.arrows.info = function(l) return ("%d arrow%s, %d damage"):format(1 + (l >= 3 and 1 or 0) + (l >= 6 and 1 or 0), l >= 3 and "s" or "", 9 + 3 * (l - 1)) end
 K.arrows.fire = function(R, l)
   local h = R.hero
-  local n = 1 + (l >= 3 and 1 or 0) + (l >= 6 and 1 or 0)
+  local n = 1 + (l >= 3 and 1 or 0) + (l >= 6 and 1 or 0) + (R.projBonus or 0)
   local targets = NearestN(R, h.x, h.y, 10, n)
   if #targets == 0 then return false end
   for i = 1, n do
@@ -91,7 +91,7 @@ K.fireball.fire = function(R, l)
   if #pool == 0 then return false end
   for i = 1, (l >= 6 and 2 or 1) do
     local t = pool[random(#pool)]
-    S.ShootAt(R, t.x, t.y, 7, {dmg = Dmg(R, 40 + 9 * (l - 1)), splash = 1.5 + 0.1 * (l - 1), life = 1.8,
+    S.ShootAt(R, t.x, t.y, 7, {dmg = Dmg(R, 40 + 9 * (l - 1)), splash = (1.5 + 0.1 * (l - 1)) * (R.areaMul or 1), life = 1.8,
                                burstOnEnd = true, missile = "missile-fireball", radius = 0.3})
   end
   Sfx("fireball throw")
@@ -118,7 +118,7 @@ K.whirlwind.fire = function(R, l)
   local h = R.hero
   local a = random() * 2 * PI
   S.Shot(R, {x = h.x + cos(a), y = h.y + sin(a), vx = 0, vy = 0, speed = 2.2, wander = true,
-             dmg = Dmg(R, 8 + 3 * (l - 1)), tick = 0.35, radius = 0.9 + 0.08 * l,
+             dmg = Dmg(R, 8 + 3 * (l - 1)), tick = 0.35, radius = (0.9 + 0.08 * l) * (R.areaMul or 1),
              life = 3 + 0.3 * (l - 1), missile = "missile-whirlwind"})
   Sfx("whirlwind")
 end

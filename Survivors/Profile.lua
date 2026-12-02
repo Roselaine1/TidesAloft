@@ -129,3 +129,31 @@ function S.EquippedList(P)
   for _, k in ipairs(S.SLOTS) do if P.equipped[k] then out[#out + 1] = P.equipped[k] end end
   return out
 end
+
+-- a finished run comes home: a win brings all its gold and items (what doesn't fit the stash is
+-- sold), a loss or an abandoned run brings a quarter of the gold and no items. Then the shop restocks.
+S.LOSS_GOLD = 0.25
+function S.Bank(P, R)
+  local rep = {won = R.over == "victory", goldFound = R.goldFound or 0, goldKept = 0, items = {}, autoSold = 0, autoSoldGold = 0}
+  if R.banked or not R.over then return rep end
+  R.banked = true
+  if rep.won then
+    rep.goldKept = rep.goldFound
+    for _, it in ipairs(R.found or {}) do
+      if #P.stash < S.STASH_MAX then
+        P.stash[#P.stash + 1] = Tag(P, it)
+        rep.items[#rep.items + 1] = it
+      else
+        local v = I.SellValue(it)
+        rep.autoSold, rep.autoSoldGold = rep.autoSold + 1, rep.autoSoldGold + v
+      end
+    end
+  else
+    rep.goldKept = floor(rep.goldFound * S.LOSS_GOLD)
+  end
+  P.gold = P.gold + rep.goldKept + rep.autoSoldGold
+  P.runs = (P.runs or 0) + 1
+  if rep.won then P.wins = (P.wins or 0) + 1 end
+  S.RestockShop(P)
+  return rep
+end
