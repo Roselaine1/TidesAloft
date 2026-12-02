@@ -75,6 +75,19 @@ The addon contains no Warcraft II files. A one-time converter reads the game you
 
 If the mouse pointer turns into a black square over the window, your client didn't accept the Warcraft II cursor. Type `/tides cursor` to switch back to WoW's pointer.
 
+## Survivors (new in 1.1)
+
+*Survivors* on the main menu is a different way to play: one hero against ever larger waves, for fifteen minutes.
+
+- **Pick a hero**: the Footman (starts with a sword, fights the Horde) or the Grunt (starts with throwing axes, fights the Alliance).
+- **Move with WASD or the arrow keys.** Your hero attacks on their own; your job is to keep moving and stay out of the crowd.
+- Fallen enemies drop **experience orbs** (blue, green and purple for small, medium and large) and now and then a **gold pile**. Walk near them to pick them up.
+- **Every level-up offers three cards**: a new skill, a skill upgrade or a passive. Press **1**, **2** or **3**, or click a card. Six skills (Sword, Throwing Axes, Arrows, Fireball, Death Coil, Whirlwind, up to level 8) and six passives (up to level 5) can be combined in one run.
+- **Esc** pauses (Resume or Abandon Run). Survive to **15:00** to win.
+- Closing the window or landing freezes the run; it carries on when you open the window again. A /reload ends it for now.
+
+Coming next: a town between runs with a shop, a stash and gear to equip, talents, more heroes to unlock, and bosses.
+
 ## What's in the game
 
 - **All units and buildings for both races**: workers, melee, archers and rangers, knights, paladins, ogres and ogre-mages, mages and death knights, ballistas and catapults, sappers and dwarves, gnomish flyers and zeppelins, gryphons and dragons, and the full navy: tankers, destroyers, transports, battleships, juggernauts, submarines and turtles.

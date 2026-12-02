@@ -670,6 +670,7 @@ local YELLOW = {0.97, 0.89, 0.13}
 local GREY = {0.55, 0.55, 0.55}
 
 local function RaceName()
+  if ns.uiRaceOverride then return ns.uiRaceOverride end
   if G and G.players and G.players[G.human] then return G.players[G.human].race == 1 and "orc" or "human" end
   return DB().menuRace == 1 and "orc" or "human"
 end
@@ -1393,7 +1394,9 @@ end
 local KEYMAP = {dir = {LEFT=true, RIGHT=true, UP=true, DOWN=true}, wasd = {W=true, A=true, S=true, D=true}, mark = {F2=1, F3=2, F4=3}}
 local function OnKeyDown(self, key)
   local use = false
-  if key == "F11" then
+  if ns.SURV and ns.SURV.Key and ns.SURV.Key(key, true) then
+    use = true
+  elseif key == "F11" then
     ns.SetFullscreen(not DB().fullscreen); use = true
   elseif ns.CinemaKey and ns.CinemaKey(key) then
     use = true
@@ -1450,6 +1453,7 @@ local function OnKeyDown(self, key)
   if not InCombatLockdown() then self:SetPropagateKeyboardInput(not use) end
 end
 local function OnKeyUp(self, key)
+  if ns.SURV and ns.SURV.Key then ns.SURV.Key(key, false) end
   if KEYMAP.dir[key] or KEYMAP.wasd[key] then keysHeld[key] = nil end
 end
 
@@ -2871,6 +2875,7 @@ local function BuildMainMenu()
       function() return #MissionList(0, true) + #MissionList(1, true) > 0 end},
     {"~!Load Game", "L", function() ns.OpenSaveDialog("load") end, function() return HasData() and #(DB().saves or {}) > 0 end},
     {"Custom ~!Game", "G", function() ns.ShowScreen("custom") end, HasData},
+    {"~!Survivors", "S", function() ns.ShowScreen("survPick") end, function() return HasData() and ns.SURV ~= nil end},
     {"O~!ptions", "P", function() ns.ShowScreen("options") end},
     {"Close ~!Window", "W", function() main:Hide() end},
   }
@@ -3401,6 +3406,7 @@ function ns.BuildMenu()
   BuildOptions()
   BuildBriefing()
   BuildResults()
+  if ns.BuildSurvivors then ns.BuildSurvivors() end
 end
 
 function ns.ShowMenu()
@@ -4210,4 +4216,705 @@ end)()
   end
   function TidesAloft_OnCompartmentEnter(_, owner) Tooltip(owner or AddonCompartmentFrame or UIParent) end
   function TidesAloft_OnCompartmentLeave() GameTooltip:Hide() end
+end)()
+
+
+---------------------------------------------------------------------------
+-- Survivors: the arena screen, hero pick, level-up cards, pause and end
+-- screens. Dressed in Warcraft II's own UI art from the player's files;
+-- pickups are original art (Media\Survivors\pickups).
+---------------------------------------------------------------------------
+; (function()
+local S = ns.SURV
+if not S then return end
+local floor, min, max, sin = math.floor, math.min, math.max, math.sin
+local PICKUPS = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\pickups"
+local SW, SH = 640, 480
+local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13}, other = {0.47, 1, 0.47}}
+local GRASS = {}
+for c = 0, 15 do GRASS[#GRASS + 1] = 240 + c end
+for c = 0, 12 do GRASS[#GRASS + 1] = 256 + c end
+local DEBRIS = {}
+for c = 4, 11 do DEBRIS[#DEBRIS + 1] = 22 * 16 + c end
+
+local scr, pick, field, ground, hud, lv, pause, ended
+local held = {}
+local texMade = 0
+
+-- animation frame (same rules as Core's SeqFrame)
+local CYCLE = 1 / 30
+local function SeqFrame(seq, t, loop)
+  local total = 0
+  for _, f in ipairs(seq) do total = total + max(1, f[2] or 0) end
+  local c = t / CYCLE
+  if loop then c = c % max(1, total) end
+  local acc = 0
+  for _, f in ipairs(seq) do
+    acc = acc + max(1, f[2] or 0)
+    if c < acc then return f[1] end
+  end
+  return seq[#seq][1]
+end
+
+-- texture pools that keep their textures (and texcoords) between frames
+local function NewPool(parent, layer, sub) return {parent = parent, layer = layer, sub = sub or 0, list = {}, n = 0} end
+local function Use(p)
+  p.n = p.n + 1
+  local t = p.list[p.n]
+  if not t then
+    t = p.parent:CreateTexture(nil, p.layer, nil, p.sub)
+    p.list[p.n] = t
+    texMade = texMade + 1
+  end
+  if not t.on then t:Show(); t.on = true end
+  return t
+end
+local function Finish(p)
+  for i = p.n + 1, #p.list do local t = p.list[i]; if t.on then t:Hide(); t.on = false end end
+  p.n = 0
+end
+local function Place(t, px, py, anchor)
+  px, py = floor(px + 0.5), floor(py + 0.5)
+  if t.px ~= px or t.py ~= py then
+    t:ClearAllPoints(); t:SetPoint("CENTER", anchor or field, "TOPLEFT", px, -py)
+    t.px, t.py = px, py
+  end
+end
+
+---------------------------------------------------------------------------
+-- Warcraft II stone panels, bevels, icons
+---------------------------------------------------------------------------
+local function Race() return (S.run and S.run.H.race) or ((DB().menuRace == 1) and "orc" or "human") end
+
+local function Line(f, x, y, w, h, r, g, b, layer, sub)
+  local t = f:CreateTexture(nil, layer or "BORDER", nil, sub or 0)
+  t:SetColorTexture(r, g, b, 1)
+  t:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
+  t:SetSize(w, h)
+  return t
+end
+
+-- a frame of tiled panel stone with the strategy UI's bevel; gold adds a thin inner trim
+local function StonePanel(parent, x, y, w, h, gold, dim)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+  f:SetSize(w, h)
+  f.tiles = {}
+  -- the stone part of panel_1, inset from its edges (its last rows are a carved border, its edge pixels dark)
+  local O, iw, ih = 4, 248, 248
+  local j, ty = 0, 0
+  while ty < h do
+    local i, tx = 0, 0
+    local ph = min(ih, h - ty)
+    while tx < w do
+      local pw = min(iw, w - tx)
+      local t = f:CreateTexture(nil, "BACKGROUND")
+      t:SetPoint("TOPLEFT", f, "TOPLEFT", tx, -ty)
+      t:SetSize(pw, ph)
+      t.mx, t.my, t.pw, t.ph = i % 2 == 1, j % 2 == 1, pw, ph
+      f.tiles[#f.tiles + 1] = t
+      tx, i = tx + iw, i + 1
+    end
+    ty, j = ty + ih, j + 1
+  end
+  f.dim = dim or 1
+  function f:Skin()
+    local im = Img("ui/" .. Race() .. "/panel_1")
+    for _, t in ipairs(self.tiles) do
+      if im then
+        t:SetTexture(im.path, nil, nil, "NEAREST")
+        local l, r = O / im.tw, (O + t.pw) / im.tw
+        local tp, b = O / im.th, (O + t.ph) / im.th
+        if t.mx then l, r = (O + iw) / im.tw, (O + iw - t.pw) / im.tw end
+        if t.my then tp, b = (O + ih) / im.th, (O + ih - t.ph) / im.th end
+        t:SetTexCoord(l, r, tp, b)
+        t:SetVertexColor(self.dim, self.dim, self.dim, 1)
+      else
+        t:SetColorTexture(0.18 * self.dim, 0.17 * self.dim, 0.16 * self.dim, 1)
+      end
+    end
+  end
+  f:Skin()
+  Line(f, -2, -2, w + 4, 1, 0, 0, 0); Line(f, -2, h + 1, w + 4, 1, 0, 0, 0)
+  Line(f, -2, -2, 1, h + 4, 0, 0, 0); Line(f, w + 1, -2, 1, h + 4, 0, 0, 0)
+  for k = 0, 1 do
+    Line(f, k, k, w - 2 * k, 1, 0.99, 0.97, 0.94); Line(f, k, k, 1, h - 2 * k, 0.99, 0.97, 0.94)
+    Line(f, k, h - 1 - k, w - 2 * k, 1, 0.31, 0.31, 0.31); Line(f, w - 1 - k, k, 1, h - 2 * k, 0.31, 0.31, 0.31)
+  end
+  if gold then
+    f.trim = {}
+    local function trim(o, r, g, b)
+      f.trim[#f.trim + 1] = Line(f, o, o, w - 2 * o, 1, r, g, b); f.trim[#f.trim + 1] = Line(f, o, h - 1 - o, w - 2 * o, 1, r, g, b)
+      f.trim[#f.trim + 1] = Line(f, o, o, 1, h - 2 * o, r, g, b); f.trim[#f.trim + 1] = Line(f, w - 1 - o, o, 1, h - 2 * o, r, g, b)
+    end
+    trim(4, 0.71, 0.55, 0.16); trim(5, 0.35, 0.26, 0.06)
+    function f:Trim(on) for _, t in ipairs(self.trim) do if on then t:Show() else t:Hide() end end end
+  end
+  return f
+end
+
+local function IconIdx(name) return name and R.icons[name] end
+local function SetSlot(slot, iconName)
+  local idx = IconIdx(iconName)
+  if idx then slot:SetIcon(idx) else slot.idx = nil; slot.icon:SetColorTexture(0.08, 0.08, 0.08, 1) end
+end
+-- coloured border around an icon slot (rarity / kind)
+local function SlotBorder(slot)
+  slot.border = {}
+  for _, e in ipairs({{-3, -3, 52, 2}, {-3, 39, 52, 2}, {-3, -3, 2, 44}, {47, -3, 2, 44}}) do
+    local t = slot:CreateTexture(nil, "OVERLAY")
+    t:SetPoint("TOPLEFT", slot, "TOPLEFT", e[1], -e[2]); t:SetSize(e[3], e[4])
+    slot.border[#slot.border + 1] = t
+  end
+  function slot:SetBorder(c)
+    for _, t in ipairs(self.border) do
+      if c then t:SetColorTexture(c[1], c[2], c[3], 1); t:Show() else t:Hide() end
+    end
+  end
+  slot:SetBorder(nil)
+end
+
+local function Clock(t)
+  t = floor(t)
+  return ("%02d:%02d"):format(floor(t / 60), t % 60)
+end
+
+---------------------------------------------------------------------------
+-- choices: what a card says
+---------------------------------------------------------------------------
+local function ChoiceInfo(R, ch)
+  if ch.type == "skill" then
+    local sk = S.SKILLS[ch.id]
+    local new = not R.skills[ch.id]
+    local text = new and sk.desc or (sk.info and sk.info(ch.level) or sk.desc)
+    return sk.icon, sk.name, new and "NEW" or ("Lv " .. (ch.level - 1) .. " > " .. ch.level), text, new and RARE.new or RARE.up, ch.level, sk.max
+  elseif ch.type == "passive" then
+    local p = S.PASSIVES[ch.id]
+    local new = not R.passives[ch.id]
+    return p.icon, p.name, new and "NEW" or ("Lv " .. (ch.level - 1) .. " > " .. ch.level), p.desc, RARE.passive, ch.level, p.max
+  elseif ch.type == "gold" then
+    return "icon-gold-mine", "Gold", "", "Take ~<" .. ch.level .. " gold~>.", RARE.other, 0, 0
+  else
+    return "icon-heal", "Healing", "", "Restore ~<" .. ch.level .. " health~>.", RARE.other, 0, 0
+  end
+end
+
+---------------------------------------------------------------------------
+-- building the screens
+---------------------------------------------------------------------------
+local function BuildHUD(stage)
+  hud = CreateFrame("Frame", nil, stage)
+  hud:SetAllPoints(stage)
+  hud:SetFrameLevel(stage:GetFrameLevel() + 10)
+  hud.top = StonePanel(hud, 0, 0, SW, 28)
+  hud.xpbg = Line(hud.top, 8, 8, 470, 12, 0.06, 0.06, 0.06, "ARTWORK")
+  hud.xp = Line(hud.top, 8, 8, 1, 12, 0.24, 0.47, 1, "ARTWORK", 1)
+  hud.lvltext = NewText(hud.top, "game"); hud.lvltext:SetWrap(470, "CENTER"); hud.lvltext:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 8, -8)
+  hud.clock = Label(hud.top, "large", 500, 5, "00:00")
+  hud.goldIcon = hud.top:CreateTexture(nil, "ARTWORK")
+  hud.goldIcon:SetSize(14, 14); hud.goldIcon:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 572, -7)
+  hud.gold = Label(hud.top, "game", 590, 8, "0")
+  hud.gold:SetColors({0.97, 0.89, 0.13})
+  hud.bottom = StonePanel(hud, 0, SH - 52, SW, 52)
+  hud.skills, hud.passives = {}, {}
+  for i = 1, 6 do
+    local b = IconSlot(hud.bottom, 10 + (i - 1) * 54, 7)
+    b:Show()
+    b.lvl = NewText(b, "game", "OVERLAY"); b.lvl:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+    b.lvl:SetColors({0.97, 0.89, 0.13})
+    hud.skills[i] = b
+  end
+  for i = 1, 6 do
+    local x = 338 + (i - 1) * 36
+    local fr = CreateFrame("Frame", nil, hud.bottom)
+    fr:SetPoint("TOPLEFT", hud.bottom, "TOPLEFT", x, -12); fr:SetSize(30, 25)
+    Line(fr, -1, -1, 32, 27, 0, 0, 0, "BACKGROUND")
+    fr.icon = fr:CreateTexture(nil, "ARTWORK"); fr.icon:SetAllPoints()
+    fr.lvl = NewText(fr, "small", "OVERLAY"); fr.lvl:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", 0, 0)
+    fr.lvl:SetColors({0.97, 0.89, 0.13})
+    hud.passives[i] = fr
+  end
+  hud.kills = Label(hud.bottom, "game", 562, 19, "")
+end
+
+local function BuildLevelUp(stage)
+  lv = CreateFrame("Frame", nil, stage)
+  lv:SetAllPoints(stage)
+  lv:SetFrameLevel(stage:GetFrameLevel() + 30)
+  lv:EnableMouse(true)
+  local shade = lv:CreateTexture(nil, "BACKGROUND", nil, -8)
+  shade:SetAllPoints(); shade:SetColorTexture(0, 0, 0, 0.45)
+  lv.panel = StonePanel(lv, 40, 64, 560, 318, true)
+  lv.title = NewText(lv.panel, "large"); lv.title:SetWrap(560, "CENTER"); lv.title:SetPoint("TOPLEFT", lv.panel, "TOPLEFT", 0, -12)
+  lv.title:SetColors({0.97, 0.89, 0.13}); lv.title:SetText("Level Up!")
+  lv.subtitle = NewText(lv.panel, "game"); lv.subtitle:SetWrap(560, "CENTER"); lv.subtitle:SetPoint("TOPLEFT", lv.panel, "TOPLEFT", 0, -32)
+  lv.subtitle:SetColors({0.8, 0.8, 0.8}); lv.subtitle:SetText("Choose one")
+  lv.cards = {}
+  for i = 1, 3 do
+    local c = CreateFrame("Button", nil, lv.panel)
+    c:SetPoint("TOPLEFT", lv.panel, "TOPLEFT", 18 + (i - 1) * 178, -54)
+    c:SetSize(164, 220)
+    c.bg = StonePanel(c, 0, 0, 164, 220, true, 0.7)
+    c.bg:Trim(false)
+    c.slot = IconSlot(c.bg, 59, 14)
+    c.slot:Show()
+    SlotBorder(c.slot)
+    c.name = NewText(c.bg, "large"); c.name:SetWrap(152, "CENTER"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -60)
+    c.lvl = NewText(c.bg, "game"); c.lvl:SetWrap(152, "CENTER"); c.lvl:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -80)
+    c.pips = {}
+    for p = 1, 8 do
+      local fr = Line(c.bg, 26 + (p - 1) * 14, 98, 10, 7, 0, 0, 0, "ARTWORK")
+      local in_ = Line(c.bg, 27 + (p - 1) * 14, 99, 8, 5, 0.16, 0.16, 0.16, "ARTWORK", 1)
+      c.pips[p] = {fr, in_}
+    end
+    c.desc = NewText(c.bg, "game"); c.desc:SetWrap(140, "LEFT"); c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 12, -116)
+    c.key = NewText(c.bg, "game"); c.key:SetWrap(152, "CENTER"); c.key:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -198)
+    c.key:SetColors({0.97, 0.89, 0.13}); c.key:SetText("[" .. i .. "]")
+    c:SetScript("OnEnter", function(self) self.bg:Trim(true) end)
+    c:SetScript("OnLeave", function(self) self.bg:Trim(false) end)
+    c:SetScript("OnClick", function() ns.SURV.Pick(i) end)
+    c.fn = function() ns.SURV.Pick(i) end
+    lv.cards[i] = c
+  end
+  lv:Hide()
+end
+
+local function Overlay(stage, w, h, levelUp)
+  local o = CreateFrame("Frame", nil, stage)
+  o:SetAllPoints(stage)
+  o:SetFrameLevel(stage:GetFrameLevel() + 40)
+  o:EnableMouse(true)
+  local shade = o:CreateTexture(nil, "BACKGROUND", nil, -8)
+  shade:SetAllPoints(); shade:SetColorTexture(0, 0, 0, 0.5)
+  o.panel = StonePanel(o, floor((SW - w) / 2), floor((SH - h) / 2), w, h, true)
+  o.title = NewText(o.panel, "large"); o.title:SetWrap(w, "CENTER"); o.title:SetPoint("TOPLEFT", o.panel, "TOPLEFT", 0, -14)
+  o.title:SetColors({0.97, 0.89, 0.13})
+  o:Hide()
+  return o
+end
+
+local function BuildScreens()
+  -- the arena
+  scr = Screen(menu, nil)
+  screens.surv = scr
+  scr:SetBackground(nil)
+  field = CreateFrame("Frame", nil, scr.stage)
+  field:SetAllPoints(scr.stage)
+  field:SetClipsChildren(true)
+  ground = CreateFrame("Frame", nil, field)
+  ground:SetSize(SW + 64, SH + 64)
+  ground:SetPoint("TOPLEFT", field, "TOPLEFT", 0, 0)
+  ground.tiles = {}
+  for j = 0, 15 do
+    for i = 0, 20 do
+      local t = ground:CreateTexture(nil, "BACKGROUND")
+      t:SetSize(32, 32); t:SetPoint("TOPLEFT", ground, "TOPLEFT", i * 32, -j * 32)
+      ground.tiles[#ground.tiles + 1] = t
+    end
+  end
+  -- actors sit on their own frame above the ground (a child frame's textures cover its parent's)
+  ground:SetFrameLevel(field:GetFrameLevel() + 1)
+  local actors = CreateFrame("Frame", nil, field)
+  actors:SetAllPoints(field)
+  actors:SetFrameLevel(field:GetFrameLevel() + 2)
+  field.actors = actors
+  field.pick = NewPool(actors, "BORDER")
+  field.units = NewPool(actors, "ARTWORK")
+  field.masks = NewPool(actors, "ARTWORK")
+  field.fx = NewPool(actors, "OVERLAY")
+  field.bars = NewPool(actors, "OVERLAY", 2)
+  BuildHUD(scr.stage)
+  BuildLevelUp(scr.stage)
+  pause = Overlay(scr.stage, 260, 150)
+  pause.title:SetText("Paused")
+  pause.resume = WButton(pause.panel, "medium", "~!Resume", function() ns.SURV.TogglePause(false) end, "R")
+  pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 48, -52)
+  pause.abandon = WButton(pause.panel, "medium", "~!Abandon Run", function() ns.SURV.Abandon() end, "A")
+  pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 48, -92)
+  ended = Overlay(scr.stage, 360, 250)
+  ended.lines = {}
+  for i = 1, 4 do
+    ended.lines[i] = {Label(ended.panel, "game", 80, 50 + i * 22, ""), Label(ended.panel, "game", 230, 50 + i * 22, "")}
+  end
+  ended.again = WButton(ended.panel, "medium", "~!Play Again", function() ns.SURV.Start(S.run and S.run.heroKind or "footman") end, "P")
+  ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 98, -168)
+  ended.menu = WButton(ended.panel, "medium", "~!Main Menu", function() ns.SURV.Leave() end, "M")
+  ended.menu:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 98, -204)
+  scr:SetScript("OnHide", function() wipe(held) end)
+  function scr:Tick(dt) ns.SURV.Frame(dt) end
+
+  -- hero pick
+  pick = Screen(menu, "ui/Menu_background_without_title")
+  screens.survPick = pick
+  pick.title = Label(pick.stage, "large", 320, 34, "Survivors", "CENTER")
+  pick.subtitle = NewText(pick.stage, "game"); pick.subtitle:SetWrap(520, "CENTER")
+  pick.subtitle:SetPoint("TOPLEFT", pick.stage, "TOPLEFT", 60, -58)
+  pick.subtitle:SetText("Survive fifteen minutes of ever larger waves.\nMove with WASD or the arrow keys; you attack on your own.")
+  pick.choice = "footman"
+  pick.cards = {}
+  for i, id in ipairs({"footman", "grunt"}) do
+    local H = S.HEROES[id]
+    local c = CreateFrame("Button", nil, pick.stage)
+    c:SetPoint("TOPLEFT", pick.stage, "TOPLEFT", 110 + (i - 1) * 230, -92)
+    c:SetSize(190, 250)
+    c.bg = StonePanel(c, 0, 0, 190, 250, true, 0.75)
+    c.unit = c.bg:CreateTexture(nil, "ARTWORK")
+    c.mask = c.bg:CreateTexture(nil, "ARTWORK", nil, 1)
+    for _, t in ipairs({c.unit, c.mask}) do t:SetSize(144, 144); t:SetPoint("TOP", c.bg, "TOPLEFT", 95, -10) end
+    c.name = NewText(c.bg, "large"); c.name:SetWrap(190, "CENTER"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 0, -160)
+    c.name:SetColors({0.97, 0.89, 0.13}); c.name:SetText(H.name)
+    c.skill = NewText(c.bg, "game"); c.skill:SetWrap(170, "CENTER"); c.skill:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 10, -184)
+    c.skill:SetText("Starts with ~<" .. S.SKILLS[H.skill].name .. "~>\n" .. (H.race == "human" and "Fights the Horde" or "Fights the Alliance"))
+    c:SetScript("OnClick", function() pick.choice = id; pick:Refresh() end)
+    c.fn = function() pick.choice = id; pick:Refresh() end
+    c.id = id
+    pick.cards[id] = c
+  end
+  pick.footman, pick.grunt = pick.cards.footman, pick.cards.grunt
+  pick.go = WButton(pick.stage, "large", "~!Start", function() ns.SURV.Start(pick.choice) end, "S")
+  pick.go:SetPoint("TOPLEFT", pick.stage, "TOPLEFT", 208, -362)
+  pick.back = WButton(pick.stage, "large", "~!Back", function() ns.ShowScreen("main") end, "B")
+  pick.back:SetPoint("TOPLEFT", pick.stage, "TOPLEFT", 208, -398)
+  function pick:Refresh()
+    self:SetBackground("ui/Menu_background_without_title")
+    for id, c in pairs(self.cards) do
+      c.bg:Trim(id == self.choice)
+      c.bg.dim = id == self.choice and 1 or 0.6
+      c.bg:Skin()
+      local H = S.HEROES[id]
+      local sp = Sprite(R.units[H.unit].file)
+      if sp then
+        SetFrame(c.unit, sp, 4, false, c.mask)
+        local col = ns.COLORS[H.race == "human" and 1 or 0]
+        c.mask:SetVertexColor(col[1], col[2], col[3])
+      else
+        c.unit:SetColorTexture(0.3, 0.3, 0.3, 1); c.mask:Hide()
+      end
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- drawing a frame
+---------------------------------------------------------------------------
+local camX, camY, tileKey = 0, 0, nil
+local function DrawGround()
+  local bx, by = floor(camX / 32), floor(camY / 32)
+  ground:ClearAllPoints()
+  ground:SetPoint("TOPLEFT", field, "TOPLEFT", -(camX - bx * 32), (camY - by * 32))
+  local key = bx * 1000 + by
+  if key == tileKey then return end
+  tileKey = key
+  local ts = assets.tilesets.summer
+  local n = 0
+  for j = 0, 15 do
+    for i = 0, 20 do
+      n = n + 1
+      local t = ground.tiles[n]
+      local tx, ty = bx + i, by + j
+      local h = (tx * 92821 + ty * 68917 + tx * ty * 31) % 1009
+      local g = (h % 17 == 0) and DEBRIS[h % #DEBRIS + 1] or GRASS[h % #GRASS + 1]
+      if ts then
+        if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
+        local col, row = g % 16, floor(g / 16)
+        t:SetTexCoord(col * 32 / ts.tw, (col + 1) * 32 / ts.tw, row * 32 / ts.th, (row + 1) * 32 / ts.th)
+      else
+        t:SetColorTexture(0.12, 0.3 + (h % 3) * 0.02, 0.1, 1)
+      end
+    end
+  end
+end
+
+local drawn = 0
+local function DrawEnt(e, color, top)
+  local px, py = e.x * 32 - camX, e.y * 32 - camY
+  if px < -48 or py < -48 or px > SW + 48 or py > SH + 48 then return end
+  local sp = Sprite(e.u.file)
+  local t, m = Use(field.units), Use(field.masks)
+  drawn = drawn + 1
+  if sp then
+    local a = R.anims[e.u.anim or ""]
+    local base = 0
+    if e.dead then base = (a and a.Death) and SeqFrame(a.Death, e.animT, false) or 0
+    elseif e.atkT and a and a.Attack then base = SeqFrame(a.Attack, e.atkT, false)
+    elseif e.moving and a and a.Move then base = SeqFrame(a.Move, e.animT, true) end
+    local d, mirror = e.dir or 4, false
+    local col = d
+    if d > 4 then col, mirror = 8 - d, true end
+    SetFrame(t, sp, base + (sp.cols == 5 and col or 0), sp.cols == 5 and mirror, m)
+    if t.w ~= sp.fw then t:SetSize(sp.fw, sp.fh); m:SetSize(sp.fw, sp.fh); t.w = sp.fw end
+  else
+    t:SetColorTexture(0.6, 0.6, 0.6, 1); t:SetSize(20, 20); t.w, t.path = nil, nil; m:Hide()
+  end
+  Place(t, px, py); Place(m, px, py)
+  local sub = top and 6 or max(-7, min(5, floor(py / SH * 13) - 7))
+  if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); m:SetDrawLayer("ARTWORK", sub + 1); t.sub = sub end
+  if m.vc ~= color then m:SetVertexColor(color[1], color[2], color[3]); m.vc = color end
+  local fl = e.flash and true or false
+  if t.fl ~= fl then if fl then t:SetVertexColor(1, 0.45, 0.45) else t:SetVertexColor(1, 1, 1) end; t.fl = fl end
+end
+
+local function DrawMissile(name, x, y, dx, dy, t)
+  local def = R.missiles[name or ""]
+  local sp = Sprite(def and def.file)
+  local px, py = x * 32 - camX, y * 32 - camY
+  if px < -40 or py < -40 or px > SW + 40 or py > SH + 40 then return end
+  local tex = Use(field.fx)
+  if not sp then tex:SetColorTexture(0.95, 0.8, 0.4, 1); tex:SetSize(6, 6); tex.w, tex.path = nil, nil; Place(tex, px, py); return end
+  local frames = def.frames or sp.count
+  local dirs = def.dirs or 1
+  local steps = dirs > 1 and max(1, floor(frames / 5)) or frames
+  local step = floor((t or 0) / ((def.sleep or 1) * 2 / 30))
+  if def.cls == "missile-class-cycle-once" then step = step < steps and step or max(0, 2 * steps - 1 - step)
+  else step = step % max(1, steps) end
+  local f, mirror = step, false
+  if dirs > 1 then
+    local d = (floor(((math.atan2(dy, dx) + math.pi / 2) / (math.pi / 4)) + 0.5)) % 8
+    local col = d
+    if d > 4 then col, mirror = 8 - d, true end
+    f = step * 5 + col
+  end
+  SetFrame(tex, sp, f, mirror)
+  if tex.w ~= sp.fw then tex:SetSize(sp.fw, sp.fh); tex.w = sp.fw end
+  Place(tex, px, py)
+end
+
+local function Bar(px, py, w, frac, r, g, b)
+  local bg = Use(field.bars)
+  bg:SetColorTexture(0, 0, 0, 0.8); bg:SetSize(w + 2, 5)
+  bg:ClearAllPoints(); bg:SetPoint("TOPLEFT", field, "TOPLEFT", floor(px - w / 2 - 1), -floor(py)); bg.px = nil
+  local fg = Use(field.bars)
+  fg:SetColorTexture(r, g, b, 1); fg:SetSize(max(1, w * frac), 3)
+  fg:ClearAllPoints(); fg:SetPoint("TOPLEFT", field, "TOPLEFT", floor(px - w / 2), -floor(py) - 1); fg.px = nil
+end
+
+local function DrawWorld(R)
+  local h = R.hero
+  camX = max(0, min(S.ARENA * 32 - SW, h.x * 32 - SW / 2))
+  camY = max(0, min(S.ARENA * 32 - SH, h.y * 32 - SH / 2 + 12))
+  DrawGround()
+  drawn = 0
+  local heroC = ns.COLORS[R.H.race == "human" and 1 or 0]
+  local foeC = ns.COLORS[R.H.race == "human" and 0 or 1]
+  for i = 1, #R.corpses do DrawEnt(R.corpses[i], foeC) end
+  for i = 1, #R.ents do DrawEnt(R.ents[i], foeC) end
+  DrawEnt(h, heroC, true)
+  Finish(field.units); Finish(field.masks)
+  -- pickups bob gently
+  local P = R.pickups
+  local now = R.t
+  for i = 1, #P do
+    local p = P[i]
+    local px, py = p.x * 32 - camX, p.y * 32 - camY
+    if px > -20 and py > -20 and px < SW + 20 and py < SH + 20 then
+      local t = Use(field.pick)
+      local cell = p.kind == "gold" and 0 or (p.value >= 10 and 3 or (p.value >= 3 and 2 or 1))
+      if t.cell ~= cell then
+        if t.path ~= PICKUPS then t:SetTexture(PICKUPS, nil, nil, "NEAREST"); t.path = PICKUPS end
+        t:SetTexCoord(cell * 0.25, (cell + 1) * 0.25, 0, 1); t:SetSize(32, 32); t.cell = cell
+      end
+      Place(t, px, py + (cell == 0 and 0 or sin(now * 4 + i) * 2))
+    end
+  end
+  Finish(field.pick)
+  for i = 1, #R.shots do
+    local s = R.shots[i]
+    DrawMissile(s.missile, s.x, s.y, s.vx, s.vy, s.age)
+  end
+  for i = 1, #R.fx do
+    local f = R.fx[i]
+    if f.kind == "boom" then DrawMissile(f.missile, f.x, f.y, 0, 1, f.t) end
+  end
+  Finish(field.fx)
+  Bar(h.x * 32 - camX, h.y * 32 - camY + 18, 32, max(0, h.hp / h.maxhp), 0.16, 0.8, 0.16)
+  Finish(field.bars)
+end
+
+local hudAcc = 1
+local function DrawHUD(R, dt)
+  local need = S.XPNEED(R.level)
+  hud.xp:SetWidth(max(1, 470 * min(1, R.xp / need)))
+  hudAcc = hudAcc + dt
+  if hudAcc < 0.2 then return end
+  hudAcc = 0
+  hud.lvltext:SetText("Level " .. R.level)
+  hud.clock:SetText(Clock(R.t))
+  hud.gold:SetText(tostring(R.gold))
+  hud.kills:SetText("Kills  ~<" .. R.kills .. "~>")
+  if not hud.goldSet then
+    hud.goldSet = PaintFrame(hud.goldIcon, "ui/gold,wood,oil,mana", 0) or hud.goldIcon:SetColorTexture(1, 0.85, 0, 1) or true
+  end
+  local i = 0
+  for _, id in ipairs(S.SKILL_ORDER) do
+    if R.skills[id] then
+      i = i + 1
+      SetSlot(hud.skills[i], S.SKILLS[id].icon); hud.skills[i].lvl:SetText(tostring(R.skills[id]))
+    end
+  end
+  for k = i + 1, 6 do SetSlot(hud.skills[k], nil); hud.skills[k].lvl:SetText("") end
+  i = 0
+  for _, id in ipairs(S.PASSIVE_ORDER) do
+    if R.passives[id] then
+      i = i + 1
+      local fr = hud.passives[i]
+      local sp = IconSprite()
+      if sp then SetFrame(fr.icon, sp, IconIdx(S.PASSIVES[id].icon) or 0, false) end
+      fr.lvl:SetText(tostring(R.passives[id]))
+      fr:Show()
+    end
+  end
+  for k = i + 1, 6 do hud.passives[k]:Hide() end
+end
+
+local function FillCards(R)
+  local offer = R.pending[1]
+  if lv.offer == offer then return end
+  lv.offer = offer
+  for i, c in ipairs(lv.cards) do
+    local ch = offer[i]
+    if ch then
+      local icon, name, lvl, desc, color, level, maxl = ChoiceInfo(R, ch)
+      SetSlot(c.slot, icon)
+      c.slot:SetBorder(color ~= RARE.up and color or nil)
+      c.name:SetColors(color); c.name:SetText(name)
+      c.lvl:SetColors(lvl == "NEW" and {0.97, 0.89, 0.13} or {0.8, 0.8, 0.8}); c.lvl:SetText(lvl)
+      for p = 1, 8 do
+        local fr, in_ = c.pips[p][1], c.pips[p][2]
+        if p <= maxl then
+          fr:Show(); in_:Show()
+          if p < level then in_:SetColorTexture(0.97, 0.89, 0.13, 1)
+          elseif p == level then in_:SetColorTexture(0.47, 1, 0.47, 1)
+          else in_:SetColorTexture(0.16, 0.16, 0.16, 1) end
+        else fr:Hide(); in_:Hide() end
+      end
+      c.desc:SetText(desc)
+      c:Show()
+    else
+      c:Hide()
+    end
+  end
+end
+
+local function ShowEnd(R)
+  if ended:IsShown() then return end
+  lv:Hide(); pause:Hide()
+  local win = R.over == "victory"
+  ended.title:SetText(win and "Victory!" or "Defeat")
+  local rows = {{"Time survived", Clock(R.t)}, {"Level", tostring(R.level)}, {"Kills", tostring(R.kills)}, {"Gold found", tostring(R.gold)}}
+  for i, r in ipairs(rows) do ended.lines[i][1]:SetText(r[1]); ended.lines[i][2]:SetText("~<" .. r[2] .. "~>") end
+  ended:Show()
+  if ns.StartMusic then ns.StartMusic({players = {}}, win and "Victory" or "Defeat") end
+end
+
+---------------------------------------------------------------------------
+-- public
+---------------------------------------------------------------------------
+function S.Active() return scr and scr:IsShown() and S.run ~= nil end
+function S.DrawnCount() return drawn end
+function S.TexturesMade() return texMade end
+
+function S.Frame(dt)
+  local R = S.run
+  if not R then return end
+  local mx = ((held.D or held.RIGHT) and 1 or 0) - ((held.A or held.LEFT) and 1 or 0)
+  local my = ((held.S or held.DOWN) and 1 or 0) - ((held.W or held.UP) and 1 or 0)
+  R.move.x, R.move.y = mx, my
+  S.Tick(R, dt)
+  DrawWorld(R)
+  DrawHUD(R, dt)
+  if R.over then ShowEnd(R)
+  elseif R.pending[1] then FillCards(R); if not lv:IsShown() then lv:Show() end
+  elseif lv:IsShown() then lv:Hide(); lv.offer = nil end
+end
+
+function S.Start(heroKind)
+  S.NewRun(heroKind or "footman", floor((GetTime and GetTime() or 0) * 1000) % 2147483647)
+  S.Sfx = function(name) if ns.PlaySoundGroup then ns.PlaySoundGroup(name, false, 0.1) end end
+  S.OnKill = function(_, e)
+    if ns.PlaySoundGroup then
+      local snd = e.kind == "skeleton" and "skeleton-dead" or (e.u.race == 1 and "basic orc voices dead" or "basic human voices dead")
+      if e.u.file and e.u.file:find("^orc") then snd = e.kind == "skeleton" and "skeleton-dead" or "basic orc voices dead" end
+      ns.PlaySoundGroup(snd, false, 0.25)
+    end
+  end
+  S.OnLevel = function(R)
+    if ns.PlaySoundGroup then ns.PlaySoundGroup(R.H.race == "orc" and "basic orc voices research complete" or "basic human voices research complete", false, 0.5) end
+  end
+  ns.uiRaceOverride = S.run.H.race
+  ended:Hide(); pause:Hide(); lv:Hide(); lv.offer = nil
+  hudAcc, tileKey = 1, nil
+  hud.top:Skin(); hud.bottom:Skin(); lv.panel:Skin(); pause.panel:Skin(); ended.panel:Skin()
+  for _, c in ipairs(lv.cards) do c.bg:Skin() end
+  for _, b in ipairs({pause.resume, pause.abandon, ended.again, ended.menu}) do b:Skin() end
+  ns.ShowScreen("surv")
+end
+
+function S.Pick(i)
+  local R = S.run
+  if not R or not R.pending[1] or R.over then return end
+  ns.PlayUI("click")
+  S.Choose(R, i)
+end
+
+function S.TogglePause(on)
+  local R = S.run
+  if not R or R.over then return end
+  if on == nil then on = not pause:IsShown() end
+  S.SetMenuPause(R, on)
+  if on then pause:Show() else pause:Hide() end
+end
+
+function S.Abandon()
+  local R = S.run
+  if not R then return end
+  S.SetMenuPause(R, false)
+  pause:Hide()
+  R.hero.hp = 0
+  S.Tick(R, 0)
+  ShowEnd(R)
+end
+
+function S.Leave()
+  ns.uiRaceOverride = nil
+  S.run = nil
+  ended:Hide()
+  ns.ShowMenu()
+end
+
+-- keys while the arena or the hero pick is up; true when used
+local MOVE = {W = true, A = true, S = true, D = true, UP = true, DOWN = true, LEFT = true, RIGHT = true}
+function S.Key(key, down)
+  if pick and pick:IsShown() then
+    if not down then return false end
+    if key == "ESCAPE" then ns.ShowScreen("main"); return true end
+    if key == "LEFT" or key == "RIGHT" then pick.choice = pick.choice == "footman" and "grunt" or "footman"; pick:Refresh(); return true end
+    if key == "ENTER" then pick.go.fn(); return true end
+    for _, b in ipairs({pick.go, pick.back}) do if b.hotkey == key then b.fn(); return true end end
+    return false
+  end
+  if not S.Active() then return false end
+  local R = S.run
+  if MOVE[key] then held[key] = down or nil; return true end
+  if not down then return false end
+  if ended:IsShown() then
+    for _, b in ipairs({ended.again, ended.menu}) do if b.hotkey == key then b.fn(); return true end end
+    if key == "ESCAPE" or key == "ENTER" then ended.menu.fn(); return true end
+    return true
+  end
+  if key == "ESCAPE" then S.TogglePause(); return true end
+  if pause:IsShown() then
+    for _, b in ipairs({pause.resume, pause.abandon}) do if b.hotkey == key then b.fn(); return true end end
+    return true
+  end
+  if R.pending[1] and (key == "1" or key == "2" or key == "3") then S.Pick(tonumber(key)); return true end
+  return key ~= "F11"
+end
+
+function ns.BuildSurvivors()
+  BuildScreens()
+  ns.Debug.surv = function()
+    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, hud = hud, field = field}
+  end
+  ns.Debug.screens = function() return screens end
+end
 end)()

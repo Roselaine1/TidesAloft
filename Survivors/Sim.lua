@@ -127,8 +127,8 @@ function S.Recalc(R)
   R.dmgMul = 1 + (P.damage or 0) * S.PASSIVES.damage.per
   R.speedMul = 1 + (P.haste or 0) * S.PASSIVES.haste.per
   R.cdMul = max(0.4, 1 - (P.frenzy or 0) * S.PASSIVES.frenzy.per)
-  R.magnet = 1.5 + (P.magnet or 0) * S.PASSIVES.magnet.per
-  R.regen = (P.regen or 0) * S.PASSIVES.regen.per
+  R.magnet = 2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per
+  R.regen = S.BASE_REGEN + (P.regen or 0) * S.PASSIVES.regen.per
 end
 
 function S.NewRun(heroKind, seed)
@@ -144,7 +144,7 @@ function S.NewRun(heroKind, seed)
     ents = {}, corpses = {}, shots = {}, pickups = {}, fx = {},
     t = 0, acc = 0, level = 1, xp = 0, kills = 0, gold = 0,
     skills = {[H.skill] = 1}, passives = {}, cds = {}, pending = {},
-    move = {x = 0, y = 0}, spawnAcc = 0,
+    move = {x = 0, y = 0}, spawnAcc = 0, hurtBy = {},
     ghead = {}, gstamp = {}, gs = 0, nextId = 1,
   }
   S.Recalc(R)
@@ -162,9 +162,10 @@ function S.Spawn(R, kind, x, y, hpMul)
   local hp = floor((u.hp or 30) * (hpMul or 1) + 0.5)
   local e = {x = Clamp(x), y = Clamp(y), vx = 0, vy = 0, hp = hp, maxhp = hp, kind = kind, k = k, u = u,
              dir = 4, animT = random() * 0.5, dead = false, deathT = 0, tier = k.tier,
-             speed = WalkSpeed(u) * (S.TIER_SPEED[k.tier] or 1), hitCD = 0, id = R.nextId,
+             speed = min(WalkSpeed(u) * (S.TIER_SPEED[k.tier] or 1), R.hero.speed * 0.8), hitCD = 0, id = R.nextId,
              ranged = (u.range or 1) > 1, range = u.range or 1, atkLen = max(0.5, SeqLen(u, "Attack"))}
   R.nextId = R.nextId + 1
+  if e.ranged then R.nRanged = (R.nRanged or 0) + 1 end
   R.ents[#R.ents + 1] = e
   if R.gs > 0 then -- make it findable before the next grid rebuild
     local c = CellOf(e.x, e.y)
@@ -198,6 +199,7 @@ function S.Hurt(R, e, dmg)
   e.flash = 0.12
   if e.hp <= 0 then
     e.dead = true
+    if e.ranged then R.nRanged = (R.nRanged or 1) - 1 end
     e.deathT = max(0.3, SeqLen(e.u, "Death"))
     e.animT = 0
     R.kills = R.kills + 1
@@ -207,11 +209,14 @@ function S.Hurt(R, e, dmg)
   end
 end
 
-function S.HurtHero(R, dmg)
+S.IFRAMES = 0.35   -- after a hit the hero can't be hurt again for a moment, so a crowd can't land everything at once
+function S.HurtHero(R, dmg, src)
   local h = R.hero
-  if R.god then return end
+  if R.god or (h.safe or 0) > R.t then return end
   h.hp = h.hp - dmg
+  if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
+  h.safe = R.t + S.IFRAMES
 end
 
 ---------------------------------------------------------------------------
@@ -230,6 +235,7 @@ end
 local function Explode(R, s)
   local r = s.splash
   ForNear(R, s.x, s.y, r + 0.4, function(e) S.Hurt(R, e, s.dmg) end)
+  if S.Sfx then S.Sfx("fireball hit") end
   AddFx(R, {kind = "boom", x = s.x, y = s.y, life = 0.6, missile = s.boom or "missile-explosion", r = r})
 end
 
@@ -269,7 +275,7 @@ local function UpdateShot(R, s, dt)
     local h = R.hero
     local dx, dy = h.x - s.x, h.y - s.y
     if dx * dx + dy * dy < (s.radius + 0.35) ^ 2 then
-      S.HurtHero(R, WCDamage(s.basic, s.pierceDmg, h.armor))
+      S.HurtHero(R, max(1, floor(WCDamage(s.basic, s.pierceDmg, h.armor) * 0.6 + 0.5)), s.from)
       return false
     end
     return true
@@ -412,6 +418,10 @@ local function SpawnWave(R, dt)
     R.spawnAcc = R.spawnAcc - 1
     if #R.ents >= S.CAP then R.spawnAcc = 0; break end
     local kind = foes[w.kinds[random(#w.kinds)]]
+    -- ranged foes harass; only a few at a time (3 + 1 per minute), the rest of the wave walks in
+    if S.ENEMIES[kind] and (R_.units[S.ENEMIES[kind].unit].range or 1) > 1 and (R.nRanged or 0) >= 3 + floor(R.t / 60) then
+      kind = foes[2]
+    end
     local x, y
     for _ = 1, 6 do
       local a = random() * 2 * PI
@@ -422,7 +432,7 @@ local function SpawnWave(R, dt)
   end
 end
 
-local SEP, SEP2 = 0.7, 0.49
+local SEP, SEP2 = 0.8, 0.64
 local function MoveEnemies(R, dt)
   local h = R.hero
   local hx, hy = h.x, h.y
@@ -470,15 +480,15 @@ local function MoveEnemies(R, dt)
     if e.atkT then e.atkT = e.atkT + dt; if e.atkT > e.atkLen then e.atkT = nil end end
     if e.hitCD <= 0 then
       if d2 < 1.0 and not e.ranged then
-        e.hitCD = max(0.8, e.atkLen)
+        e.hitCD = max(1.0, e.atkLen)
         e.atkT = 0
-        S.HurtHero(R, WCDamage(e.u.dmg, e.u.pierce, h.armor))
+        S.HurtHero(R, WCDamage(e.u.dmg, e.u.pierce, h.armor), e.kind)
       elseif e.ranged and d < e.range + 0.5 then
-        e.hitCD = max(1.2, e.atkLen) + random() * 0.4
+        e.hitCD = max(2.6, e.atkLen) + random() * 1.0   -- ranged foes harass; they don't out-damage the crowd
         e.atkT = 0
-        local sp = 7
+        local sp = 5   -- slow enough to sidestep
         S.Shot(R, {x = e.x, y = e.y, vx = dx / d * sp, vy = dy / d * sp, foe = true, life = e.range / sp + 0.4,
-                   basic = e.u.dmg, pierceDmg = e.u.pierce, missile = e.u.missile, radius = 0.25})
+                   basic = e.u.dmg, pierceDmg = e.u.pierce, missile = e.u.missile, radius = 0.25, from = e.kind})
       end
     end
   end

@@ -20,15 +20,16 @@ end
 S.NearestN = NearestN
 
 local function Dmg(R, base) return base * R.dmgMul end
+local function Sfx(name) if S.Sfx then S.Sfx(name) end end
 
 local K = S.SKILLS
 
 -- Sword: slash the foes in front (arc widens at 4, full circle at 8)
 K.sword.cd = function(l) return 1.15 - 0.06 * (l - 1) end
-K.sword.info = function(l) return ("%d damage, reach %.1f"):format(14 + 5 * (l - 1), 1.6 + 0.1 * l) end
+K.sword.info = function(l) return ("%d damage, reach %.1f"):format(22 + 6 * (l - 1), 1.8 + 0.1 * l) end
 K.sword.fire = function(R, l)
   local h = R.hero
-  local reach = 1.6 + 0.1 * l
+  local reach = 1.8 + 0.1 * l
   local target = S.Nearest(R, h.x, h.y, reach + 0.6)
   if not target then return false end
   local fx, fy = target.x - h.x, target.y - h.y
@@ -36,12 +37,13 @@ K.sword.fire = function(R, l)
   fx, fy = fx / fd, fy / fd
   h.dir = S.Facing(fx, fy, h.dir)
   local cosArc = l >= 8 and -1.01 or (l >= 4 and 0 or 0.35)
-  local dmg = Dmg(R, 14 + 5 * (l - 1))
+  local dmg = Dmg(R, 22 + 6 * (l - 1))
   S.ForNear(R, h.x, h.y, reach + 0.4, function(e, dx, dy, d2)
     local d = sqrt(d2)
     if d < 0.3 or (dx * fx + dy * fy) / d >= cosArc then S.Hurt(R, e, dmg) end
   end)
   h.atkT = 0
+  Sfx("sword attack")
   S.AddFx(R, {kind = "slash", x = h.x + fx * 0.8, y = h.y + fy * 0.8, dir = h.dir, life = 0.25, r = reach, full = l >= 8})
 end
 
@@ -59,6 +61,7 @@ K.axes.fire = function(R, l)
                                missile = "missile-axe", radius = 0.3})
   end
   h.atkT = 0
+  Sfx("axe throw")
 end
 
 -- Arrows: the nearest foes; +1 arrow at 3 and 6; pierce one at 5
@@ -74,6 +77,7 @@ K.arrows.fire = function(R, l)
     S.ShootAt(R, t.x, t.y, 12, {dmg = Dmg(R, 9 + 3 * (l - 1)), pierce = l >= 5 and 1 or 0, life = 1.0,
                                 missile = "missile-arrow", radius = 0.25})
   end
+  Sfx("bow throw")
 end
 
 -- Fireball: bursts on the first foe it meets; a second fireball from level 6
@@ -88,6 +92,7 @@ K.fireball.fire = function(R, l)
     S.ShootAt(R, t.x, t.y, 7, {dmg = Dmg(R, 40 + 9 * (l - 1)), splash = 1.5 + 0.1 * (l - 1), life = 1.8,
                                burstOnEnd = true, missile = "missile-fireball", radius = 0.3})
   end
+  Sfx("fireball throw")
 end
 
 -- Death coil: homing, passes through foes
@@ -100,6 +105,7 @@ K.deathcoil.fire = function(R, l)
   local t = pool[random(#pool)]
   local s = S.ShootAt(R, t.x, t.y, 6, {dmg = Dmg(R, 20 + 6 * (l - 1)), pierce = 2 + floor(l / 2), life = 3,
                                         missile = "missile-death-coil", radius = 0.35, home = t, rehome = true, turn = 5})
+  Sfx("death coil")
   return s ~= nil
 end
 
@@ -112,4 +118,5 @@ K.whirlwind.fire = function(R, l)
   S.Shot(R, {x = h.x + cos(a), y = h.y + sin(a), vx = 0, vy = 0, speed = 2.2, wander = true,
              dmg = Dmg(R, 8 + 3 * (l - 1)), tick = 0.35, radius = 0.9 + 0.08 * l,
              life = 3 + 0.3 * (l - 1), missile = "missile-whirlwind"})
+  Sfx("whirlwind")
 end
