@@ -1,6 +1,6 @@
 # Tides Aloft: Survivors — design
 
-**Status:** for approval · 2026-12-01
+**Status:** for approval · 2026-12-01 (updated: losing a run loses its items)
 
 ## What it is and why
 
@@ -33,7 +33,9 @@ progress between runs.
 - One continuous **arena** per run (not a map of stages).
 - **Gold carries over**; spent in a town **shop** before the next run.
 - **Items found in a run are kept** in a stash you can browse, and **can be
-  sold** for gold.
+  sold** for gold — **but only if you win**. Die, and the run's items are
+  lost and only **a small share of its gold** comes home, so even a weak
+  player keeps progressing, while winning is much faster and richer.
 - Kept items are **gear you equip** before a run.
 - Unlocks come from **both** sources: gold buys permanent **talents**;
   **challenges** unlock new **heroes and skills** (and new items in the loot
@@ -77,8 +79,8 @@ progress between runs.
 
 ## Anti-goals (a failure even if it works)
 
-- **A grind wall**: progress must come every run; a bad run still earns gold
-  and challenge progress.
+- **A grind wall**: progress must come every run; a lost run still brings home
+  some gold and all its challenge progress.
 - Anything that **breaks or slows the strategy game**: the mode loads its
   code but does no work unless it's running.
 - **Shipping Blizzard's art**: the repository carries only original art; the
@@ -126,9 +128,12 @@ progress between runs.
   Survivors).
 - **Evolutions**: a skill at max level plus a specific passive (or item)
   turns into an evolved version at the next chest.
-- **Gold** drops during the run (and from bosses); a run's gold is kept even
-  on death.
-- **Items** drop from elites, chests and bosses and are kept even on death.
+- **Gold** drops during the run (and from bosses). **Win**: all of it comes
+  home. **Die**: a small share comes home (builder's call: 25%, raised by a
+  talent or two).
+- **Items** drop from elites, chests and bosses. **Win**: they all go to the
+  stash. **Die**: they're lost. (Gear you equipped before the run is never
+  lost.)
 - **Run length**: ~15 minutes; a timer is always shown.
 
 ### Starting skill pool (illustrative, from WC2)
