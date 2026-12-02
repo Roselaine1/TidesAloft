@@ -274,8 +274,7 @@ local function Muster(R, tw)
   end
   local s = TD.TowerStats(tw)
   if s.kind ~= "blockers" then return end
-  local p = TD.PADS[tw.pad]
-  local d = TD.NearestRoad(p.x, p.y)
+  local d = TD.NearestRoad(tw.x, tw.y)
   for i = 1, s.men do
     local ad = d + (i - (s.men + 1) / 2) * 0.55
     local x, y, dir = TD.PathPos(ad)
@@ -284,24 +283,53 @@ local function Muster(R, tw)
   end
 end
 
-function TD.Build(R, pad, line)
+local function Live(R, tw)
+  for i = 1, #R.towers do if R.towers[i] == tw then return i end end
+end
+
+-- the tower whose spot is nearest (x, y), within reach of a click
+function TD.TowerAt(R, x, y)
+  local best, bd = nil, 0.8 * 0.8
+  for _, tw in ipairs(R.towers) do
+    local dd = (tw.x - x) ^ 2 + (tw.y - y) ^ 2
+    if dd <= bd then best, bd = tw, dd end
+  end
+  return best
+end
+
+-- can a tower of this line stand here? true, or false and why
+function TD.CanPlace(R, x, y, line)
+  local P = TD.PLACE
+  if x < P.left or x > P.right or y < P.top or y > P.bottom then return false, "Too close to the edge." end
+  local _, road = TD.NearestRoad(x, y)
+  if road < P.road then return false, "Not on the road." end
+  if (x - TD.HALL.x) ^ 2 + (y - TD.HALL.y) ^ 2 < P.hall ^ 2 then return false, "Too close to the hall." end
+  if (x - TD.GOBLIN.x) ^ 2 + (y - TD.GOBLIN.y) ^ 2 < P.goblin ^ 2 then return false, "The goblin's spot." end
+  for _, tw in ipairs(R.towers) do
+    if (tw.x - x) ^ 2 + (tw.y - y) ^ 2 < P.apart ^ 2 then return false, "Too close to another tower." end
+  end
+  local def = line and TD.LINES[line]
+  if def and def.kind == "blockers" and road > def.levels[1].range then return false, "Barracks must be near the road." end
+  return true
+end
+
+function TD.Build(R, x, y, line)
   if R.over then return nil, "over" end
-  if not TD.PADS[pad] then return nil, "no pad" end
-  if R.towers[pad] then return nil, "That spot is taken." end
   local def = TD.LINES[line]
   if not def or not R.owned[line] then return nil, "You don't have that tower." end
+  local ok, why = TD.CanPlace(R, x, y, line)
+  if not ok then return nil, why end
   local cost = def.levels[1].cost
   if R.gold < cost then return nil, "Not enough gold." end
   R.gold = R.gold - cost
-  local p = TD.PADS[pad]
-  local tw = {pad = pad, line = line, level = 1, spent = cost, cd = 0, target = "first", hits = 0, x = p.x, y = p.y, dir = 4}
-  R.towers[pad] = tw
+  local tw = {line = line, level = 1, spent = cost, cd = 0, target = "first", hits = 0, x = x, y = y, dir = 4}
+  R.towers[#R.towers + 1] = tw
   Muster(R, tw)
   return tw
 end
 
 function TD.Upgrade(R, tw, branch)
-  if R.over or not tw or R.towers[tw.pad] ~= tw then return nil, "no tower" end
+  if R.over or not tw or not Live(R, tw) then return nil, "no tower" end
   if tw.level >= TD.MaxLevel(tw) then return nil, "Fully upgraded." end
   if TD.NeedsBranch(tw) and not (branch and TD.LINES[tw.line].branch[branch]) then return nil, "Choose a branch." end
   local cost = TD.UpgradeCost(tw, branch)
@@ -316,10 +344,11 @@ function TD.Upgrade(R, tw, branch)
 end
 
 function TD.Sell(R, tw)
-  if not tw or R.towers[tw.pad] ~= tw then return 0 end
+  local i = tw and Live(R, tw)
+  if not i then return 0 end
   local back = floor(tw.spent * TD.SELL)
   R.gold = R.gold + back
-  R.towers[tw.pad] = nil
+  table.remove(R.towers, i)
   for i = #R.allies, 1, -1 do
     local a = R.allies[i]
     if a.tower == tw then
@@ -532,7 +561,7 @@ local function Step(R, dt)
     end
   end
   -- towers
-  for _, tw in pairs(R.towers) do
+  for _, tw in ipairs(R.towers) do
     tw.cd = tw.cd - dt
     if tw.atkT then tw.atkT = tw.atkT + dt; if tw.atkT > 0.6 then tw.atkT = nil end end
     if tw.cd <= 0 then

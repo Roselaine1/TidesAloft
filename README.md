@@ -148,7 +148,7 @@ Coming next: a balance pass across all six tiers, heroes and talents.
 ## Hold the Line (tower defense, new)
 
 Choose **Hold the Line** on the main menu (key **T**). Waves walk a lap round the block and into your
-hall; build towers on the stone pads beside the road and keep them out. Every run starts fresh.
+hall; build towers anywhere on the grass beside the road and keep them out. Every run starts fresh.
 
 - **Start:** 100 gold, 20 lives, two of the four basic towers (Elven Archer, Troll Axethrower,
   Watch Tower, Footman Barracks). A foe that reaches the hall costs a life; a boss costs five.
@@ -175,8 +175,10 @@ hall; build towers on the stone pads beside the road and keep them out. Every ru
 
 | Key | Does |
 |---|---|
-| Click a pad | build there, or select its tower |
-| 1–0 | build on the selected pad |
+| Click a build button, or 1–0 | pick a tower to place; it follows the cursor (green where it fits) |
+| Click the grass | put it there (Shift-click to keep building) |
+| Right-click | stop placing, or let go of a tower |
+| Click a tower | select it |
 | U | upgrade |
 | S | sell (75% back) |
 | Tab | what the tower aims at |

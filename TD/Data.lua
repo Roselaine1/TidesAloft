@@ -15,7 +15,7 @@ TD.LAST_WAVE = 60
 TD.PICK_EVERY = 5
 TD.FIRST_FLYERS = 13
 TD.SELL = 0.75
-TD.GROWTH = 1.075           -- wave health grows by this each wave
+TD.GROWTH = 1.073           -- wave health grows by this each wave
 function TD.WaveTime(n) return n <= 10 and 30 or 35 end
 function TD.Bounty(n) return 3 + math.floor(n / 3) end
 function TD.ClearGold(n) return 25 + 6 * n end
@@ -31,18 +31,9 @@ TD.DIFF = {
 TD.FIELD_W, TD.FIELD_H = 20, 11
 TD.PATH = {{-0.6, 1.6}, {18.2, 1.6}, {18.2, 9.4}, {2.4, 9.4}, {2.4, 5.5}, {1.6, 5.5}}
 TD.HALL = {x = 1.0, y = 5.5}
-TD.GOBLIN = {x = 10.4, y = 5.5}   -- the slot machine's goblin (release 2); no pad here
-TD.PADS = {}
-do
-  local cols = {4.4, 6.4, 8.4, 10.4, 12.4, 14.4, 16.4}
-  for _, y in ipairs({3.4, 5.5, 7.6}) do
-    for _, x in ipairs(cols) do
-      if not (y == 5.5 and x == 10.4) then TD.PADS[#TD.PADS + 1] = {x = x, y = y} end
-    end
-  end
-  for _, x in ipairs({5.4, 8.4, 11.4, 14.4}) do TD.PADS[#TD.PADS + 1] = {x = x, y = 10.45} end
-  for _, y in ipairs({4.4, 6.8}) do TD.PADS[#TD.PADS + 1] = {x = 19.35, y = y} end
-end
+TD.GOBLIN = {x = 10.4, y = 5.5}   -- the slot machine's goblin (release 2); nothing is built here
+-- towers go anywhere on the grass: clear of the road, of each other, of the hall and of the goblin's spot
+TD.PLACE = {road = 1.0, apart = 1.3, hall = 2.3, goblin = 1.3, left = 0.6, right = 19.4, top = 0.6, bottom = 10.6}
 
 ---------------------------------------------------------------------------
 -- foes. Each kind has a human and an orc look; a run's waves are one side.
@@ -62,8 +53,8 @@ TD.BOSSES = {
   [30] = {{name = "Teron Gorefiend", unit = "unit-evil-knight", hp = 620, speed = 1.1, armor = 5}},
   [40] = {{name = "Cho'gall", unit = "unit-double-head", hp = 680, speed = 1.0, armor = 7}},
   [50] = {{name = "Deathwing", unit = "unit-dragon", hp = 600, speed = 1.1, armor = 6, flying = true, size = 1.6}},
-  [60] = {{name = "Uther Lightbringer", unit = "unit-man-of-light", hp = 330, speed = 1.0, armor = 8},
-          {name = "Turalyon", unit = "unit-knight-rider", hp = 330, speed = 1.1, armor = 8}},
+  [60] = {{name = "Uther Lightbringer", unit = "unit-man-of-light", hp = 300, speed = 1.0, armor = 8},
+          {name = "Turalyon", unit = "unit-knight-rider", hp = 300, speed = 1.1, armor = 8}},
 }
 
 -- what wave n is: a list of groups {kind or boss, count, hp, speed, armor, flying, gap}
