@@ -145,6 +145,48 @@ Abilities aim where you're walking with the keys, or at the mouse cursor. Hover 
 
 Coming next: a balance pass across all six tiers, heroes and talents.
 
+## Hold the Line (tower defense, new)
+
+Choose **Hold the Line** on the main menu (key **T**). Waves walk a lap round the block and into your
+hall; build towers on the stone pads beside the road and keep them out. Every run starts fresh.
+
+- **Start:** 100 gold, 20 lives, two of the four basic towers (Elven Archer, Troll Axethrower,
+  Watch Tower, Footman Barracks). A foe that reaches the hall costs a life; a boss costs five.
+- **Every fifth wave** you choose one new kind of tower from three. Before the first flyers
+  (wave 13) one of the three always hits flyers if nothing you have does.
+- **Towers:**
+  - Elven Archer
+  - Troll Axethrower
+  - Watch Tower (becomes a Guard or Cannon Tower)
+  - Footman Barracks
+  - Gnomish Inventor
+  - Ballista
+  - Catapult
+  - Knight
+  - Ogre
+  - Mage
+  - Death Knight
+  - Gryphon Aviary
+
+  Each has up to four levels. Hover a build button to see what a tower does.
+- **Bosses** come every ten waves: Grom Hellscream, Zul'jin, Teron Gorefiend, Cho'gall, Deathwing,
+  then Uther and Turalyon together at wave 60.
+- **Difficulty:** Normal, Hard or Nightmare. The setup screen shows your best wave for each.
+
+| Key | Does |
+|---|---|
+| Click a pad | build there, or select its tower |
+| 1–0 | build on the selected pad |
+| U | upgrade |
+| S | sell (75% back) |
+| Tab | what the tower aims at |
+| Space | call the next wave early (a gold for each second left) |
+| F | double speed |
+| Esc | let go, then pause |
+
+Coming next: the goblin's slot machine and tower items, twelve more towers, and wave traits
+(armored, healers, invisible…) with an endless mode after wave 60.
+
 ## What's in the game
 
 - **All units and buildings for both races**: workers, melee, archers and rangers, knights, paladins, ogres and ogre-mages, mages and death knights, ballistas and catapults, sappers and dwarves, gnomish flyers and zeppelins, gryphons and dragons, and the full navy: tankers, destroyers, transports, battleships, juggernauts, submarines and turtles.
