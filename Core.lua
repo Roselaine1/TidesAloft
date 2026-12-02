@@ -209,6 +209,11 @@ local MISSION_ONLY = {["unit-attack-peasant"] = true, ["unit-attack-peon"] = tru
 local function Allowed(p, name)
   local pl = Player(p)
   if MISSION_ONLY[name] then return pl.allow ~= nil and pl.allow[name] == true end
+  -- a converting research (Paladins, Ogre Mages) replaces the old unit for good
+  if pl.converts then
+    if pl.converts[name] then return false end
+    for _, to in pairs(pl.converts) do if to == name then return true end end
+  end
   if pl.allow and pl.allow[name] == false then return false end
   return true
 end
@@ -279,8 +284,14 @@ local function ApplyUpgrade(p, name, silent)
         if f then pl.mods[kind][f] = (pl.mods[kind][f] or 0) + (tonumber(v) or 0) end
       end
       if m.convert and T[m.convert] then
+        pl.converts = pl.converts or {}
+        pl.converts[kind] = m.convert
         for _, e in pairs(G.units) do
           if e.owner == p and e.kind == kind and not e.dead then ns.Transform(e, m.convert, true) end
+          -- and the ones still in training come out converted
+          if e.owner == p and e.queue then
+            for _, q in ipairs(e.queue) do if q.kind == kind then q.kind = m.convert end end
+          end
         end
       end
     end
@@ -1837,9 +1848,10 @@ end
 ns.CostOf = CostOf
 
 function ns.Train(b, kind)
-  local k = T[kind]
   local p = b.owner
   local pl = Player(p)
+  if pl.converts and pl.converts[kind] then kind = pl.converts[kind] end   -- asked for a Knight after Paladins: a Paladin
+  local k = T[kind]
   if b.building or b.dead then return false, "Not finished yet." end
   if b.upgrading then return false, "Busy upgrading." end
   if #b.queue >= 5 then return false, "Queue is full." end
