@@ -1,7 +1,7 @@
 ## Interface: 16001, 16002, 120000, 120001, 120005, 120007
 ## Title: Tides Aloft
 ## Notes: Play your own Warcraft II maps and units while you're on a flight path. Built for WoW: Forever.
-## Author: You
+## Author: Rose Laine
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: TidesAloft_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: TidesAloft_OnCompartmentEnter

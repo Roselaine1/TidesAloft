@@ -8,7 +8,7 @@ The addon contains no Warcraft II files. A one-time converter reads the game you
 
 ## Setup (one time)
 
-1. **Install the addon.** The easy way (Windows): download **`Install-Addons.bat`** from the [latest release](https://github.com/Roselaine1/TidesAloft/releases/latest), double-click it and say yes to Tides Aloft. It installs the addon and keeps it updated by itself, and updates never touch the files the converter makes. To uninstall the updater later, see [Automatic updates](#automatic-updates).
+1. **Install the addon.** The easy way (Windows): download **[Install-Addons.bat](https://github.com/Roselaine1/TidesAloft/releases/latest/download/Install-Addons.bat)**, double-click it and say yes to Tides Aloft. It installs the addon and keeps it updated by itself, and updates never touch the files the converter makes. To uninstall the updater later, see [Automatic updates](#automatic-updates).
 
    Or by hand: download the `TidesAloft-v….zip` from the [latest release](https://github.com/Roselaine1/TidesAloft/releases/latest) and unzip it so the `TidesAloft` folder lands in
    `World of Warcraft\_forever_\Interface\AddOns\`
@@ -141,6 +141,6 @@ Warcraft II is © Blizzard Entertainment. Use the converter only on a copy you o
 
 What it did last is in `%LOCALAPPDATA%\RoseAddons\update.log`.
 
-### For the developer: releasing a new version
+### For the developer: releasing
 
-Bump `## Version:` in the `.toc` and push to `main`. GitHub builds the zip and publishes the release by itself (see `.github/workflows/release.yml`), and everyone's updater installs it within the hour. Pushes that don't change the version don't release anything.
+Just push to `main`. Any push that changes the addon publishes a new release by itself and bumps the last number of `## Version:` (for example 2.3.0 to 2.3.1); change the version yourself for bigger jumps. Pushes that only touch the README, tests or tools release nothing, and `[skip release]` in a commit message holds that push back. Everyone's updater installs new releases within the hour.

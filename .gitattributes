@@ -6,3 +6,4 @@
 /.gitignore export-ignore
 /docs export-ignore
 /Install-Addons.bat export-ignore
+/README.md export-ignore
