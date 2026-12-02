@@ -63,6 +63,18 @@ function S.Profile()
   for _, it in ipairs(P.shop) do Tag(P, it) end
   if #P.shop == 0 then S.RestockShop(P) end
   P.hero = S.HEROES[P.hero or ""] and P.hero or "footman"
+  -- phase 3: career stats, unlocks and talents
+  local st = type(P.stats) == "table" and P.stats or {}
+  for _, k in ipairs({"runs", "wins", "kills", "itemsFound", "goldEarned", "elites", "maxLevel"}) do
+    st[k] = type(st[k]) == "number" and st[k] or 0
+  end
+  st.killsByKind = type(st.killsByKind) == "table" and st.killsByKind or {}
+  st.bestTime = type(st.bestTime) == "table" and st.bestTime or {}
+  P.stats = st
+  P.unlocks = type(P.unlocks) == "table" and P.unlocks or {}
+  P.talents = type(P.talents) == "table" and P.talents or {}
+  P.talentSpent = type(P.talentSpent) == "number" and P.talentSpent or 0
+  if S.Unlocked and not S.Unlocked(P, "hero:" .. P.hero) then P.hero = "footman" end
   P.ok = nil
   repaired[P] = true
   return P
@@ -152,6 +164,7 @@ function S.Bank(P, R)
     rep.goldKept = floor(rep.goldFound * S.LOSS_GOLD)
   end
   P.gold = P.gold + rep.goldKept + rep.autoSoldGold
+  R.bankedGold = rep.goldKept + rep.autoSoldGold
   P.runs = (P.runs or 0) + 1
   if rep.won then P.wins = (P.wins or 0) + 1 end
   S.RestockShop(P)

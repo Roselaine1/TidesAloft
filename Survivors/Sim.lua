@@ -151,6 +151,7 @@ function S.NewRun(heroKind, seed, gearItems)
     move = {x = 0, y = 0}, spawnAcc = 0, hurtBy = {},
     gearItems = gearItems or {}, gear = S.ITEMS and S.ITEMS.Stats(gearItems) or {},
     found = {}, goldFound = 0, nextElite = S.ELITE.start,
+    counts = {kills = 0, killsByKind = {}, elites = 0},
     dangers = {}, trail = {}, dashCD = 0, nextBarrage = S.BARRAGE.start,
     ghead = {}, gstamp = {}, gs = 0, nextId = 1,
   }
@@ -220,6 +221,12 @@ function S.Hurt(R, e, dmg)
     e.deathT = max(0.3, SeqLen(e.u, "Death"))
     e.animT = 0
     R.kills = R.kills + 1
+    local C = R.counts
+    if C then
+      C.kills = C.kills + 1
+      C.killsByKind[e.kind] = (C.killsByKind[e.kind] or 0) + 1
+      if e.elite then C.elites = C.elites + 1 end
+    end
     DropPickup(R, e.x, e.y, "xp", S.TIER_XP[e.tier] or 1)
     if random() < S.GOLD_DROP.chance * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier * S.GOLD_DROP.perTier) end
     if e.elite then DropPickup(R, e.x, e.y - 0.3, "chest", e.tier) end
