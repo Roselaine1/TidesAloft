@@ -19,6 +19,16 @@ local function NearestN(R, x, y, r, n)
 end
 S.NearestN = NearestN
 
+-- what a melee hit covers, drawn for a moment (ui_survivors: "swing" = a crescent or the lance
+-- streak, rotated toward ang; "wave" = a ring growing to r)
+--   cell 0/1/2: crescent +-70 / +-90 / +-100 degrees; 3: full circle; 4: lance; 5: ring
+function S.Swing(R, x, y, ang, r, cell, life, color)
+  S.AddFx(R, {kind = "swing", x = x, y = y, ang = ang, r = r, cell = cell, life = life or 0.22, color = color})
+end
+function S.Wave(R, x, y, r, life, color)
+  S.AddFx(R, {kind = "wave", x = x, y = y, r = r, life = life or 0.4, color = color})
+end
+
 local function Dmg(R, base) return base * R.dmgMul end
 local function Spell(R, base) return base * R.dmgMul * (S.SpellMul and S.SpellMul(R) or 1) end
 local function Sfx(name, loud) if S.Sfx then S.Sfx(name, loud) end end
@@ -46,7 +56,7 @@ K.sword.fire = function(R, l)
   end)
   h.atkT = 0
   Sfx("sword attack", true)
-  S.AddFx(R, {kind = "slash", x = h.x + fx * 0.8, y = h.y + fy * 0.8, dir = h.dir, life = 0.25, r = reach, full = l >= 8})
+  S.Swing(R, h.x, h.y, math.atan2(fy, fx), reach + 0.3, l >= 8 and 3 or (l >= 4 and 1 or 0), 0.22, {1, 1, 0.85})
 end
 
 -- Throwing axes: 1 axe, +1 at levels 4 and 7; each bounces once (twice from 6)
@@ -146,6 +156,7 @@ K.cleave.fire = function(R, l)
   end)
   h.atkT, h.atkDir = 0, S.Facing(fx, fy, h.dir)
   if not h.moving then h.dir = h.atkDir end
+  S.Swing(R, h.x, h.y, math.atan2(fy, fx), reach + 0.3, 2, 0.26, {1, 0.75, 0.45})
   Sfx("sword attack", true)
 end
 
@@ -167,7 +178,7 @@ K.lance.fire = function(R, l)
   end)
   h.atkT, h.atkDir = 0, S.Facing(fx, fy, h.dir)
   if not h.moving then h.dir = h.atkDir end
-  S.AddFx(R, {kind = "boom", x = h.x + fx * len * 0.6, y = h.y + fy * len * 0.6, life = 0.25, missile = "missile-hit"})
+  S.Swing(R, h.x, h.y, math.atan2(fy, fx), len + 0.3, 4, 0.22, {0.95, 0.95, 1})
   Sfx("sword attack", true)
 end
 
@@ -190,6 +201,7 @@ K.club.fire = function(R, l)
   for _, e in ipairs(hit) do S.Hurt(R, e, dmg); if not e.dead then S.Knock(R, e, h.x, h.y, 0.7) end end
   h.atkT, h.atkDir = 0, S.Facing(fx, fy, h.dir)
   if not h.moving then h.dir = h.atkDir end
+  S.Swing(R, h.x, h.y, math.atan2(fy, fx), rad + 0.3, 1, 0.3, {0.9, 0.75, 0.5})
   S.AddFx(R, {kind = "boom", x = h.x + fx * 1.2, y = h.y + fy * 1.2, life = 0.4, missile = "missile-impact"})
   Sfx("fist", true)
 end

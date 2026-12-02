@@ -48,6 +48,7 @@ function S.HeroTick(R, dt)
       local dmg = (24 + 3 * R.level) * R.dmgMul
       S.ForNear(R, h.x, h.y, 1.8 * (R.areaMul or 1), function(e) S.Hurt(R, e, dmg) end)
       S.AddFx(R, {kind = "boom", x = h.x, y = h.y, life = 0.3, missile = "missile-whirlwind"})
+      S.Swing(R, h.x, h.y, R.t * 9, 1.8 * (R.areaMul or 1) + 0.2, 3, 0.25, {1, 0.9, 0.7})
     end
     if R.stormT <= 0 then R.stormT = nil end
   end
@@ -179,6 +180,7 @@ AB.leapsmash = {name = "Leap Smash", short = "Leap", cd = 5, desc = "Leap to the
       local dmg = (30 + 3 * R.level) * R.dmgMul
       S.ForNear(R, h.x, h.y, 1.6, function(e) S.Hurt(R, e, dmg) end)
       S.AddFx(R, {kind = "boom", x = h.x, y = h.y, life = 0.5, missile = "missile-impact"})
+      S.Wave(R, h.x, h.y, 1.6 + 0.2, 0.4, {0.9, 0.75, 0.5})
       Sfx("fist", true)
     end)
   end}
@@ -225,6 +227,7 @@ AB.groundslam = {name = "Ground Slam", short = "Slam", cd = 6, desc = "A shockwa
     local hit = {}
     S.ForNear(R, h.x, h.y, 2.5 * (R.areaMul or 1), function(e) hit[#hit + 1] = e end)
     for _, e in ipairs(hit) do S.Hurt(R, e, dmg); if not e.dead then S.Knock(R, e, h.x, h.y, 1.0) end end
+    S.Wave(R, h.x, h.y, 2.5 * (R.areaMul or 1) + 0.2, 0.45, {0.9, 0.75, 0.5})
     for k = 0, 5 do
       local a = k / 6 * 2 * PI
       S.AddFx(R, {kind = "boom", x = h.x + cos(a) * 1.5, y = h.y + sin(a) * 1.5, life = 0.45, missile = "missile-impact"})
@@ -309,6 +312,7 @@ AB.dive = {name = "Dive", cd = 4, desc = "Sky'ree swoops to the spot and the ham
       local dmg = (30 + 3 * R.level) * R.dmgMul
       S.ForNear(R, h.x, h.y, 1.8 * (R.areaMul or 1), function(e) S.Hurt(R, e, dmg) end)
       S.AddFx(R, {kind = "boom", x = h.x, y = h.y, life = 0.5, missile = "missile-griffon-hammer"})
+      S.Wave(R, h.x, h.y, 1.8 * (R.areaMul or 1) + 0.2, 0.4, {0.7, 0.85, 1})
       Sfx("fist", true)
     end)
   end}
@@ -335,6 +339,7 @@ AB.cataclysm = {name = "Cataclysm", cd = 12, desc = "Fire erupts all around you"
     local hit = {}
     S.ForNear(R, h.x, h.y, 4 * (R.areaMul or 1), function(e) hit[#hit + 1] = e end)
     for _, e in ipairs(hit) do S.Hurt(R, e, dmg); if not e.dead then S.Knock(R, e, h.x, h.y, 1.0) end end
+    S.Wave(R, h.x, h.y, 4 * (R.areaMul or 1), 0.5, {1, 0.45, 0.15})
     for k = 0, 7 do
       local a = k / 8 * 2 * PI
       S.AddFx(R, {kind = "boom", x = h.x + cos(a) * 2.5, y = h.y + sin(a) * 2.5, life = 0.5, missile = "missile-big-fire"})

@@ -4232,6 +4232,7 @@ if not S then return end
 local floor, min, max, sin = math.floor, math.min, math.max, math.sin
 local PICKUPS = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\pickups"
 local TELEGRAPH = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\telegraph"
+local SWING = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\swing"   -- swing0..swing5.tga
 local SW, SH = 640, 480
 local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13}, other = {0.47, 1, 0.47}, evolve = {1, 0.5, 0}}
 -- summer light grass: the four solid tiles, and now and then one with a stone or mushrooms
@@ -4625,6 +4626,7 @@ local function BuildScreens()
   field.units = NewPool(actors, "ARTWORK")
   field.masks = NewPool(actors, "ARTWORK")
   field.fx = NewPool(actors, "OVERLAY")
+  field.swing = NewPool(actors, "OVERLAY", -3)   -- melee sweeps and shockwaves, under the missiles
   field.bars = NewPool(actors, "OVERLAY", 2)     -- bar backings
   field.barsFg = NewPool(actors, "OVERLAY", 4)   -- bar fills, always above their backing
   BuildHUD(scr.stage)
@@ -4962,8 +4964,25 @@ local function DrawWorld(R)
   end
   for i = 1, #R.fx do
     local f = R.fx[i]
-    if f.kind == "boom" then DrawMissile(f.missile, f.x, f.y, 0, 1, f.t) end
+    if f.kind == "boom" then DrawMissile(f.missile, f.x, f.y, 0, 1, f.t)
+    elseif f.kind == "swing" or f.kind == "wave" then
+      -- the shape of a melee hit: a crescent (or the lance) turned toward the swing, or a growing ring
+      local k = min(1, f.t / f.life)
+      local cell = f.kind == "wave" and 5 or (f.cell or 1)
+      local t = Use(field.swing)
+      local path = SWING .. cell
+      if t.path ~= path then t:SetTexture(path, nil, nil, "LINEAR"); t.path = path end
+      local size, alpha
+      if f.kind == "wave" then size, alpha = 64 * f.r * (0.35 + 0.65 * k), 1 - k
+      else size, alpha = 64 * f.r * (0.92 + 0.08 * k), k < 0.3 and 1 or (1 - k) / 0.7 end
+      t:SetSize(size, size)
+      if t.SetRotation then t:SetRotation(-(f.ang or 0)) end
+      local c = f.color or {1, 1, 1}
+      t:SetVertexColor(c[1], c[2], c[3]); t:SetAlpha(0.85 * alpha)
+      Place(t, f.x * 32 - camX, f.y * 32 - camY)
+    end
   end
+  Finish(field.swing)
   if R.moveTarget and R.moveTarget.mark and (GetTime and GetTime() or 0) - R.moveTarget.mark < 0.6 then
     DrawMissile("missile-green-cross", R.moveTarget.x, R.moveTarget.y, 0, 1, (GetTime and GetTime() or 0) - R.moveTarget.mark)
   end

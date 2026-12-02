@@ -292,6 +292,7 @@ function S.ArsenalHit(R, e, dmg)
       R.inQuake = true
       local qd = Dmg(R, 30 + 4 * R.level)
       S.ForNear(R, e.x, e.y, 2.2 * (R.areaMul or 1), function(o) S.Hurt(R, o, qd) end)
+      S.Wave(R, e.x, e.y, 2.2 * (R.areaMul or 1), 0.45, {0.9, 0.75, 0.5})
       for k = 0, 5 do
         local a = k / 6 * 2 * PI
         S.AddFx(R, {kind = "boom", x = e.x + cos(a) * 1.2, y = e.y + sin(a) * 1.2, life = 0.45, missile = "missile-impact"})
