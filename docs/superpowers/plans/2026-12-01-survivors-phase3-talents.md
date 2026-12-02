@@ -158,59 +158,32 @@ print("ALL SURVIVORS TALENT CHECKS PASSED")
 - [ ] **Step 4: Run it** → PASS; earlier tests pass.
 - [ ] **Step 5: Commit** — `feat(survivors): talent tree, rerolls, banishes, second wind`.
 
-### Task 3: Six new heroes and two new skills
+### Task 3: Eight distinct heroes — signature weapons, growing passives, own Space ability
 
-**Files:** Modify `Survivors/Data.lua`, `Survivors/Skills.lua`, `Survivors/Sim.lua` (hero passives in `Recalc`; skill pool filtered by `S.Unlocked`), `Survivors/Items.lua` (`hammer`, `gyro` bases, locked until unlocked); test `tests/surv_hero_test.lua`.
+*Revised 2026-12-01 at Rose's request ("every hero distinctly different, like Megabonk"); she approved the kits below. Each hero has a signature weapon, a passive that grows with level, and their own Space ability replacing the shared dash.*
 
-**Interfaces:** Consumes Task 1's `S.Unlocked` (the run needs the profile: `S.NewRun(hero, seed, gear, P)` — `P` optional; nil means "everything unlocked" so tests and old callers keep working).
+**Files:** Modify `Survivors/Data.lua` (heroes), `Survivors/Skills.lua` (Cleave, Lance, Club, Chain Lightning, Blizzard), `Survivors/Sim.lua` (stuns, knockback, allies, per-level passives, abilities in place of dash), `Survivors/Items.lua` (`hammer`, `gyro`, locked); create `Survivors/Heroes.lua` (passives and abilities); test `tests/surv_hero_test.lua`.
 
-Heroes (WC2 units; foes as their side's Footman/Grunt; passive in brackets):
-- **Elven Archer** (`unit-archer`, starts with *Arrows*) [+1 arrow; +10% gold find]
-- **Troll Axethrower** (`unit-axethrower`, *Throwing Axes*) [axes bounce once more; +10% move speed]
-- **Knight** (`unit-knight`, *Sword*) [+3 armor; Sword reach +20%]
-- **Ogre** (`unit-ogre`, *Sword*) [+40 max health; Sword damage +25%]
-- **Mage** (`unit-mage`, *Chain Lightning*) [spells (fireball, chain lightning, blizzard) cool down 15% faster]
-- **Death Knight** (`unit-death-knight`, *Death Coil*) [death coil heals 1 per hit; +1 death coil pierce]
-- Existing: **Footman** [+2 armor], **Grunt** [+10% damage] (new passives — the spec gives every hero one).
+**Interfaces:** `S.HEROES[id] = {name, race, unit, skill, foes, hp, passive, ability, icon}`; `S.ABILITIES[id] = {name, cd, use = function(R, tx, ty) -> ok}`; `S.Ability(R, tx, ty) -> ok` (Space; target = cursor spot or a point ahead); `R.abilityCD`; `R.allies` (skeletons); `e.stun`; `S.NewRun(hero, seed, gear, P)` (P optional — nil means everything unlocked).
 
-Skills (max level 8, unlocked by challenges, then in the level-up pool for every hero):
-- **Chain Lightning** (`icon-lightning`, missile `missile-lightning`): hits the nearest foe and jumps to 2 more (+1 every 2 levels), 18 + 5 × (level − 1) damage, 1.6 s cooldown −0.07 per level.
-- **Blizzard** (`icon-blizzard`, missile `missile-blizzard`): marks 3 spots near foes (+1 at levels 4 and 7), each a 1.4-tile area hurting 10 + 3 × (level − 1) every 0.4 s for 2.5 s, 5 s cooldown −0.25 per level.
+| Hero | Starts with | Passive (grows) | Space |
+|---|---|---|---|
+| Footman | Sword | *Shield Wall*: blocks one hit every 6 s; +1 armor every 3 levels | *Shield Charge* (3 s): dash 3.5 tiles; foes along the way are pushed aside and stunned 1 s |
+| Grunt | **Cleave** (wide 160° swing, slower, harder) | *Bloodlust*: each kill +1% attack speed for 5 s, up to +30% | *Leap Smash* (5 s): leap up to 5 tiles to the target, untouchable in the air; lands for 30 + 3/level in 1.6 tiles |
+| Elven Archer | Arrows (+1 arrow at levels 5 and 10) | *Eagle Eye*: arrows +3% damage per tile to the target; 90 health | *Tumble* (3 s): roll 3 tiles and fire 5 arrows back where you came from |
+| Troll Axethrower | Throwing Axes | *Ricochet*: axes bounce once more and each bounce hits 15% harder; regenerates 2/s below half health | *Berserk* (12 s): 4 s of +50% attack and move speed |
+| Knight | **Lance** (thrust 3.2 tiles ahead, pierces) | *Momentum*: keep moving to build up to +50% damage over 3 s; stopping loses it | *Charge* (6 s): dash 6 tiles, untouchable, hurting all in the path 25 + 4/level |
+| Ogre | **Club** (slow, big area, huge damage, knockback) | *Ogre Hide*: +60 health, +2 max health per level | *Ground Slam* (6 s): shockwave 2.5 tiles around, 40 + 4/level, knockback |
+| Mage | Chain Lightning | *Arcane Power*: spells (fireball, lightning, blizzard, death coil) +2% damage per level; 80 health | *Blink* (2.5 s): teleport up to 6 tiles to the target |
+| Death Knight | Death Coil | *Unholy*: heals 1 per kill; every 15 kills a skeleton rises and fights for 15 s | *Death and Decay* (8 s): rotting ground at the target, 2 tiles, 12 + 2/level every 0.4 s for 4 s |
 
-- [ ] **Step 1: Write the failing test** `tests/surv_hero_test.lua`:
-```lua
-TidesAloftDB = {}
-local ns, check = dofile("/home/claude/tests/surv_common.lua")
-local S = ns.SURV
-S.WAVES = {{minute = 0, kinds = {1, 2}, perSecond = 0, hpMul = 1}}
-for _, id in ipairs({"archer", "axethrower", "knight", "ogre", "mage", "death-knight"}) do
-  local H = S.HEROES[id]; check(H and ns.R.units[H.unit] and S.SKILLS[H.skill], id .. " is a hero with a WC2 unit and a starting skill")
-  local R = S.NewRun(id, 1); check(R.skills[H.skill] == 1, id .. " starts with " .. H.skill)
-end
-check(S.NewRun("knight", 1).hero.armor >= 4 + 3, "the knight's passive adds armor")
-check(S.NewRun("ogre", 1).hero.maxhp == 160, "the ogre's passive adds 40 health")
-for _, id in ipairs({"lightning", "blizzard"}) do
-  local R = S.NewRun("footman", 5); R.skills = {[id] = 3}
-  local e = S.Spawn(R, "grunt", R.hero.x + 3, R.hero.y + 1)
-  for _ = 1, 120 do S.Tick(R, 0.05); if R.paused then R.pending = {}; R.paused = nil end end
-  check(e.dead or e.hp < e.maxhp, id .. " hurts a grunt")
-end
--- the skill pool follows unlocks
-local P = S.Profile()
-local R = S.NewRun("footman", 6, nil, P)
-local offered = false
-for _ = 1, 40 do S.GainXP(R, S.XPNEED(R.level)); for _, ch in ipairs(R.pending[#R.pending]) do if ch.id == "lightning" then offered = true end end end
-check(not offered, "a locked skill is never offered")
-P.unlocks["skill:lightning"] = true
-local R2 = S.NewRun("footman", 7, nil, P); offered = false
-for _ = 1, 60 do S.GainXP(R2, S.XPNEED(R2.level)); for _, ch in ipairs(R2.pending[#R2.pending]) do if ch.id == "lightning" then offered = true end end end
-check(offered, "once unlocked it can be offered")
-print("ALL SURVIVORS HERO CHECKS PASSED")
-```
+Cleave, Lance and Club are signature weapons: only their hero is offered them. Chain Lightning and Blizzard join everyone's level-up pool once unlocked (the Mage always has Chain Lightning). Human heroes fight the Horde (the Footman's foes), orc heroes the Alliance (the Grunt's).
+
+- [ ] **Step 1: Write the failing test** `tests/surv_hero_test.lua`: every hero exists with a WC2 unit and starts with its weapon; each signature weapon and the two spells hurt a grunt; each Space ability does its thing (Shield Charge stuns, Leap Smash lands and hurts, Tumble fires arrows, Berserk speeds up, Charge moves 6 tiles and hurts, Ground Slam hurts around, Blink teleports, Death and Decay hurts at the target) and then waits for its cooldown; each passive works (block, Bloodlust stacks, Eagle Eye range bonus, extra bounce, Momentum builds, Ogre health grows on level-up, Arcane Power, a skeleton rises after 15 kills); a locked skill is never offered and an unlocked one can be; locked item bases don't drop.
 - [ ] **Step 2: Run it** → FAIL.
-- [ ] **Step 3: Implement** the heroes (data), passives (in `Recalc` via a `H.perk` stat table and a few named rules read by skills), the two skills, the unlock filter in `MakeOffer` and in item rolls (`I.Roll` skips locked bases when given a profile — chests pass `R.profile`).
-- [ ] **Step 4: Run it** → PASS; earlier tests pass; `surv_run_test.lua` still passes (footman and grunt).
-- [ ] **Step 5: Commit** — `feat(survivors): six new heroes, chain lightning and blizzard`.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run it** → PASS; earlier tests pass (update `surv_data_test.lua`: the Grunt now starts with Cleave).
+- [ ] **Step 5: Commit** — `feat(survivors): eight distinct heroes`.
 
 ### Task 4: Town tabs, level-up buttons, unlock announcements
 
