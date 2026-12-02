@@ -44,8 +44,16 @@ function S.RecordTierWin(P, heroKind, n)
   P.tierWins = type(P.tierWins) == "table" and P.tierWins or {}
   local wins = P.tierWins[heroKind] or {}
   P.tierWins[heroKind] = wins
-  if wins[n] then return false, nil end
+  if wins[n] then
+    P.chWins = type(P.chWins) == "table" and P.chWins or {}
+    P.chWins[heroKind] = P.chWins[heroKind] or {}
+    P.chWins[heroKind][n] = true
+    return false, nil
+  end
   local nextLocked = n < S.TIER_COUNT and not S.TierUnlocked(P, n + 1)
+  P.chWins = type(P.chWins) == "table" and P.chWins or {}
+  P.chWins[heroKind] = P.chWins[heroKind] or {}
+  P.chWins[heroKind][n] = true   -- the challenges' copy (a reset clears it)
   wins[n] = true
   return true, nextLocked and n + 1 or nil
 end

@@ -17,14 +17,15 @@ function S.Unlocked(P, id)
 end
 
 local function best(P, hero) return P.stats.bestTime[hero] or 0 end
+local function Wins(P) return type(P.chWins) == "table" and P.chWins or {} end
 local function wonTier(P, n)
-  for _, w in pairs(type(P.tierWins) == "table" and P.tierWins or {}) do if type(w) == "table" and w[n] then return 1 end end
+  for _, w in pairs(Wins(P)) do if type(w) == "table" and w[n] then return 1 end end
   return 0
 end
 -- heroes with a win on tier n or higher
 local function winners(P, n)
   local c = 0
-  for _, w in pairs(type(P.tierWins) == "table" and P.tierWins or {}) do
+  for _, w in pairs(Wins(P)) do
     if type(w) == "table" then
       local ok = false
       for t = n or 1, 6 do if w[t] then ok = true end end
@@ -34,7 +35,7 @@ local function winners(P, n)
   return c
 end
 local function wonAs(P, hero, n)
-  local w = type(P.tierWins) == "table" and P.tierWins[hero]
+  local w = Wins(P)[hero]
   if type(w) ~= "table" then return 0 end
   for t = n, 6 do if w[t] then return 1 end end
   return 0
@@ -86,10 +87,21 @@ function S.RecordRun(P, R)
   for _, c in ipairs(S.CHALLENGES) do
     if not S.ChallengeDone(P, c) and c.value(P) >= c.goal then
       P.unlocks[c.unlock] = true
+      P.chEver[c.id] = true   -- its talent point stays, even after a reset
       done[#done + 1] = c.id
     end
   end
   return done
+end
+
+-- start the challenges over: unlocks and challenge progress go; gold, gear, talents and opened tiers stay
+function S.ResetUnlocks(P)
+  P.unlocks = {}
+  P.chWins = {}
+  local st = P.stats
+  for _, k in ipairs({"runs", "wins", "kills", "itemsFound", "goldEarned", "elites", "maxLevel"}) do st[k] = 0 end
+  st.killsByKind, st.bestTime = {}, {}
+  if not S.Unlocked(P, "hero:" .. (P.hero or "")) then P.hero = "footman" end
 end
 
 function S.ChallengeById(id) for _, c in ipairs(S.CHALLENGES) do if c.id == id then return c end end end

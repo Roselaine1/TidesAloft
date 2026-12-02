@@ -5772,9 +5772,25 @@ BuildPhase3 = function(st, Panel, Btn)
   town.challengeRows = {}
   town.chPrev = Btn(cp, "thin-small", "~!< Prev", function() town.chPage = (town.chPage or 1) - 1; Refresh() end, "<")
   town.chPrev:SetPoint("TOPLEFT", cp, "TOPLEFT", 12, -404)
+  town.chPageNote = nil
   town.chNext = Btn(cp, "thin-small", "Ne~!xt >", function() town.chPage = (town.chPage or 1) + 1; Refresh() end, ">")
-  town.chNext:SetPoint("TOPLEFT", cp, "TOPLEFT", 548, -404)
-  town.chPageText = Label(cp, "game", 320, 406, "", "CENTER")
+  town.chNext:SetPoint("TOPLEFT", cp, "TOPLEFT", 96, -404)
+  town.chPageText = Label(cp, "game", 270, 406, "", "CENTER")
+  -- start the challenges over (asks first); gold, gear, talents and opened tiers stay
+  town.resetUnlocks = Btn(cp, "thin-medium", "Reset unlocks", function()
+    if not town.resetArmed then
+      town.resetArmed = true
+      town.resetUnlocks:SetLabel("Sure? Click again")
+      return
+    end
+    town.resetArmed = nil
+    town.resetUnlocks:SetLabel("Reset unlocks")
+    S.ResetUnlocks(P())
+    town.heroFaction = nil
+    Refresh()
+  end)
+  town.resetUnlocks:SetPoint("TOPLEFT", cp, "TOPLEFT", 400, -404)
+  cp:SetScript("OnHide", function() town.resetArmed = nil; town.resetUnlocks:SetLabel("Reset unlocks") end)
   for i = 1, 10 do
     local row = CreateFrame("Frame", nil, cp)
     row:SetPoint("TOPLEFT", cp, "TOPLEFT", 22, -(48 + (i - 1) * 35)); row:SetSize(596, 32)
@@ -5974,7 +5990,7 @@ function ns.BuildTown()
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
             challengeRows = town.challengeRows, heroNote = town.heroNote,
-            tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
+            resetUnlocks = town.resetUnlocks, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end
 

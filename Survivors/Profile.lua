@@ -87,6 +87,13 @@ function S.Profile()
     end
   end
   P.tierWins = tw
+  -- the challenges' own copy of the wins (a reset clears it); older saves start from the real ones
+  if type(P.chWins) ~= "table" then
+    P.chWins = {}
+    for hero, w in pairs(tw) do local c = {} for n in pairs(w) do c[n] = true end P.chWins[hero] = c end
+  end
+  P.chEver = type(P.chEver) == "table" and P.chEver or {}
+  for _, c in ipairs(S.CHALLENGES or {}) do if S.ChallengeDone(P, c) then P.chEver[c.id] = true end end
   if not (type(P.tier) == "number" and S.TIERS[P.tier] and S.TierUnlocked(P, P.tier)) then P.tier = 1 end
   -- release 2: gold talents become build talents. The gold comes back in full; old wins
   -- with no hero recorded count as one Normal win for the Footman
