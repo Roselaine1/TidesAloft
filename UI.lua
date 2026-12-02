@@ -6529,6 +6529,7 @@ end
 
 local function Leave()
   TD.run = nil
+  ns.uiRaceOverride = nil   -- the menus go back to your own side's stone
   ended:Hide(); cards:Hide(); pauseO:Hide()
   ns.ShowScreen("tdSetup")
 end
