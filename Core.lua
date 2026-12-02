@@ -355,7 +355,7 @@ function ns.Kill(e, silent)
   if e.k.building then
     Occupy(e, nil)
     e.deathT = 0
-    if e.k.platform then
+    if e.k.platform and (e.oil or 0) > 0 then   -- a dry well leaves nothing behind
       local p = ns.Spawn("unit-oil-patch", 15, e.tx, e.ty, true)
       if p then p.oil = e.oil end
     end
@@ -1503,7 +1503,34 @@ local function ChopTree(tx, ty, amount)
   if G.wood[i] <= 0 then ClearTile(tx, ty, "tree") end
 end
 
+-- a ship bigger than one tile (tankers, transports) comes out with its whole
+-- footprint in free water beside the building, never half on the shore
+local function ExitBig(e, b, gx, gy)
+  local s = USize(e)
+  local x0, y0, x1, y1 = Rect(b)
+  for r = 1, 8 do
+    local bx, by, bd
+    for y = y0 - s - r + 1, y1 + r do for x = x0 - s - r + 1, x1 + r do
+      local apart = x + s - 1 < x0 or x > x1 or y + s - 1 < y0 or y > y1
+      if apart and CanBeAt(e, x, y) then
+        local cx, cy = x + s / 2, y + s / 2
+        local d = gx and ((cx - gx) ^ 2 + (cy - gy) ^ 2) or ((cx - (x0 + x1 + 1) / 2) ^ 2 + (cy - (y1 + 1)) ^ 2)
+        if not bd or d < bd then bx, by, bd = x, y, d end
+      end
+    end end
+    if bx then
+      e.x, e.y = bx + s / 2, by + s / 2
+      e.stepping, e.otx = nil, nil
+      if G.uocc then Claim(e, bx, by) else e.tx, e.ty = bx, by end
+      e.hidden, e.inside = nil, nil
+      return true
+    end
+  end
+  return false
+end
+
 local function Unhide(e, near)
+  if USize(e) > 1 and ExitBig(e, near) then return end
   local x0, y0, x1, y1 = Rect(near)
   local fx, fy = ns.FindFreeNear(floor((x0 + x1) / 2), y1 + 1, 8, e.k.layer)
   if fx then
@@ -1529,6 +1556,7 @@ end
 -- come out of a building on the side facing where the worker is heading
 -- (Stratagus DropOutNearest), or anywhere free next to it
 local function ExitToward(e, b, gx, gy)
+  if USize(e) > 1 and ExitBig(e, b, gx, gy) then return end
   local x0, y0, x1, y1 = Rect(b)
   local layer = e.k.layer
   local m = G.uocc and G.uocc[layer]
@@ -1548,6 +1576,7 @@ local function ExitToward(e, b, gx, gy)
     Unhide(e, b)
   end
 end
+ns.TestUnhide = function(e, b, gx, gy) return ExitToward(e, b, gx, gy) end   -- tests
 
 -- Warcraft II timings (Wargus CanGatherResources, Stratagus action_resource):
 -- wood: resource-step wood every wait-at-resource cycles until the load is full
