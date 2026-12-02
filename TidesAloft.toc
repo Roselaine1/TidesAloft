@@ -21,6 +21,7 @@ Campaigns.lua
 AIScripts.lua
 Survivors\Data.lua
 Survivors\Items.lua
+Survivors\Profile.lua
 Survivors\Sim.lua
 Survivors\Skills.lua
 Core.lua

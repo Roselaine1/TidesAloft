@@ -1,0 +1,131 @@
+-- TidesAloft Survivors: the saved profile (TidesAloftDB.surv) — gold, stash, equipped gear, shop
+local ADDON, ns = ...
+local S = ns.SURV
+local I = S.ITEMS
+local floor = math.floor
+
+S.STASH_MAX = 60
+S.SHOP_SIZE = 6
+S.START_GOLD = 100
+S.SLOTS = {"weapon", "armor", "helm", "trinket1", "trinket2", "relic"}
+S.SLOT_NAMES = {weapon = "Weapon", armor = "Armor", helm = "Helm", trinket1 = "Trinket", trinket2 = "Trinket", relic = "Relic"}
+
+local function Valid(it)
+  return type(it) == "table" and I.BASES[it.k] and I.RARITY[it.r] and true or false
+end
+
+local function NextRng(P)
+  P.seed = ((P.seed or 1) * 48271 + 12345) % 2147483647
+  return I.NewRng(P.seed)
+end
+
+local function Tag(P, it)
+  it.a = type(it.a) == "table" and it.a or {}
+  if not it.id then it.id = P.nextId; P.nextId = P.nextId + 1 end
+  return it
+end
+
+-- the shop: 3 common, 2 uncommon, 1 rare, new every run
+function S.RestockShop(P, rng)
+  rng = rng or NextRng(P)
+  P.shop = {}
+  for _, r in ipairs({1, 1, 1, 2, 2, 3}) do P.shop[#P.shop + 1] = Tag(P, I.Roll(nil, r, rng)) end
+end
+
+-- profiles repaired this session (kept out of the saved table, so every login repairs again)
+local repaired = setmetatable({}, {__mode = "k"})
+
+-- the profile, created or repaired: missing parts filled in, items from unknown kinds dropped
+function S.Profile()
+  local db = TidesAloftDB
+  if type(db) ~= "table" then TidesAloftDB = {}; db = TidesAloftDB end
+  local P = db.surv
+  if type(P) ~= "table" then P = {}; db.surv = P end
+  if repaired[P] then return P end
+  P.gold = type(P.gold) == "number" and floor(P.gold) or S.START_GOLD
+  P.nextId = type(P.nextId) == "number" and P.nextId or 1
+  local stash = {}
+  for _, it in ipairs(type(P.stash) == "table" and P.stash or {}) do
+    if Valid(it) and #stash < S.STASH_MAX then stash[#stash + 1] = it end
+  end
+  P.stash = stash
+  local eq = {}
+  if type(P.equipped) == "table" then
+    for _, k in ipairs(S.SLOTS) do if Valid(P.equipped[k]) then eq[k] = P.equipped[k] end end
+  end
+  P.equipped = eq
+  local shop = {}
+  for _, it in ipairs(type(P.shop) == "table" and P.shop or {}) do if Valid(it) then shop[#shop + 1] = it end end
+  P.shop = shop
+  for _, it in ipairs(P.stash) do if not it.id or it.id >= P.nextId then it.id = nil end end
+  for _, it in ipairs(P.stash) do Tag(P, it) end
+  for _, k in ipairs(S.SLOTS) do if eq[k] then Tag(P, eq[k]) end end
+  for _, it in ipairs(P.shop) do Tag(P, it) end
+  if #P.shop == 0 then S.RestockShop(P) end
+  P.hero = S.HEROES[P.hero or ""] and P.hero or "footman"
+  P.ok = nil
+  repaired[P] = true
+  return P
+end
+
+-- which slot an item goes in: trinkets fill the empty trinket slot first
+function S.SlotFor(P, it)
+  local s = I.BASES[it.k].slot
+  if s ~= "trinket" then return s end
+  if not P.equipped.trinket1 then return "trinket1" end
+  if not P.equipped.trinket2 then return "trinket2" end
+  return "trinket1"
+end
+
+function S.Equip(P, i)
+  local it = P.stash[i]
+  if not it then return false, "none" end
+  local slot = S.SlotFor(P, it)
+  table.remove(P.stash, i)
+  local old = P.equipped[slot]
+  P.equipped[slot] = it
+  if old then table.insert(P.stash, i, old) end   -- the swapped item takes its place in the stash
+  return true, slot
+end
+
+function S.Unequip(P, slot)
+  local it = P.equipped[slot]
+  if not it then return false, "none" end
+  if #P.stash >= S.STASH_MAX then return false, "full" end
+  P.equipped[slot] = nil
+  P.stash[#P.stash + 1] = it
+  return true
+end
+
+function S.Sell(P, i)
+  local it = P.stash[i]
+  if not it then return 0 end
+  table.remove(P.stash, i)
+  local v = I.SellValue(it)
+  P.gold = P.gold + v
+  return v
+end
+
+-- false, "gold" | "full" | "none" when it can't be bought
+function S.CanBuy(P, i)
+  local it = P.shop[i]
+  if not it then return false, "none" end
+  if P.gold < I.Price(it) then return false, "gold" end
+  if #P.stash >= S.STASH_MAX then return false, "full" end
+  return true
+end
+
+function S.Buy(P, i)
+  local ok, why = S.CanBuy(P, i)
+  if not ok then return false, why end
+  local it = table.remove(P.shop, i)
+  P.gold = P.gold - I.Price(it)
+  P.stash[#P.stash + 1] = it
+  return true
+end
+
+function S.EquippedList(P)
+  local out = {}
+  for _, k in ipairs(S.SLOTS) do if P.equipped[k] then out[#out + 1] = P.equipped[k] end end
+  return out
+end
