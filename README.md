@@ -8,7 +8,9 @@ The addon contains no Warcraft II files. A one-time converter reads the game you
 
 ## Setup (one time)
 
-1. **Install the addon.** Copy the `TidesAloft` folder into
+1. **Install the addon.** The easy way (Windows): download **`Install-Addons.bat`** from the [latest release](https://github.com/Roselaine1/TidesAloft/releases/latest), double-click it and say yes to Tides Aloft. It installs the addon and keeps it updated by itself, and updates never touch the files the converter makes. To uninstall the updater later, see [Automatic updates](#automatic-updates).
+
+   Or by hand: download the `TidesAloft-v….zip` from the [latest release](https://github.com/Roselaine1/TidesAloft/releases/latest) and unzip it so the `TidesAloft` folder lands in
    `World of Warcraft\_forever_\Interface\AddOns\`
    (create `Interface\AddOns` if it isn't there yet; launch Forever once first so the folder exists).
    This is the Forever folder, not `_classic_era_` or `_retail_`.
@@ -113,3 +115,19 @@ Type `/console scriptErrors 1`, reproduce the problem, and copy the error text. 
 The file formats, tile tables and unit stats come from the
 [Wargus](https://github.com/Wargus/wargus) project (GPL-2, © the Stratagus Project). Tides Aloft is released under the GPL-2 as well.
 Warcraft II is © Blizzard Entertainment. Use the converter only on a copy you own, and don't redistribute the generated `Art`/`Data` folders.
+
+## Automatic updates
+
+`Install-Addons.bat` (attached to every [release](https://github.com/Roselaine1/TidesAloft/releases/latest)) installs any of Rose Laine's WoW: Forever addons (StealthCombatUI, Artisan Ledger, Tides Aloft) and keeps them updated:
+
+- It finds your `_forever_` folder, asks which addons you want, and installs the newest versions.
+- A hidden Windows task then checks GitHub when you log in and every hour. If the game is open, type `/reload` to load an update.
+- Your settings (in `WTF`) are never touched, and neither is anything an addon creates in its own folder.
+- Double-click the file again to add or remove addons. To turn automatic updates off, run in PowerShell:
+  `& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/Roselaine1/ArtisanLedger/main/updater/RoseAddons.ps1'))) -Uninstall`
+
+What it did last is in `%LOCALAPPDATA%\RoseAddons\update.log`.
+
+### For the developer: releasing a new version
+
+Bump `## Version:` in the `.toc` and push to `main`. GitHub builds the zip and publishes the release by itself (see `.github/workflows/release.yml`), and everyone's updater installs it within the hour. Pushes that don't change the version don't release anything.

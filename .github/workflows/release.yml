@@ -1,0 +1,60 @@
+name: Release
+
+# Publishes a new GitHub Release whenever the "## Version:" line in the addon's .toc
+# changes on main. Players' updaters pick it up within the hour.
+# To release: bump ## Version in the .toc and push. Nothing else.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      ADDON: TidesAloft     # addon folder name, same as the .toc name
+      SOURCE: .   # folder in this repo that holds the .toc ("." = the top)
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version from the .toc
+        id: v
+        run: |
+          toc="$SOURCE/$ADDON.toc"
+          ver=$(grep -m1 -i '^## Version:' "$toc" | sed 's/^## [Vv]ersion:[[:space:]]*//' | tr -d '\r[:space:]')
+          if [ -z "$ver" ]; then echo "No '## Version:' line in $toc"; exit 1; fi
+          iface=$(grep -m1 -i '^## Interface:' "$toc" | sed 's/^## [Ii]nterface:[[:space:]]*//' | tr -d '\r' | cut -d, -f1 | tr -d '[:space:]')
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "interface=${iface:-16001}" >> "$GITHUB_OUTPUT"
+          if gh release view "v$ver" >/dev/null 2>&1; then
+            echo "v$ver is already released, nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the zip
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          ver="${{ steps.v.outputs.version }}"
+          if [ "$SOURCE" = "." ]; then tree=HEAD; else tree="HEAD:$SOURCE"; fi
+          git archive --format=zip --prefix="$ADDON/" -o "$ADDON-v$ver.zip" "$tree"
+          # release.json lets addon managers such as WowUp read the version and client.
+          cat > release.json <<EOF
+          {"releases":[{"name":"$ADDON","version":"v$ver","filename":"$ADDON-v$ver.zip","nolib":false,
+            "metadata":[{"flavor":"mainline","interface":${{ steps.v.outputs.interface }}}]}]}
+          EOF
+          unzip -l "$ADDON-v$ver.zip"
+
+      - name: Publish the release
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          ver="${{ steps.v.outputs.version }}"
+          files=("$ADDON-v$ver.zip" release.json)
+          [ -f Install-Addons.bat ] && files+=(Install-Addons.bat)
+          gh release create "v$ver" "${files[@]}" --title "$ADDON $ver" --generate-notes --target "$GITHUB_SHA"
