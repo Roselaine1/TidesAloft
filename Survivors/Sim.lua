@@ -134,7 +134,7 @@ end
 function S.NewRun(heroKind, seed)
   local H = S.HEROES[heroKind]
   assert(H, "unknown hero " .. tostring(heroKind))
-  math.randomseed(seed or 1)
+  if math.randomseed then math.randomseed(seed or 1) end   -- WoW has no randomseed (tests do)
   local u = R_.units[H.unit]
   local mid = S.ARENA / 2
   local R = {
