@@ -5445,7 +5445,7 @@ local function Refresh()
   end
   town.shopNote:SetText(#p.shop == 0 and "Sold out. The shop restocks after your next run." or
     ("Your stash: ~<%d~> / %d.  The shop restocks after every run."):format(#p.stash, S.STASH_MAX))
-  town.sig = p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. (p.talentSpent or 0)
+  town.sig = p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero)
 end
 
 local function ShowTab(name)
@@ -5473,39 +5473,48 @@ local function ChallengeFor(unlock)
 end
 
 local selTalent
+local WHY = {points = "No points left.", max = "Maxed.", none = "",
+             empty = "", needed = "Needed by a higher row: take points out of the higher rows first.",
+             gold = ("Taking points back costs %d gold per visit."):format(50)}
 local function TalentInfo(p, id)
   local t = S.TALENT_BY_ID[id]
-  local r = S.TalentRank(p, id)
-  local cost, why = S.TalentCost(p, id)
+  local hero = p.hero
+  local r = S.TalentRank(p, id, hero)
+  local ok, why = S.CanAddTalent(p, id, hero)
   local status
-  if why == "max" then status = "~<Maxed~>"
-  elseif why == "locked" then status = "Needs a rank in the row above"
-  elseif p.gold < cost then status = ("Next rank: %d gold (you have %d)"):format(cost, p.gold)
-  else status = ("Next rank: ~<%d~> gold. Click to buy."):format(cost) end
-  return t.name .. (t.keystone and "  (keystone)" or "") .. ("  %d/%d"):format(r, t.ranks), t.desc, status
+  if ok then status = "~<Click to add a rank.~>"
+  elseif why == "row" then
+    status = ("Needs %d points in %s above this row."):format(S.TALENT_ROW_GATE * (t.row - 1), S.TALENT_BRANCH_NAMES[t.branch])
+  elseif why == "pair" then
+    local o = S.TalentPairTaken(p, id, hero)
+    status = (o and o.name or "The other") .. " is taken (one or the other)."
+  else status = WHY[why] or "" end
+  if r > 0 then status = status .. "  Right-click to take a rank back" .. ((p.rebuildPaid and p.rebuildPaid[hero]) and " (paid this visit)." or (" (%d gold this visit)."):format(S.REBUILD_FEE)) end
+  local name = t.name .. ("  %d/%d"):format(r, t.ranks)
+  if t.pair then name = name .. "  (either/or)" end
+  return name, t.desc, status
 end
-
 RefreshExtra = function(p)
   if not town.talentNodes then return end
-  -- talents
+  -- talents: the chosen hero's build
+  local hero = p.hero
   for id, b in pairs(town.talentNodes) do
     local t = S.TALENT_BY_ID[id]
-    local r = S.TalentRank(p, id)
-    local cost, why = S.TalentCost(p, id)
-    b.disabled = (not cost) or p.gold < cost
-    b.icon:SetVertexColor(b.disabled and r == 0 and 0.35 or 1, b.disabled and r == 0 and 0.35 or 1, b.disabled and r == 0 and 0.35 or 1)
+    local r = S.TalentRank(p, id, hero)
+    local ok, why = S.CanAddTalent(p, id, hero)
+    b.disabled = not ok and r == 0
+    local dim = r == 0 and (why == "row" or why == "pair") and 0.35 or 1
+    b.icon:SetVertexColor(dim, dim, dim)
     b:SetBorder(r >= t.ranks and GOLD_C or (r > 0 and {0.47, 1, 0.47} or nil))
     b.rank:SetText(("%d/%d"):format(r, t.ranks))
-    b.cost:SetText(cost and tostring(cost) or (why == "max" and "max" or ""))
-    b.cost:SetColors(cost and p.gold >= cost and YELLOW or GREY)
+    b.rank:SetColors(r > 0 and YELLOW or GREY)
   end
   local n1, n2, n3 = TalentInfo(p, selTalent or "blades")
-  town.talentName:SetText(n1); town.talentDesc:SetText(n2); town.talentStatus:SetText(n3)
-  town.talentSpent:SetText(("Spent ~<%d~> gold on talents"):format(p.talentSpent or 0))
-  if not town.refundArmed then
-    town.refund:SetLabel(("Refund all (%d back)"):format(math.floor((p.talentSpent or 0) * (1 - S.REFUND_FEE))))
-  end
-  town.refund:SetDisabled((p.talentSpent or 0) <= 0)
+  town.talentName:SetText(n1); town.talentDesc:SetText(n2)
+  if town.talentMsg then n3 = town.talentMsg end
+  town.talentInfo:SetText(n3)
+  town.talentHero:SetText("Talents: " .. (S.HEROES[hero] and S.HEROES[hero].name or hero))
+  town.talentPoints:SetText(("Points: ~<%d~> free of %d"):format(S.PointsFree(p, hero), S.TalentPoints(p)))
   -- heroes
   for id, c in pairs(town.heroes) do
     local locked = not S.Unlocked(p, "hero:" .. id)
@@ -5534,52 +5543,58 @@ RefreshExtra = function(p)
 end
 
 BuildPhase3 = function(st, Panel, Btn)
-  -- talents page: three branches, info and refund
+  -- talents page: three branches of five rows; left-click adds a rank, right-click takes one back
   local tal = CreateFrame("Frame", nil, st); tal:SetAllPoints(st); tal:Hide()
   town.pages.talents = tal
   town.talentNodes = {}
   for bi, branch in ipairs(S.TALENT_BRANCHES) do
-    local bp = Panel(tal, 12 + (bi - 1) * 210, 40, 196, 286, true, 0.75)
-    local head = NewText(bp, "large"); head:SetWrap(196, "CENTER"); head:SetPoint("TOPLEFT", bp, "TOPLEFT", 0, -8)
+    local bp = Panel(tal, 12 + (bi - 1) * 210, 36, 196, 296, true, 0.75)
+    local head = NewText(bp, "large"); head:SetWrap(196, "CENTER"); head:SetPoint("TOPLEFT", bp, "TOPLEFT", 0, -6)
     head:SetColors(YELLOW); head:SetText(S.TALENT_BRANCH_NAMES[branch])
-    for row = 1, 4 do
+    for row = 1, 5 do
       local here = {}
       for _, t in ipairs(S.TALENTS) do if t.branch == branch and t.row == row then here[#here + 1] = t end end
+      local xs = #here == 3 and {10, 75, 140} or (#here == 2 and {34, 116} or {75})
       for k, t in ipairs(here) do
-        local x = #here == 1 and 75 or (k == 1 and 34 or 116)
-        local y = 34 + (row - 1) * 62
+        local x, y = xs[k], 28 + (row - 1) * 53
         local b = IconSlot(bp, x, y, true); U.SlotBorder(b); b:Show()
+        if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
         U.SetSlot(b, t.icon)
-        b.rank = Label(bp, "small", x + 23, y + 41, "", "CENTER")
-        b.cost = Label(bp, "small", x + 23, y + 49, "", "CENTER")
-        local function click()
+        b.rank = Label(bp, "small", x + 23, y + 40, "", "CENTER")
+        local function click(_, button)
           selTalent = t.id
-          if not b.disabled then S.BuyTalent(P(), t.id); if ns.PlayUI then ns.PlayUI("place") end end
+          local p = P()
+          local ok, why
+          if button == "RightButton" then ok, why = S.RemoveTalent(p, t.id, p.hero)
+          else ok, why = S.AddTalent(p, t.id, p.hero) end
+          town.talentMsg = nil
+          if ok then
+            if ns.PlayUI then ns.PlayUI("place") end
+          elseif button == "RightButton" and why ~= "empty" then
+            town.talentMsg = WHY[why]
+          end
           Refresh()
         end
-        b:SetScript("OnClick", click); b.fn = click
-        b:SetScript("OnEnter", function(self) self.hl.Show(); selTalent = t.id; Refresh() end)
+        b:SetScript("OnClick", click); b.fn = function() click(nil, "LeftButton") end
+        b:SetScript("OnEnter", function(self) self.hl.Show(); selTalent = t.id; town.talentMsg = nil; Refresh() end)
         town.talentNodes[t.id] = b
+        -- an either/or pair: "or" between its two nodes
+        if t.pair and here[k + 1] and here[k + 1].pair == t.pair then
+          local orl = Label(bp, "small", (x + 46 + xs[k + 1]) / 2, y + 14, "or", "CENTER"); orl:SetColors(YELLOW)
+        end
       end
     end
   end
-  local info = Panel(tal, 12, 334, 616, 96, false, 0.75)
+  local info = Panel(tal, 12, 336, 616, 94, false, 0.75)
   town.talentName = NewText(info, "game"); town.talentName:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -10); town.talentName:SetColors(YELLOW)
-  town.talentDesc = NewText(info, "game"); town.talentDesc:SetWrap(400, "LEFT"); town.talentDesc:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -28)
-  town.talentStatus = NewText(info, "game"); town.talentStatus:SetWrap(400, "LEFT"); town.talentStatus:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -46)
-  town.talentSpent = NewText(info, "small"); town.talentSpent:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -72)
-  town.refund = Btn(info, "medium", "Refund all", function()
-    if not town.refundArmed then
-      town.refundArmed = true
-      town.refund:SetLabel(("Refund? %d%% fee"):format(math.floor(S.REFUND_FEE * 100)))
-      return
-    end
-    town.refundArmed = nil
-    S.RefundTalents(P())
-    Refresh()
-  end)
-  town.refund:SetPoint("TOPLEFT", info, "TOPLEFT", 440, -34)
-  tal:SetScript("OnHide", function() town.refundArmed = nil end)
+  town.talentDesc = NewText(info, "game"); town.talentDesc:SetWrap(420, "LEFT"); town.talentDesc:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -28)
+  town.talentInfo = NewText(info, "small"); town.talentInfo:SetWrap(420, "LEFT"); town.talentInfo:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -50)
+  town.talentHero = NewText(info, "game"); town.talentHero:SetWrap(160, "RIGHT"); town.talentHero:SetPoint("TOPLEFT", info, "TOPLEFT", 444, -10)
+  town.talentHero:SetColors(YELLOW)
+  town.talentPoints = NewText(info, "game"); town.talentPoints:SetWrap(160, "RIGHT"); town.talentPoints:SetPoint("TOPLEFT", info, "TOPLEFT", 444, -30)
+  town.talentNote = NewText(info, "small"); town.talentNote:SetWrap(160, "RIGHT"); town.talentNote:SetPoint("TOPLEFT", info, "TOPLEFT", 444, -52)
+  town.talentNote:SetText("Win each tier with each hero, and finish challenges, for more points.")
+  tal:SetScript("OnHide", function() town.talentMsg = nil; S.TalentVisitEnd(P()) end)
 
   -- heroes page: a card per hero (weapon, passive, Space ability); locked ones show their challenge
   local hp = CreateFrame("Frame", nil, st); hp:SetAllPoints(st); hp:Hide()
@@ -5816,7 +5831,7 @@ function ns.BuildTown()
   town.hint = town.tierLock
 
   function town:Refresh() Refresh(); town:RefreshTier() end
-  function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. (p.talentSpent or 0)) then Refresh() end end
+  function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero)) then Refresh() end end
   town:SetScript("OnHide", function()
     sel = nil
     if not (screens.surv and screens.surv:IsShown()) then ns.uiRaceOverride = nil end   -- menus and games use your own race setting again
@@ -5827,7 +5842,8 @@ function ns.BuildTown()
     for i, c in ipairs(town.cards) do buy[i] = c.buy end
     return {screen = town, tabs = town.tabs, heroes = town.heroes, slots = town.slots, stash = town.stash, tip = town.tip,
             equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
-            gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, refund = town.refund,
+            gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes,
+            talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
             challengeRows = town.challengeRows, heroNote = town.heroNote,
             tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end

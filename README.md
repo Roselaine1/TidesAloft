@@ -114,7 +114,7 @@ If the mouse pointer turns into a black square over the window, your client didn
 
 Abilities aim where you're walking with the keys, or at the mouse cursor.
 
-**Talents** (town → *Talents*): spend gold on a permanent tree in three branches (Might, Arcane, Survival), each with a keystone at the bottom. Arcane gives level-up **Rerolls** (R) and **Banishes** (Shift+1–3). *Refund all* gives back 90%.
+**Talents** (town → *Talents*): a tree of 35 talents in three branches — **Might** (damage, crits, execute), **Bulwark** (armor, healing, thorns) and **Cunning** (cooldowns, rerolls and banishes, pickup range, gold). You earn **talent points** for your whole profile: 3 to start, 1 for each hero's first win on each difficulty tier, and 1 per challenge. Every hero spends that full total on **their own build**, so your Archer and your Ogre can be built completely differently. A row opens once you have 3 points per row above it in that branch. Six talents come in **either/or pairs** (such as Glass Cannon or Ironhide): taking one locks the other for that hero. Even with every point earned you can fill only about half the tree. Left-click adds a rank; right-click takes one back, for 50 gold the first time on each visit to the page.
 
 **Challenges** (town → *Challenges*): goals that count across all your runs, won or lost. They unlock the six heroes beyond the Footman and Grunt, the Chain Lightning and Blizzard skills, and two new items. Unlocks are announced on the results screen.
 
@@ -129,7 +129,7 @@ Abilities aim where you're walking with the keys, or at the mouse cursor.
 | Nightmare | All healing is halved, and some of the dead explode a moment later | ×2.5 |
 | Doom | Surviving to 15:00 isn't enough: the final boss arrives and you must kill it, while the horde keeps growing | ×3 |
 
-Coming next: a deeper talent tree where you pick a build for each hero, then a balance pass across all six tiers.
+Coming next: a balance pass across all six tiers, heroes and talents.
 
 ## What's in the game
 
