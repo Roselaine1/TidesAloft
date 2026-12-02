@@ -112,7 +112,7 @@ If the mouse pointer turns into a black square over the window, your client didn
 | Mage | Chain Lightning | Arcane Power: spells grow with your level | Blink: teleport to the cursor |
 | Death Knight | Death Coil | Unholy: kills heal you and raise skeletons that fight for you | Death and Decay: rotting ground at the cursor |
 
-Abilities aim where you're walking with the keys, or at the mouse cursor.
+Abilities aim where you're walking with the keys, or at the mouse cursor. Hover over any skill, passive or your Space readout during a run, any item on the results screen, or any item in town, to see what it does.
 
 **Talents** (town → *Talents*): a tree of 35 talents in three branches — **Might** (damage, crits, execute), **Bulwark** (armor, healing, thorns) and **Cunning** (cooldowns, rerolls and banishes, pickup range, gold). You earn **talent points** for your whole profile: 3 to start, 1 for each hero's first win on each difficulty tier, and 1 per challenge. Every hero spends that full total on **their own build**, so your Archer and your Ogre can be built completely differently. A row opens once you have 3 points per row above it in that branch. Six talents come in **either/or pairs** (such as Glass Cannon or Ironhide): taking one locks the other for that hero. Even with every point earned you can fill only about half the tree. Left-click adds a rank; right-click takes one back, for 50 gold the first time on each visit to the page.
 

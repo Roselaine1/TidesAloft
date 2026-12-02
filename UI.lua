@@ -4410,6 +4410,46 @@ end
 ---------------------------------------------------------------------------
 -- building the screens
 ---------------------------------------------------------------------------
+-- a floating tooltip: what a skill, passive, ability or item does
+local tip
+local function BuildTip(stage)
+  tip = CreateFrame("Frame", nil, stage)
+  tip:SetFrameLevel(stage:GetFrameLevel() + 80)
+  tip:SetSize(260, 100)
+  tip.panel = StonePanel(tip, 0, 0, 260, 100, true)
+  tip.title = NewText(tip, "game"); tip.title:SetWrap(240, "LEFT"); tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", 10, -9)
+  tip.body = NewText(tip, "game"); tip.body:SetWrap(240, "LEFT"); tip.body:SetPoint("TOPLEFT", tip, "TOPLEFT", 10, -28)
+  tip.body:SetColors({1, 1, 1})
+  tip:Hide()
+end
+local function ShowTip(owner, title, color, body, below)
+  if not tip then return end
+  tip.title:SetColors(color or {0.97, 0.89, 0.13}); tip.title:SetText(title); tip.body:SetText(body or "")
+  tip:ClearAllPoints()
+  local right = owner.tipRight
+  if below then tip:SetPoint(right and "TOPRIGHT" or "TOPLEFT", owner, right and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -4)
+  else tip:SetPoint(right and "BOTTOMRIGHT" or "BOTTOMLEFT", owner, right and "TOPRIGHT" or "TOPLEFT", 0, 4) end
+  tip:Show()
+end
+local function HideTip() if tip then tip:Hide() end end
+local function Hover(f, fn)
+  if f.EnableMouse then f:EnableMouse(true) end
+  f:SetScript("OnEnter", function(self) local t, c, b, below = fn(self); if t then ShowTip(self, t, c, b, below) end end)
+  f:SetScript("OnLeave", HideTip)
+end
+local function SkillTip(id, lv)
+  local sk = S.SKILLS[id]
+  if not sk then return end
+  local body = sk.desc .. "\nNow: " .. (sk.info and sk.info(lv) or "")
+  body = body .. (lv < sk.max and ("\nNext: " .. (sk.info and sk.info(lv + 1) or "")) or "\nMaxed.")
+  return ("%s  (level %d/%d)"):format(sk.name, lv, sk.max), nil, body
+end
+local function ItemTip(it)
+  if not it then return end
+  local name, lines, color = S.ITEMS.Describe(it)
+  return name, color, table.concat(lines, "\n")
+end
+
 local function BuildHUD(stage)
   hud = CreateFrame("Frame", nil, stage)
   hud:SetAllPoints(stage)
@@ -4431,6 +4471,7 @@ local function BuildHUD(stage)
     b.lvl = NewText(b, "game", "OVERLAY"); b.lvl:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
     b.lvl:SetColors({0.97, 0.89, 0.13})
     hud.skills[i] = b
+    Hover(b, function(self) if self.skillId and S.run then return SkillTip(self.skillId, S.run.skills[self.skillId] or 1) end end)
   end
   for i = 1, 6 do
     local x = 338 + (i - 1) * 36
@@ -4441,10 +4482,30 @@ local function BuildHUD(stage)
     fr.lvl = NewText(fr, "small", "OVERLAY"); fr.lvl:SetPoint("BOTTOMRIGHT", fr, "BOTTOMRIGHT", 0, 0)
     fr.lvl:SetColors({0.97, 0.89, 0.13})
     hud.passives[i] = fr
+    Hover(fr, function(self)
+      local pa = self.passiveId and S.PASSIVES[self.passiveId]
+      if not pa or not S.run then return end
+      local lv = S.run.passives[self.passiveId] or 0
+      return pa.name, nil, pa.desc .. " per rank.\nYou have " .. lv .. " of " .. pa.max .. " ranks."
+    end)
   end
   hud.kills = Label(hud.bottom, "game", 548, 28, "")
   hud.dash = Label(hud.bottom, "game", 548, 10, "")
   hud.spaceKey = Label(hud.bottom, "small", 548, 1, "Space")
+  -- hover over the Space readout: the ability and the hero's passive
+  hud.abilityHover = CreateFrame("Frame", nil, hud.bottom)
+  hud.abilityHover:SetPoint("TOPLEFT", hud.bottom, "TOPLEFT", 544, 0); hud.abilityHover:SetSize(92, 26)
+  hud.abilityHover.tipRight = true
+  Hover(hud.abilityHover, function()
+    local R = S.run
+    if not R then return end
+    local ab = S.ABILITIES and S.ABILITIES[R.H.ability]
+    local pa = S.PASSIVE_INFO and S.PASSIVE_INFO[R.H.passive]
+    local body = ""
+    if ab then body = ab.desc .. (". Cooldown %d s. Press Space."):format(ab.cd) end
+    if pa then body = body .. "\n\nPassive: " .. pa.name .. ". " .. pa.desc .. "." end
+    return ab and ab.name or "Ability", nil, body
+  end)
   -- a boss's health, at the top while one lives
   hud.bossbar = StonePanel(hud, 120, 30, 400, 26, true)
   hud.bossbar.bg = Line(hud.bossbar, 8, 8, 384, 10, 0.06, 0.06, 0.06, "ARTWORK")
@@ -4556,6 +4617,7 @@ local function BuildScreens()
   field.barsFg = NewPool(actors, "OVERLAY", 4)   -- bar fills, always above their backing
   BuildHUD(scr.stage)
   BuildLevelUp(scr.stage)
+  BuildTip(scr.stage)
   pause = Overlay(scr.stage, 340, 200)
   pause.title:SetText("Paused")
   pause.sliders = {}
@@ -4568,28 +4630,40 @@ local function BuildScreens()
   pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -112)
   pause.abandon = WButton(pause.panel, "medium", "~!Abandon Run", function() ns.SURV.Abandon() end, "A")
   pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -152)
-  ended = Overlay(scr.stage, 420, 330)
-  ended.lines = {}
+  -- the results: a row of three numbers, one line for tier and gold, one for news, the items, the unlocks
+  ended = Overlay(scr.stage, 440, 340)
+  ended.stats = {}
   for i = 1, 3 do
-    ended.lines[i] = {Label(ended.panel, "game", 100, 34 + i * 20, ""), Label(ended.panel, "game", 250, 34 + i * 20, "")}
+    local x = 74 + (i - 1) * 146
+    local v = Label(ended.panel, "large", x, 48, "", "CENTER"); v:SetColors({0.97, 0.89, 0.13})
+    local c = Label(ended.panel, "small", x, 72, "", "CENTER")
+    ended.stats[i] = {v, c}
   end
-  ended.body = NewText(ended.panel, "game"); ended.body:SetWrap(380, "CENTER")
-  ended.body:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 20, -122)
+  ended.tierLine = NewText(ended.panel, "game"); ended.tierLine:SetWrap(420, "CENTER")
+  ended.tierLine:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 10, -98)
+  ended.news = NewText(ended.panel, "game"); ended.news:SetWrap(420, "CENTER")
+  ended.news:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 10, -118)
+  ended.news:SetColors({0.47, 1, 0.47})
+  ended.itemsHead = NewText(ended.panel, "small"); ended.itemsHead:SetWrap(420, "CENTER")
+  ended.itemsHead:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 10, -146)
+  ended.body = ended.tierLine
   ended.found = {}
   for i = 1, 8 do
-    local b = IconSlot(ended.panel, 22 + (i - 1) * 48 + 2, 172)
+    local b = IconSlot(ended.panel, 32 + (i - 1) * 48 + 2, 162)
     SlotBorder(b)
     b.cross = b:CreateTexture(nil, "OVERLAY", nil, 2)
     b.cross:SetAllPoints(); b.cross:SetColorTexture(0, 0, 0, 0.6)
+    Hover(b, function(self) return ItemTip(self.item) end)
     ended.found[i] = b
   end
-  ended.more = Label(ended.panel, "game", 210, 214, "", "CENTER")
-  ended.unlocks = NewText(ended.panel, "game"); ended.unlocks:SetWrap(380, "CENTER")
-  ended.unlocks:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 20, -236)
+  ended.more = Label(ended.panel, "small", 220, 204, "", "CENTER")
+  ended.unlocks = NewText(ended.panel, "game"); ended.unlocks:SetWrap(420, "CENTER")
+  ended.unlocks:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 10, -226)
+  ended.unlocks:SetColors({0.97, 0.89, 0.13})
   ended.again = WButton(ended.panel, "medium", "~!Play Again", function() ns.SURV.Start(S.run and S.run.heroKind or "footman") end, "P")
-  ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 36, -270)
+  ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 46, -290)
   ended.town = WButton(ended.panel, "medium", "Back to ~!Town", function() ns.SURV.Leave() end, "T")
-  ended.town:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 220, -270)
+  ended.town:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 230, -290)
   ended.menu = ended.town
   -- click to move; hold the button and the hero follows the cursor
   field:EnableMouse(true)
@@ -4926,10 +5000,10 @@ local function DrawHUD(R, dt)
   for _, id in ipairs(S.SKILL_ORDER) do
     if R.skills[id] then
       i = i + 1
-      SetSlot(hud.skills[i], S.SKILLS[id].icon); hud.skills[i].lvl:SetText(tostring(R.skills[id]))
+      SetSlot(hud.skills[i], S.SKILLS[id].icon); hud.skills[i].lvl:SetText(tostring(R.skills[id])); hud.skills[i].skillId = id
     end
   end
-  for k = i + 1, 6 do SetSlot(hud.skills[k], nil); hud.skills[k].lvl:SetText("") end
+  for k = i + 1, 6 do SetSlot(hud.skills[k], nil); hud.skills[k].lvl:SetText(""); hud.skills[k].skillId = nil end
   i = 0
   for _, id in ipairs(S.PASSIVE_ORDER) do
     if R.passives[id] then
@@ -4937,7 +5011,7 @@ local function DrawHUD(R, dt)
       local fr = hud.passives[i]
       local sp = IconSprite()
       if sp then SetFrame(fr.icon, sp, IconIdx(S.PASSIVES[id].icon) or 0, false) end
-      fr.lvl:SetText(tostring(R.passives[id]))
+      fr.lvl:SetText(tostring(R.passives[id])); fr.passiveId = id
       fr:Show()
     end
   end
@@ -5006,33 +5080,40 @@ local function ShowEnd(R)
     local _, name = ns.SURVUI.RewardInfo(c.unlock)
     names[#names + 1] = name
   end
-  ended.unlocks:SetText(#names > 0 and ("~<Unlocked: " .. table.concat(names, ", ") .. "!~>") or "")
+  -- unlocks: up to three names, then a count
+  local ul = ""
+  if #names > 0 then
+    local shownN = {}
+    for k = 1, math.min(3, #names) do shownN[k] = names[k] end
+    ul = "Unlocked: " .. table.concat(shownN, ", ") .. (#names > 3 and (" and %d more (see Heroes and Challenges)"):format(#names - 3) or "")
+  end
+  ended.unlocks:SetText(ul)
   if #names > 0 and ns.PlaySoundGroup then ns.PlaySoundGroup("basic human voices research complete", false, 0.5) end
   ended.title:SetText(win and "Victory!" or "Defeat")
-  local rows = {{"Time survived", Clock(R.t)}, {"Level", tostring(R.level)}, {"Kills", tostring(R.kills)}}
-  for i, r in ipairs(rows) do ended.lines[i][1]:SetText(r[1]); ended.lines[i][2]:SetText("~<" .. r[2] .. "~>") end
+  local rows = {{Clock(R.t), "time survived"}, {tostring(R.level), "level"}, {tostring(R.kills), "kills"}}
+  for k, r in ipairs(rows) do ended.stats[k][1]:SetText(r[1]); ended.stats[k][2]:SetText(r[2]) end
   local nItems = #(R.found or {})
   local T = R.T or S.TIERS[1]
-  local body = ("%s  ·  gold x%s"):format(T.name, (("%.2f"):format(rep.tierMul or 1)):gsub("0+$", ""):gsub("%.$", ""))
-  if rep.firstWin then body = body .. ("  ·  ~<First %s win!~>"):format(T.name) end
-  if rep.tierUnlocked then body = body .. ("  ·  ~<%s unlocked!~>"):format(S.TIERS[rep.tierUnlocked].name) end
-  body = body .. ("\nGold found ~<%d~>, brought home ~<%d~>"):format(rep.goldFound, rep.goldKept)
-  if win and nItems == 0 then
-    body = body .. "\nNo items found (elites drop chests)"
-  elseif win then
-    body = body .. ("\n%d item%s found, all kept"):format(nItems, nItems == 1 and "" or "s")
-    if (rep.autoSold or 0) > 0 then body = body .. ("\nYour stash was full: sold %d for ~<%d~> gold"):format(rep.autoSold, rep.autoSoldGold) end
-  elseif nItems > 0 then
-    body = body .. ("\n%d item%s found, lost with the run"):format(nItems, nItems == 1 and "" or "s")
-  else
-    body = body .. "\nWin a run to keep the items you find"
-  end
-  ended.body:SetText(body)
+  local mul = (("%.2f"):format(rep.tierMul or 1)):gsub("0+$", ""):gsub("%.$", "")
+  ended.tierLine:SetText(("%s   brought home ~<%d~> gold%s"):format(T.name, rep.goldKept,
+    mul ~= "1" and ("  (x" .. mul .. ")") or ""))
+  local news = {}
+  if rep.firstWin then news[#news + 1] = ("First %s win!"):format(T.name) end
+  if rep.tierUnlocked then news[#news + 1] = ("%s unlocked!"):format(S.TIERS[rep.tierUnlocked].name) end
+  if (rep.autoSold or 0) > 0 then news[#news + 1] = ("Stash full: sold %d for %d gold"):format(rep.autoSold, rep.autoSoldGold) end
+  ended.news:SetText(table.concat(news, "   "))
+  local head
+  if win and nItems == 0 then head = "No items this time: elites drop chests"
+  elseif win then head = ("%d item%s found, all kept.  Hover for details."):format(nItems, nItems == 1 and "" or "s")
+  elseif nItems > 0 then head = ("%d item%s found, lost with the run"):format(nItems, nItems == 1 and "" or "s")
+  else head = "Win a run to keep the items you find" end
+  ended.itemsHead:SetText(head)
   local shown = math.min(nItems, #ended.found)
-  local x0 = floor((420 - shown * 48) / 2)
-  for i, b in ipairs(ended.found) do
-    local it = R.found and R.found[i]
-    b:ClearAllPoints(); b:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", x0 + (i - 1) * 48 + 1, -172)
+  local x0 = floor((440 - shown * 48) / 2)
+  for k, b in ipairs(ended.found) do
+    local it = R.found and R.found[k]
+    b.item = it
+    b:ClearAllPoints(); b:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", x0 + (k - 1) * 48 + 1, -162)
     if it then
       SetSlot(b, S.ITEMS.BASES[it.k].icon)
       b:SetBorder(S.ITEMS.RARITY[it.r].color)
@@ -5222,7 +5303,7 @@ function ns.BuildSurvivors()
   BuildScreens()
   if ns.BuildTown then ns.BuildTown() end
   ns.Debug.surv = function()
-    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, hud = hud, field = field}
+    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, hud = hud, field = field, tip = tip}
   end
   ns.Debug.screens = function() return screens end
 end
@@ -5335,10 +5416,14 @@ local function HeroStats(p)
   }
 end
 
+-- what the item panel shows: the item under the mouse, else the one clicked
+local hov
+local function Shown() return hov or sel end
 local function SelectedItem(p)
-  if not sel then return nil end
-  if sel.kind == "stash" then return p.stash[sel.i] end
-  if sel.kind == "slot" then return p.equipped[sel.key] end
+  local s = Shown()
+  if not s then return nil end
+  if s.kind == "stash" then return p.stash[s.i] end
+  if s.kind == "slot" then return p.equipped[s.key] end
 end
 
 local function Coins()
@@ -5387,17 +5472,18 @@ local function Refresh()
   end
   -- tooltip and compare
   local it = SelectedItem(p)
+  local cur = Shown()
   if it then
     local name, lines, color = I.Describe(it)
     U.SetSlot(town.tipIcon, I.BASES[it.k].icon); town.tipIcon:SetBorder(it.r > 1 and color or nil)
     town.tipName:SetColors(color); town.tipName:SetText(name)
     local list = {}
     for i, l in ipairs(lines) do list[i] = {l, i == 1 and GREY or WHITE} end
-    list[#list + 1] = {(sel.kind == "stash" and "Sells for " or "Worth ") .. I.SellValue(it) .. " gold", YELLOW}
+    list[#list + 1] = {(cur.kind == "stash" and "Sells for " or "Worth ") .. I.SellValue(it) .. " gold", YELLOW}
     SetLines(town.tipLines, list)
     town.tip:Show()
     local cmp = {}
-    if sel.kind == "stash" then
+    if cur.kind == "stash" then
       local slot = S.SlotFor(p, it)
       local old = p.equipped[slot]
       if old then
@@ -5410,11 +5496,11 @@ local function Refresh()
       local d = Diff(it, old)
       if #d == 0 then cmp[#cmp + 1] = {"no change", GREY} end
       for _, x in ipairs(d) do cmp[#cmp + 1] = {x[1], x[3] > 0 and GREEN or RED} end
-      town.equip:Show(); town.sell:Show(); town.unequip:Hide()
+      if hov then town.equip:Hide(); town.sell:Hide() else town.equip:Show(); town.sell:Show() end; town.unequip:Hide()
     else
-      cmp[#cmp + 1] = {"Worn as your " .. S.SLOT_NAMES[sel.key]:lower(), GREY}
+      cmp[#cmp + 1] = {"Worn as your " .. S.SLOT_NAMES[cur.key]:lower(), GREY}
       cmp[#cmp + 1] = {"Unequip it to sell it", GREY}
-      town.equip:Hide(); town.sell:Hide(); town.unequip:Show()
+      town.equip:Hide(); town.sell:Hide(); if hov then town.unequip:Hide() else town.unequip:Show() end
       town.unequip:SetDisabled(#p.stash >= S.STASH_MAX)
       town.unequip:SetLabel(#p.stash >= S.STASH_MAX and "Stash full" or "~!Unequip")
     end
@@ -5718,6 +5804,8 @@ function ns.BuildTown()
     b:Show()
     b.label = Label(doll, "small", pos[1] + 23, pos[2] + 42, S.SLOT_NAMES[key], "CENTER")
     b:SetScript("OnClick", function() sel = {kind = "slot", key = key}; Refresh() end)
+    b:SetScript("OnEnter", function() if P().equipped[key] then hov = {kind = "slot", key = key}; Refresh() end end)
+    b:SetScript("OnLeave", function() if hov then hov = nil; Refresh() end end)
     b.fn = function() sel = {kind = "slot", key = key}; Refresh() end
     town.slots[key] = b
   end
@@ -5734,8 +5822,11 @@ function ns.BuildTown()
     local col, row = (i - 1) % 10, floor((i - 1) / 10)
     town.stash[i] = Cell(sp, 12 + col * 34, 24 + row * 33, function()
       if P().stash[i] then sel = {kind = "stash", i = i} else sel = nil end
+      hov = nil
       Refresh()
     end)
+    town.stash[i]:SetScript("OnEnter", function() if P().stash[i] then hov = {kind = "stash", i = i}; Refresh() end end)
+    town.stash[i]:SetScript("OnLeave", function() if hov then hov = nil; Refresh() end end)
   end
   local tipP = Panel(eq, 272, 274, 176, 118, true, 0.75)
   town.tip = CreateFrame("Frame", nil, tipP); town.tip:SetAllPoints(tipP)
@@ -5833,7 +5924,7 @@ function ns.BuildTown()
   function town:Refresh() Refresh(); town:RefreshTier() end
   function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero)) then Refresh() end end
   town:SetScript("OnHide", function()
-    sel = nil
+    sel, hov = nil, nil
     if not (screens.surv and screens.surv:IsShown()) then ns.uiRaceOverride = nil end   -- menus and games use your own race setting again
   end)
 
@@ -5842,7 +5933,7 @@ function ns.BuildTown()
     for i, c in ipairs(town.cards) do buy[i] = c.buy end
     return {screen = town, tabs = town.tabs, heroes = town.heroes, slots = town.slots, stash = town.stash, tip = town.tip,
             equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
-            gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes,
+            gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
             challengeRows = town.challengeRows, heroNote = town.heroNote,
             tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
