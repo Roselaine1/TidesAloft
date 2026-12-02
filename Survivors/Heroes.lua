@@ -254,3 +254,15 @@ function S.Ability(R, tx, ty)
   R.abilityCD = ab.cd
   return true
 end
+
+-- what the town's hero cards say
+S.PASSIVE_INFO = {
+  shieldwall = {name = "Shield Wall", desc = "Blocks a hit every 6 s; +1 armor every 3 levels"},
+  bloodlust  = {name = "Bloodlust", desc = "Each kill: +1% attack speed for 5 s, up to +30%"},
+  eagleeye   = {name = "Eagle Eye", desc = "Arrows +3% damage per tile away; +1 arrow at levels 5 and 10"},
+  ricochet   = {name = "Ricochet", desc = "Axes bounce once more, harder each bounce; regenerates below half health"},
+  momentum   = {name = "Momentum", desc = "Keep moving: up to +50% damage after 3 s"},
+  ogrehide   = {name = "Ogre Hide", desc = "+60 health and +2 max health per level"},
+  arcane     = {name = "Arcane Power", desc = "Spells +2% damage per level"},
+  unholy     = {name = "Unholy", desc = "Kills heal; every 15 kills a skeleton fights for you"},
+}

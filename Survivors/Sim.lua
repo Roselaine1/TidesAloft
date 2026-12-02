@@ -165,6 +165,7 @@ function S.NewRun(heroKind, seed, gearItems, P)
     R.lossShare = (S.LOSS_GOLD or 0.25) + 0.10 * S.TalentRule(P, "salvage")
   end
   R.rerolls, R.banishes = R.rerolls or 0, R.banishes or 0
+  R.rerollsMax, R.banishesMax = R.rerolls, R.banishes
   R.allies, R.abilityCD = {}, 0
   local hp = floor(((H.hp or S.HERO_HP) + (R.gear.hp or 0)) * (1 + (R.gear.hpMul or 0)))
   R.hero.hp, R.hero.maxhp = hp, hp

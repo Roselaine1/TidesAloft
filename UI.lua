@@ -4480,13 +4480,22 @@ local function BuildLevelUp(stage)
       c.pips[p] = {fr, in_}
     end
     c.desc = NewText(c.bg, "game"); c.desc:SetWrap(140, "LEFT"); c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 12, -116)
-    c.key = NewText(c.bg, "game"); c.key:SetWrap(152, "CENTER"); c.key:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -198)
+    c.key = NewText(c.bg, "game"); c.key:SetWrap(152, "CENTER"); c.key:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -180)
     c.key:SetColors({0.97, 0.89, 0.13}); c.key:SetText("[" .. i .. "]")
     c:SetScript("OnEnter", function(self) self.bg:Trim(true) end)
     c:SetScript("OnLeave", function(self) self.bg:Trim(false) end)
     c:SetScript("OnClick", function() ns.SURV.Pick(i) end)
     c.fn = function() ns.SURV.Pick(i) end
     lv.cards[i] = c
+  end
+  -- talents: reroll the whole offer, or banish one choice for the rest of the run
+  lv.reroll = WButton(lv.panel, "thin-small", "~!Reroll", function() if S.run and S.Reroll(S.run) then ns.PlayUI("click") end end, "R")
+  lv.reroll:SetPoint("TOPLEFT", lv.panel, "TOPLEFT", 240, -288)
+  lv.banish = {}
+  for i = 1, 3 do
+    local b = WButton(lv.cards[i].bg, "verythin", "Banish", function() if S.run and S.Banish(S.run, i) then ns.PlayUI("click") end end)
+    b:SetPoint("TOPLEFT", lv.cards[i].bg, "TOPLEFT", 42, -198)
+    lv.banish[i] = b
   end
   lv:Hide()
 end
@@ -4568,6 +4577,8 @@ local function BuildScreens()
     ended.found[i] = b
   end
   ended.more = Label(ended.panel, "game", 210, 214, "", "CENTER")
+  ended.unlocks = NewText(ended.panel, "game"); ended.unlocks:SetWrap(380, "CENTER")
+  ended.unlocks:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 20, -236)
   ended.again = WButton(ended.panel, "medium", "~!Play Again", function() ns.SURV.Start(S.run and S.run.heroKind or "footman") end, "P")
   ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 36, -270)
   ended.town = WButton(ended.panel, "medium", "Back to ~!Town", function() ns.SURV.Leave() end, "T")
@@ -4899,7 +4910,26 @@ local function DrawHUD(R, dt)
   for k = i + 1, 6 do hud.passives[k]:Hide() end
 end
 
+local function TalentButtons(R)
+  local rr, bb = R.rerollsMax or 0, R.banishesMax or 0
+  if rr > 0 then
+    lv.reroll:Show()
+    local off = (R.rerolls or 0) <= 0
+    if lv.reroll.disabled ~= (off or nil) then lv.reroll:SetDisabled(off) end
+    lv.reroll:SetLabel(("~!Reroll (%d)"):format(R.rerolls or 0))
+  else lv.reroll:Hide() end
+  for i, b in ipairs(lv.banish) do
+    local ch = R.pending[1] and R.pending[1][i]
+    if bb > 0 and ch then
+      b:Show()
+      local off = (R.banishes or 0) <= 0 or (ch.type ~= "skill" and ch.type ~= "passive")
+      if b.disabled ~= (off or nil) then b:SetDisabled(off) end
+    else b:Hide() end
+  end
+end
+
 local function FillCards(R)
+  TalentButtons(R)
   local offer = R.pending[1]
   if lv.offer == offer then return end
   lv.offer = offer
@@ -4935,6 +4965,15 @@ local function ShowEnd(R)
   -- bring the run home: all of it on a win, a quarter of the gold on a loss
   local rep = S.Bank and S.Profile and S.Bank(S.Profile(), R) or {won = win, goldFound = R.gold, goldKept = 0, items = {}, autoSold = 0}
   S.lastReport = rep
+  local done = S.RecordRun and S.RecordRun(S.Profile(), R) or {}
+  local names = {}
+  for _, id in ipairs(done) do
+    local c = S.ChallengeById(id)
+    local _, name = ns.SURVUI.RewardInfo(c.unlock)
+    names[#names + 1] = name
+  end
+  ended.unlocks:SetText(#names > 0 and ("~<Unlocked: " .. table.concat(names, ", ") .. "!~>") or "")
+  if #names > 0 and ns.PlaySoundGroup then ns.PlaySoundGroup("basic human voices research complete", false, 0.5) end
   ended.title:SetText(win and "Victory!" or "Defeat")
   local rows = {{"Time survived", Clock(R.t)}, {"Level", tostring(R.level)}, {"Kills", tostring(R.kills)}}
   for i, r in ipairs(rows) do ended.lines[i][1]:SetText(r[1]); ended.lines[i][2]:SetText("~<" .. r[2] .. "~>") end
@@ -5124,7 +5163,11 @@ function S.Key(key, down)
     for _, b in ipairs({pause.resume, pause.abandon}) do if b.hotkey == key then b.fn(); return true end end
     return true
   end
-  if R.pending[1] and (key == "1" or key == "2" or key == "3") then S.Pick(tonumber(key)); return true end
+  if R.pending[1] and (key == "1" or key == "2" or key == "3") then
+    if IsShiftKeyDown and IsShiftKeyDown() then S.Banish(R, tonumber(key)) else S.Pick(tonumber(key)) end
+    return true
+  end
+  if R.pending[1] and key == "R" then S.Reroll(R); return true end
   return key ~= "F11"
 end
 
@@ -5155,6 +5198,7 @@ local YELLOW, WHITE, GREY = {0.97, 0.89, 0.13}, {1, 1, 1}, {0.6, 0.6, 0.6}
 local GREEN, RED = {0.47, 1, 0.47}, {1, 0.4, 0.35}
 local town, U, I
 local sel   -- {kind = "stash", i = n} | {kind = "slot", key = "weapon"} | nil
+local BuildPhase3, RefreshExtra   -- talents, heroes and challenges pages (defined below)
 
 local function P() return S.Profile() end
 
@@ -5271,10 +5315,9 @@ local function Refresh()
     for _, f in ipairs(town.panels) do f:Skin() end
     for _, b in ipairs(town.buttons) do b:Skin() end
   end
-  -- hero
-  for id, b in pairs(town.heroes) do
-    b.state = id == p.hero and "pressed" or "normal"; b:Skin()
-  end
+  -- hero (a saved hero that isn't unlocked falls back to the footman)
+  if not S.Unlocked(p, "hero:" .. p.hero) then p.hero = "footman" end
+  RefreshExtra(p)
   local H = S.HEROES[p.hero]
   town.heroName:SetText(H.name)
   local sp = Sprite(R.units[H.unit].file)
@@ -5358,15 +5401,209 @@ local function Refresh()
   end
   town.shopNote:SetText(#p.shop == 0 and "Sold out. The shop restocks after your next run." or
     ("Your stash: ~<%d~> / %d.  The shop restocks after every run."):format(#p.stash, S.STASH_MAX))
-  town.sig = p.gold .. ":" .. #p.stash .. ":" .. #p.shop
+  town.sig = p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. (p.talentSpent or 0)
 end
 
 local function ShowTab(name)
   town.tab = name
-  if name == "shop" then town.eq:Hide(); town.shop:Show() else town.shop:Hide(); town.eq:Show() end
-  town.tabs.equipment.state = name == "equipment" and "pressed" or "normal"; town.tabs.equipment:Skin()
-  town.tabs.shop.state = name == "shop" and "pressed" or "normal"; town.tabs.shop:Skin()
+  for k, f in pairs(town.pages) do if k == name then f:Show() else f:Hide() end end
+  for k, b in pairs(town.tabs) do b.state = k == name and "pressed" or "normal"; b:Skin() end
   Refresh()
+end
+
+---------------------------------------------------------------------------
+-- talents, heroes, challenges
+---------------------------------------------------------------------------
+local GOLD_C = {0.71, 0.55, 0.16}
+local function ClockText(t) t = math.floor(t); return ("%d:%02d"):format(math.floor(t / 60), t % 60) end
+local function RewardInfo(id)
+  local kind, key = id:match("^(%a+):(.+)$")
+  if kind == "hero" then return S.HEROES[key].icon, S.HEROES[key].name
+  elseif kind == "skill" then return S.SKILLS[key].icon, S.SKILLS[key].name
+  else return I.BASES[key].icon, I.BASES[key].name end
+end
+ns.SURVUI.RewardInfo = RewardInfo
+
+local function ChallengeFor(unlock)
+  for _, c in ipairs(S.CHALLENGES) do if c.unlock == unlock then return c end end
+end
+
+local selTalent
+local function TalentInfo(p, id)
+  local t = S.TALENT_BY_ID[id]
+  local r = S.TalentRank(p, id)
+  local cost, why = S.TalentCost(p, id)
+  local status
+  if why == "max" then status = "~<Maxed~>"
+  elseif why == "locked" then status = "Needs a rank in the row above"
+  elseif p.gold < cost then status = ("Next rank: %d gold (you have %d)"):format(cost, p.gold)
+  else status = ("Next rank: ~<%d~> gold. Click to buy."):format(cost) end
+  return t.name .. (t.keystone and "  (keystone)" or "") .. ("  %d/%d"):format(r, t.ranks), t.desc, status
+end
+
+RefreshExtra = function(p)
+  if not town.talentNodes then return end
+  -- talents
+  for id, b in pairs(town.talentNodes) do
+    local t = S.TALENT_BY_ID[id]
+    local r = S.TalentRank(p, id)
+    local cost, why = S.TalentCost(p, id)
+    b.disabled = (not cost) or p.gold < cost
+    b.icon:SetVertexColor(b.disabled and r == 0 and 0.35 or 1, b.disabled and r == 0 and 0.35 or 1, b.disabled and r == 0 and 0.35 or 1)
+    b:SetBorder(r >= t.ranks and GOLD_C or (r > 0 and {0.47, 1, 0.47} or nil))
+    b.rank:SetText(("%d/%d"):format(r, t.ranks))
+    b.cost:SetText(cost and tostring(cost) or (why == "max" and "max" or ""))
+    b.cost:SetColors(cost and p.gold >= cost and YELLOW or GREY)
+  end
+  local n1, n2, n3 = TalentInfo(p, selTalent or "blades")
+  town.talentName:SetText(n1); town.talentDesc:SetText(n2); town.talentStatus:SetText(n3)
+  town.talentSpent:SetText(("Spent ~<%d~> gold on talents"):format(p.talentSpent or 0))
+  if not town.refundArmed then
+    town.refund:SetLabel(("Refund all (%d back)"):format(math.floor((p.talentSpent or 0) * (1 - S.REFUND_FEE))))
+  end
+  town.refund:SetDisabled((p.talentSpent or 0) <= 0)
+  -- heroes
+  for id, c in pairs(town.heroes) do
+    local locked = not S.Unlocked(p, "hero:" .. id)
+    c.locked = locked
+    c.bg.dim = locked and 0.35 or (id == p.hero and 1 or 0.7); c.bg:Skin()
+    c.bg:Trim(id == p.hero)
+    c.lock:SetText(locked and "Locked" or (id == p.hero and "~<Chosen~>" or ""))
+    c.slot.icon:SetVertexColor(locked and 0.4 or 1, locked and 0.4 or 1, locked and 0.4 or 1)
+  end
+  -- challenges
+  for i, row in ipairs(town.challengeRows) do
+    local c = S.CHALLENGES[i]
+    local cur, goal = S.ChallengeProgress(p, c)
+    local done = S.ChallengeDone(p, c)
+    row.name:SetColors(done and {0.47, 1, 0.47} or YELLOW); row.name:SetText(c.name)
+    row.desc:SetText(c.desc)
+    row.fill:SetWidth(math.max(1, 170 * math.min(1, cur / goal)))
+    row.fill:SetColorTexture(done and 0.3 or 0.24, done and 0.8 or 0.47, done and 0.3 or 1, 1)
+    row.count:SetText(done and "Done" or (c.time and (ClockText(cur) .. " / " .. ClockText(goal)) or (cur .. " / " .. goal)))
+    local icon, name = RewardInfo(c.unlock)
+    local sp = IconSprite()
+    if sp then SetFrame(row.reward, sp, U.IconIdx(icon) or 0, false) end
+    row.rewardName:SetColors(done and {0.47, 1, 0.47} or WHITE)
+    row.rewardName:SetText((done and "Unlocked: " or "") .. name)
+  end
+end
+
+BuildPhase3 = function(st, Panel, Btn)
+  -- talents page: three branches, info and refund
+  local tal = CreateFrame("Frame", nil, st); tal:SetAllPoints(st); tal:Hide()
+  town.pages.talents = tal
+  town.talentNodes = {}
+  for bi, branch in ipairs(S.TALENT_BRANCHES) do
+    local bp = Panel(tal, 12 + (bi - 1) * 210, 40, 196, 286, true, 0.75)
+    local head = NewText(bp, "large"); head:SetWrap(196, "CENTER"); head:SetPoint("TOPLEFT", bp, "TOPLEFT", 0, -8)
+    head:SetColors(YELLOW); head:SetText(S.TALENT_BRANCH_NAMES[branch])
+    for row = 1, 4 do
+      local here = {}
+      for _, t in ipairs(S.TALENTS) do if t.branch == branch and t.row == row then here[#here + 1] = t end end
+      for k, t in ipairs(here) do
+        local x = #here == 1 and 75 or (k == 1 and 34 or 116)
+        local y = 34 + (row - 1) * 62
+        local b = IconSlot(bp, x, y, true); U.SlotBorder(b); b:Show()
+        U.SetSlot(b, t.icon)
+        b.rank = Label(bp, "small", x + 23, y + 41, "", "CENTER")
+        b.cost = Label(bp, "small", x + 23, y + 49, "", "CENTER")
+        local function click()
+          selTalent = t.id
+          if not b.disabled then S.BuyTalent(P(), t.id); if ns.PlayUI then ns.PlayUI("place") end end
+          Refresh()
+        end
+        b:SetScript("OnClick", click); b.fn = click
+        b:SetScript("OnEnter", function(self) self.hl.Show(); selTalent = t.id; Refresh() end)
+        town.talentNodes[t.id] = b
+      end
+    end
+  end
+  local info = Panel(tal, 12, 334, 616, 96, false, 0.75)
+  town.talentName = NewText(info, "game"); town.talentName:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -10); town.talentName:SetColors(YELLOW)
+  town.talentDesc = NewText(info, "game"); town.talentDesc:SetWrap(400, "LEFT"); town.talentDesc:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -28)
+  town.talentStatus = NewText(info, "game"); town.talentStatus:SetWrap(400, "LEFT"); town.talentStatus:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -46)
+  town.talentSpent = NewText(info, "small"); town.talentSpent:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -72)
+  town.refund = Btn(info, "medium", "Refund all", function()
+    if not town.refundArmed then
+      town.refundArmed = true
+      town.refund:SetLabel(("Refund? %d%% fee"):format(math.floor(S.REFUND_FEE * 100)))
+      return
+    end
+    town.refundArmed = nil
+    S.RefundTalents(P())
+    Refresh()
+  end)
+  town.refund:SetPoint("TOPLEFT", info, "TOPLEFT", 440, -34)
+  tal:SetScript("OnHide", function() town.refundArmed = nil end)
+
+  -- heroes page: a card per hero (weapon, passive, Space ability); locked ones show their challenge
+  local hp = CreateFrame("Frame", nil, st); hp:SetAllPoints(st); hp:Hide()
+  town.pages.heroes = hp
+  town.heroes = {}
+  for i, id in ipairs(S.HERO_ORDER) do
+    local H = S.HEROES[id]
+    local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+    local c = CreateFrame("Button", nil, hp)
+    c:SetPoint("TOPLEFT", hp, "TOPLEFT", 12 + col * 156, -(40 + row * 178))
+    c:SetSize(148, 172)
+    c.bg = Panel(c, 0, 0, 148, 172, true, 0.7)
+    c.slot = IconSlot(c.bg, 8, 8); c.slot:Show(); U.SetSlot(c.slot, H.icon)
+    c.name = NewText(c.bg, "game"); c.name:SetWrap(84, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -8)
+    c.name:SetColors(YELLOW); c.name:SetText(H.name)
+    local ny = 10 + math.max(15, c.name:Height())   -- under the name, which may take two lines
+    c.style = NewText(c.bg, "small"); c.style:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -ny); c.style:SetText(H.style or "")
+    c.lock = NewText(c.bg, "small"); c.lock:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 60, -(ny + 10)); c.lock:SetColors(RED)
+    local pinfo = S.PASSIVE_INFO[H.passive] or {name = "", desc = ""}
+    local ab = S.ABILITIES[H.ability] or {name = "", desc = ""}
+    local lines = {
+      {"~<" .. S.SKILLS[H.skill].name .. "~>", S.SKILLS[H.skill].desc},
+      {"~<" .. pinfo.name .. "~>", pinfo.desc},
+      {"Space: ~<" .. ab.name .. "~>", ab.desc},
+    }
+    local y = math.max(54, ny + 24)
+    for _, l in ipairs(lines) do
+      local a = NewText(c.bg, "small"); a:SetWrap(134, "LEFT"); a:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -y); a:SetText(l[1])
+      local b = NewText(c.bg, "small"); b:SetWrap(134, "LEFT"); b:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -(y + 9)); b:SetText(l[2])
+      b:SetColors({0.8, 0.8, 0.8})
+      y = y + 9 + math.max(9, b:Height()) + 4
+    end
+    local function click()
+      local p = P()
+      if S.Unlocked(p, "hero:" .. id) then
+        p.hero = id
+        town.heroNote:SetText(H.name .. " chosen. " .. (H.style or ""))
+      else
+        local ch = ChallengeFor("hero:" .. id)
+        local cur, goal = 0, 1
+        if ch then cur, goal = S.ChallengeProgress(p, ch) end
+        town.heroNote:SetText(ch and (("%s is locked. %s (%s / %s)."):format(H.name, ch.desc, ch.time and ClockText(cur) or cur, ch.time and ClockText(goal) or goal)) or "Locked")
+      end
+      Refresh()
+    end
+    c:SetScript("OnClick", click); c.fn = click
+    town.heroes[id] = c
+  end
+  town.heroNote = NewText(hp, "game"); town.heroNote:SetWrap(616, "CENTER"); town.heroNote:SetPoint("TOPLEFT", hp, "TOPLEFT", 12, -400)
+  town.heroNote:SetText("Pick a hero. Each plays differently.")
+
+  -- challenges page
+  local cp = CreateFrame("Frame", nil, st); cp:SetAllPoints(st); cp:Hide()
+  town.pages.challenges = cp
+  Panel(cp, 12, 40, 616, 360, false, 0.75)
+  town.challengeRows = {}
+  for i = 1, #S.CHALLENGES do
+    local row = CreateFrame("Frame", nil, cp)
+    row:SetPoint("TOPLEFT", cp, "TOPLEFT", 22, -(48 + (i - 1) * 35)); row:SetSize(596, 32)
+    row.name = NewText(row, "game"); row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.desc = NewText(row, "small"); row.desc:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -15)
+    local bg = row:CreateTexture(nil, "ARTWORK"); bg:SetPoint("TOPLEFT", row, "TOPLEFT", 230, -6); bg:SetSize(172, 12); bg:SetColorTexture(0, 0, 0, 1)
+    row.fill = row:CreateTexture(nil, "ARTWORK", nil, 1); row.fill:SetPoint("TOPLEFT", row, "TOPLEFT", 231, -7); row.fill:SetSize(170, 10)
+    row.count = NewText(row, "small"); row.count:SetPoint("TOPLEFT", row, "TOPLEFT", 232, -20)
+    row.reward = row:CreateTexture(nil, "ARTWORK"); row.reward:SetPoint("TOPLEFT", row, "TOPLEFT", 414, -2); row.reward:SetSize(30, 25)
+    row.rewardName = NewText(row, "small"); row.rewardName:SetWrap(140, "LEFT"); row.rewardName:SetPoint("TOPLEFT", row, "TOPLEFT", 450, -9)
+    town.challengeRows[i] = row
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -5392,16 +5629,14 @@ function ns.BuildTown()
   end
   Panel(st, 0, 0, 640, 480, false, 0.8)
   town.tabs = {
-    equipment = Btn(st, "thin-medium", "~!Equipment", function() ShowTab("equipment") end, "E"),
-    shop = Btn(st, "thin-medium", "S~!hop", function() ShowTab("shop") end, "H"),
+    equipment = Btn(st, "thin-small", "~!Equipment", function() ShowTab("equipment") end, "E"),
+    shop = Btn(st, "thin-small", "S~!hop", function() ShowTab("shop") end, "H"),
+    talents = Btn(st, "thin-small", "~!Talents", function() ShowTab("talents") end, "T"),
+    heroes = Btn(st, "thin-small", "Hero~!es", function() ShowTab("heroes") end, "R"),
+    challenges = Btn(st, "thin-small", "~!Challenges", function() ShowTab("challenges") end, "C"),
   }
-  town.tabs.equipment:SetPoint("TOPLEFT", st, "TOPLEFT", 12, -10)
-  town.tabs.shop:SetPoint("TOPLEFT", st, "TOPLEFT", 146, -10)
-  town.heroes = {}
-  for i, id in ipairs({"footman", "grunt"}) do
-    local b = Btn(st, "thin-small", S.HEROES[id].name, function() P().hero = id; Refresh() end)
-    b:SetPoint("TOPLEFT", st, "TOPLEFT", 300 + (i - 1) * 86, -10)
-    town.heroes[id] = b
+  for i, k in ipairs({"equipment", "shop", "talents", "heroes", "challenges"}) do
+    town.tabs[k]:SetPoint("TOPLEFT", st, "TOPLEFT", 12 + (i - 1) * 86, -10)
   end
   local bar = CreateFrame("Frame", nil, st); bar:SetAllPoints(st)   -- above the background panel
   town.goldIcon = bar:CreateTexture(nil, "ARTWORK"); town.goldIcon:SetSize(14, 14)
@@ -5491,6 +5726,8 @@ function ns.BuildTown()
   end
   town.shopNote = NewText(shop, "game"); town.shopNote:SetWrap(616, "CENTER"); town.shopNote:SetPoint("TOPLEFT", shop, "TOPLEFT", 12, -396)
   shop:Hide()
+  town.pages = {equipment = eq, shop = shop}
+  BuildPhase3(st, Panel, Btn)
 
   -- bottom row
   town.start = Btn(st, "large", "~!Start Run", function() S.Start(P().hero) end, "S")
@@ -5500,7 +5737,7 @@ function ns.BuildTown()
   town.hint = Label(st, "small", 296, 446, "Win a run to keep what you find", "CENTER")
 
   function town:Refresh() Refresh() end
-  function town:Tick() if self.sig ~= (P().gold .. ":" .. #P().stash .. ":" .. #P().shop) then Refresh() end end
+  function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. (p.talentSpent or 0)) then Refresh() end end
   town:SetScript("OnHide", function()
     sel = nil
     if not (screens.surv and screens.surv:IsShown()) then ns.uiRaceOverride = nil end   -- menus and games use your own race setting again
@@ -5511,7 +5748,8 @@ function ns.BuildTown()
     for i, c in ipairs(town.cards) do buy[i] = c.buy end
     return {screen = town, tabs = town.tabs, heroes = town.heroes, slots = town.slots, stash = town.stash, tip = town.tip,
             equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
-            gold = town.gold, cmp = town.cmpLines}
+            gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, refund = town.refund,
+            challengeRows = town.challengeRows, heroNote = town.heroNote}
   end
 end
 
@@ -5529,7 +5767,8 @@ function ns.TownKey(key)
   if not town or not town:IsShown() then return false end
   if key == "ESCAPE" then town.back.fn(); return true end
   if key == "ENTER" then town.start.fn(); return true end
-  local list = {town.start, town.back, town.tabs.equipment, town.tabs.shop}
+  local list = {town.start, town.back}
+  for _, b in pairs(town.tabs) do list[#list + 1] = b end
   if town.eq:IsShown() then for _, b in ipairs({town.equip, town.sell, town.unequip}) do if b:IsShown() then list[#list + 1] = b end end end
   for _, b in ipairs(list) do if b.hotkey == key and not b.disabled then b.fn(); return true end end
   return false
