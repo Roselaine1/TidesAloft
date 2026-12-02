@@ -73,5 +73,4 @@ jobs:
           printf '{"releases":[{"name":"%s","version":"v%s","filename":"%s","nolib":false,"metadata":[{"flavor":"mainline","interface":%s}]}]}\n' \
             "$ADDON" "$ver" "$zip" "${iface:-16001}" > release.json
           files=("$zip" release.json)
-          [ -f Install-Addons.bat ] && files+=(Install-Addons.bat)
           gh release create "v$ver" "${files[@]}" --title "$ADDON $ver" --generate-notes --target "$(git rev-parse HEAD)"

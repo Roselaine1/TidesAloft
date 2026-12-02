@@ -8,10 +8,10 @@ The addon contains no Warcraft II files. A one-time converter reads the game you
 
 ## Setup (one time)
 
-1. **Install the addon.** Copy the `TidesAloft` folder into
-   `World of Warcraft\_forever_\Interface\AddOns\`
-   (create `Interface\AddOns` if it isn't there yet; launch Forever once first so the folder exists).
+1. **Install the addon with GitHub Desktop.** Launch Forever once first so `_forever_\Interface\AddOns` exists. In GitHub Desktop: **File > Clone repository**, pick `Roselaine1/TidesAloft`, and set **Local path** to
+   `World of Warcraft\_forever_\Interface\AddOns\TidesAloft` (exactly that name).
    This is the Forever folder, not `_classic_era_` or `_retail_`.
+   (Without GitHub Desktop: download `TidesAloft-v….zip` from the [latest release](https://github.com/Roselaine1/TidesAloft/releases/latest) and unzip it into that `AddOns` folder.)
 
 2. **Install Python 3** if you don't have it: <https://www.python.org/downloads/>
    (on the installer's first screen, tick "Add python.exe to PATH").
@@ -38,7 +38,11 @@ The addon contains no Warcraft II files. A one-time converter reads the game you
 
 **Minimap button:** left-click opens or closes the game, right-click gives a menu (continue, options, full screen, open on flights, mute, hide the button), drag moves it around the minimap. `/tides minimap` brings it back if hidden. Tides Aloft is also in WoW's addon list next to the minimap.
 
-**From 1.0 or later:** unzip the update over your `TidesAloft` folder and let it replace files. Your converted files are kept.
+**With GitHub Desktop (1.0 or later):** open GitHub Desktop, pick TidesAloft, click **Fetch origin**, then **Pull origin**, then `/reload` in game. Your converted files (`Art`, `Data`, `Sounds`, `Movies`) are never uploaded or touched by a pull.
+
+**Switching an existing copy to GitHub Desktop:** close WoW and rename `AddOns\TidesAloft` to `TidesAloft.old`. Clone into `AddOns\TidesAloft` as in step 1, then move the `Art`, `Data`, `Sounds` and `Movies` folders from `TidesAloft.old` into the new `TidesAloft`, so you don't have to convert again. Delete `TidesAloft.old` once the game works.
+
+**From 1.0 or later, without GitHub Desktop:** unzip the update over your `TidesAloft` folder and let it replace files. Your converted files are kept.
 
 **From 0.8 or earlier to 1.0:** unzip the update over your `TidesAloft` folder, then run `Convert Warcraft II.bat` once more and choose *Convert again*. That adds the movies, the act title pictures and the campaign endings.
 

@@ -1,9 +1,8 @@
-/Install-Addons.bat text eol=crlf
 
 # Left out of the release zip players download
 /.github export-ignore
 /.gitattributes export-ignore
 /.gitignore export-ignore
 /docs export-ignore
-/Install-Addons.bat export-ignore
 /README.md export-ignore
+/CLAUDE.md export-ignore
