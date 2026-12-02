@@ -4417,17 +4417,27 @@ end
 local tip
 local function BuildTip(stage)
   tip = CreateFrame("Frame", nil, stage)
+  tip:SetFrameStrata("TOOLTIP")   -- always above the HUD and the result and level-up panels
   tip:SetFrameLevel(stage:GetFrameLevel() + 80)
-  tip:SetSize(260, 100)
-  tip.panel = StonePanel(tip, 0, 0, 260, 100, true)
-  tip.title = NewText(tip, "game"); tip.title:SetWrap(240, "LEFT"); tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", 10, -9)
-  tip.body = NewText(tip, "game"); tip.body:SetWrap(240, "LEFT"); tip.body:SetPoint("TOPLEFT", tip, "TOPLEFT", 10, -28)
+  tip:SetSize(260, 60)
+  tip.panels = {}   -- one stone panel per height (20 px steps), made the first time it's needed
+  -- the text lives on its own frame above whichever panel is showing
+  tip.fg = CreateFrame("Frame", nil, tip); tip.fg:SetAllPoints(); tip.fg:SetFrameLevel(tip:GetFrameLevel() + 10)
+  tip.title = NewText(tip.fg, "game"); tip.title:SetWrap(240, "LEFT"); tip.title:SetPoint("TOPLEFT", tip, "TOPLEFT", 10, -9)
+  tip.body = NewText(tip.fg, "game"); tip.body:SetWrap(240, "LEFT"); tip.body:SetPoint("TOPLEFT", tip, "TOPLEFT", 10, -28)
   tip.body:SetColors({1, 1, 1})
   tip:Hide()
 end
 local function ShowTip(owner, title, color, body, below)
   if not tip then return end
   tip.title:SetColors(color or {0.97, 0.89, 0.13}); tip.title:SetText(title); tip.body:SetText(body or "")
+  -- the box grows to fit the text
+  local need = 28 + ((body and body ~= "") and tip.body:Height() or 0) + 10
+  local h = math.max(40, math.ceil(need / 20) * 20)
+  for ph, pnl in pairs(tip.panels) do if ph ~= h then pnl:Hide() end end
+  if not tip.panels[h] then tip.panels[h] = StonePanel(tip, 0, 0, 260, h, true) end
+  tip.panels[h]:Show()
+  tip:SetHeight(h)
   tip:ClearAllPoints()
   local right = owner.tipRight
   if below then tip:SetPoint(right and "TOPRIGHT" or "TOPLEFT", owner, right and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -4)
@@ -4443,9 +4453,9 @@ end
 local function SkillTip(id, lv)
   local sk = S.SKILLS[id]
   if not sk then return end
-  local body = sk.desc .. "\nNow: " .. (sk.info and sk.info(lv) or "")
-  body = body .. (lv < sk.max and ("\nNext: " .. (sk.info and sk.info(lv + 1) or "")) or "\nMaxed.")
-  return ("%s  (level %d/%d)"):format(sk.name, lv, sk.max), nil, body
+  local body = "Now: " .. (sk.info and sk.info(lv) or sk.desc)
+  body = body .. (lv < sk.max and ("\nNext: " .. (sk.info and sk.info(lv + 1) or "")) or "\nMaxed")
+  return ("%s  %d/%d"):format(sk.name, lv, sk.max), nil, body
 end
 local function ItemTip(it)
   if not it then return end
@@ -4489,25 +4499,24 @@ local function BuildHUD(stage)
       local pa = self.passiveId and S.PASSIVES[self.passiveId]
       if not pa or not S.run then return end
       local lv = S.run.passives[self.passiveId] or 0
-      return pa.name, nil, pa.desc .. " per rank.\nYou have " .. lv .. " of " .. pa.max .. " ranks."
+      return ("%s  %d/%d"):format(pa.name, lv, pa.max), nil, pa.desc .. " per rank"
     end)
   end
-  hud.kills = Label(hud.bottom, "game", 548, 28, "")
-  hud.dash = Label(hud.bottom, "game", 548, 10, "")
-  hud.spaceKey = Label(hud.bottom, "small", 548, 1, "Space")
+  hud.kills = Label(hud.bottom, "game", 558, 32, "")
+  hud.dash = Label(hud.bottom, "game", 558, 14, "")
+  hud.spaceKey = Label(hud.bottom, "small", 558, 4, "Space")
   -- hover over the Space readout: the ability and the hero's passive
   hud.abilityHover = CreateFrame("Frame", nil, hud.bottom)
-  hud.abilityHover:SetPoint("TOPLEFT", hud.bottom, "TOPLEFT", 544, 0); hud.abilityHover:SetSize(92, 26)
+  hud.abilityHover:SetPoint("TOPLEFT", hud.bottom, "TOPLEFT", 554, 0); hud.abilityHover:SetSize(86, 30)
   hud.abilityHover.tipRight = true
   Hover(hud.abilityHover, function()
     local R = S.run
     if not R then return end
     local ab = S.ABILITIES and S.ABILITIES[R.H.ability]
     local pa = S.PASSIVE_INFO and S.PASSIVE_INFO[R.H.passive]
-    local body = ""
-    if ab then body = ab.desc .. (". Cooldown %d s. Press Space."):format(ab.cd) end
-    if pa then body = body .. "\n\nPassive: " .. pa.name .. ". " .. pa.desc .. "." end
-    return ab and ab.name or "Ability", nil, body
+    local body = ab and ab.desc or ""
+    if pa then body = body .. "\n~<" .. pa.name .. ":~> " .. (pa.desc:match("^[^;]+") or pa.desc) end
+    return ab and ("%s  (Space, %d s)"):format(ab.name, ab.cd) or "Ability", nil, body
   end)
   -- a boss's health, at the top while one lives
   hud.bossbar = StonePanel(hud, 120, 30, 400, 26, true)
