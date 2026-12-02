@@ -4445,6 +4445,13 @@ local function BuildHUD(stage)
   hud.kills = Label(hud.bottom, "game", 548, 28, "")
   hud.dash = Label(hud.bottom, "game", 548, 10, "")
   hud.spaceKey = Label(hud.bottom, "small", 548, 1, "Space")
+  -- a boss's health, at the top while one lives
+  hud.bossbar = StonePanel(hud, 120, 30, 400, 26, true)
+  hud.bossbar.bg = Line(hud.bossbar, 8, 8, 384, 10, 0.06, 0.06, 0.06, "ARTWORK")
+  hud.bossbar.fill = Line(hud.bossbar, 8, 8, 384, 10, 0.75, 0.1, 0.05, "ARTWORK", 1)
+  hud.bossbar.name = NewText(hud.bossbar, "small", "OVERLAY"); hud.bossbar.name:SetWrap(384, "CENTER")
+  hud.bossbar.name:SetPoint("TOPLEFT", hud.bossbar, "TOPLEFT", 8, -8)
+  hud.bossbar:Hide()
   hud.toast = NewText(hud, "large"); hud.toast:SetWrap(SW, "CENTER"); hud.toast:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, -150)
   hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:Hide()
 end
@@ -4720,7 +4727,7 @@ local function DrawEnt(e, color, top)
     local col = d
     if d > 4 then col, mirror = 8 - d, true end
     SetFrame(t, sp, base + (sp.cols == 5 and col or 0), sp.cols == 5 and mirror, m)
-    local scale = e.elite and 1.3 or 1   -- elites stand a head taller
+    local scale = e.size or (e.elite and 1.3 or 1)   -- elites stand a head taller, bosses more
     local w = sp.fw * scale
     if t.w ~= w then t:SetSize(w, sp.fh * scale); m:SetSize(w, sp.fh * scale); t.w = w end
   else
@@ -4806,6 +4813,23 @@ local function DrawWorld(R)
   Finish(field.ghost)
   DrawEnt(h, heroC, true)
   Finish(field.units); Finish(field.masks)
+  -- cursed ground (Champion and up): a purple pool that fades in, then drains while stood in
+  local Z = R.zones or {}
+  for i = 1, #Z do
+    local z = Z[i]
+    local px, py = z.x * 32 - camX, z.y * 32 - camY
+    local size = z.r * 64
+    if px > -size and py > -size and px < SW + size and py < SH + size then
+      local pool = Use(field.warn)
+      if pool.path ~= TELEGRAPH then pool:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); pool.path = TELEGRAPH end
+      pool:SetTexCoord(0.5, 1, 0, 1)
+      pool:SetVertexColor(0.55, 0.15, 0.75)
+      local fade = min(1, z.t / 1.5) * min(1, (z.life - z.t) / 1)
+      pool:SetAlpha(0.45 * fade)
+      pool:SetSize(size, size)
+      Place(pool, px, py)
+    end
+  end
   -- marked blasts: an outline at full size and a fill that grows until it goes off
   for i = 1, #R.dangers do
     local d = R.dangers[i]
@@ -4814,8 +4838,9 @@ local function DrawWorld(R)
     if px > -size and py > -size and px < SW + size and py < SH + size then
       local f = d.t / d.delay
       local ring, fill = Use(field.warn), Use(field.warn)
-      if ring.path ~= TELEGRAPH then ring:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); ring.path = TELEGRAPH; ring:SetTexCoord(0, 0.5, 0, 1) end
-      if fill.path ~= TELEGRAPH then fill:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); fill.path = TELEGRAPH; fill:SetTexCoord(0.5, 1, 0, 1) end
+      if ring.path ~= TELEGRAPH then ring:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); ring.path = TELEGRAPH end
+      if fill.path ~= TELEGRAPH then fill:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); fill.path = TELEGRAPH end
+      ring:SetTexCoord(0, 0.5, 0, 1); fill:SetTexCoord(0.5, 1, 0, 1)
       local pulse = f > 0.75 and (0.75 + 0.25 * sin(R.t * 40)) or 0.85
       ring:SetVertexColor(1, 0.2, 0.1); ring:SetAlpha(pulse)
       fill:SetVertexColor(1, 0.25 + 0.3 * (1 - f), 0.05); fill:SetAlpha(0.25 + 0.3 * f)
@@ -4881,7 +4906,16 @@ local function DrawHUD(R, dt)
   hudAcc = hudAcc + dt
   if hudAcc < 0.2 then return end
   hudAcc = 0
-  hud.lvltext:SetText("Level " .. R.level)
+  hud.lvltext:SetText((R.tier or 1) > 1 and ("Level " .. R.level .. "  ·  " .. R.T.name) or ("Level " .. R.level))
+  local boss = R.finalBoss and not R.finalBoss.dead and R.finalBoss or nil
+  if not boss then for _, e in ipairs(R.ents) do if e.boss and not e.dead then boss = e; break end end end
+  if boss then
+    hud.bossbar.fill:SetWidth(max(1, 384 * max(0, boss.hp) / boss.maxhp))
+    hud.bossbar.name:SetText((boss.boss == "final" and "Doom Lord " or "Warlord ") .. (boss.u and boss.u.name or ""))
+    hud.bossbar:Show()
+  else
+    hud.bossbar:Hide()
+  end
   hud.clock:SetText(Clock(R.t))
   hud.gold:SetText(tostring(R.gold))
   hud.kills:SetText("Kills  ~<" .. R.kills .. "~>")
@@ -4978,7 +5012,11 @@ local function ShowEnd(R)
   local rows = {{"Time survived", Clock(R.t)}, {"Level", tostring(R.level)}, {"Kills", tostring(R.kills)}}
   for i, r in ipairs(rows) do ended.lines[i][1]:SetText(r[1]); ended.lines[i][2]:SetText("~<" .. r[2] .. "~>") end
   local nItems = #(R.found or {})
-  local body = ("Gold found ~<%d~>, brought home ~<%d~>"):format(rep.goldFound, rep.goldKept)
+  local T = R.T or S.TIERS[1]
+  local body = ("%s  ·  gold x%s"):format(T.name, (("%.2f"):format(rep.tierMul or 1)):gsub("0+$", ""):gsub("%.$", ""))
+  if rep.firstWin then body = body .. ("  ·  ~<First %s win!~>"):format(T.name) end
+  if rep.tierUnlocked then body = body .. ("  ·  ~<%s unlocked!~>"):format(S.TIERS[rep.tierUnlocked].name) end
+  body = body .. ("\nGold found ~<%d~>, brought home ~<%d~>"):format(rep.goldFound, rep.goldKept)
   if win and nItems == 0 then
     body = body .. "\nNo items found (elites drop chests)"
   elseif win then
@@ -5054,7 +5092,7 @@ function S.Start(heroKind)
   local P = S.Profile and S.Profile()
   heroKind = heroKind or (P and P.hero) or "footman"
   if P then P.hero = heroKind end
-  S.NewRun(heroKind, floor((GetTime and GetTime() or 0) * 1000) % 2147483647, P and S.EquippedList(P) or nil, P)
+  S.NewRun(heroKind, floor((GetTime and GetTime() or 0) * 1000) % 2147483647, P and S.EquippedList(P) or nil, P, P and P.tier or 1)
   S.Sfx = function(name, loud) if ns.PlaySoundGroup then ns.PlaySoundGroup(name, false, 0.1, nil, loud and 2 or 1) end end
   S.OnKill = function(_, e)
     if ns.PlaySoundGroup then
@@ -5069,6 +5107,11 @@ function S.Start(heroKind)
   S.OnChest = function(_, it)
     local name, _, color = S.ITEMS.Describe(it)
     hud.toast:SetColors(color); hud.toast:SetText("Chest: " .. name); hud.toast:Show(); hud.toastT = 2
+  end
+  S.OnBoss = function(_, e)
+    hud.toast:SetColors({1, 0.35, 0.2})
+    hud.toast:SetText(e.boss == "final" and "The final boss!" or "A warlord approaches!"); hud.toast:Show(); hud.toastT = 2
+    if ns.PlaySoundGroup then ns.PlaySoundGroup("explosion", false, 0.2, nil, 2) end
   end
   S.OnVacuum = function()
     hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:SetText("Magnet!"); hud.toast:Show(); hud.toastT = 1.5
@@ -5733,11 +5776,46 @@ function ns.BuildTown()
   -- bottom row
   town.start = Btn(st, "large", "~!Start Run", function() S.Start(P().hero) end, "S")
   town.start:SetPoint("TOPLEFT", st, "TOPLEFT", 404, -438)
-  town.back = Btn(st, "medium", "Main ~!Menu", function() ns.uiRaceOverride = nil; ns.ShowMenu() end, "M")
+  town.back = Btn(st, "small", "~!Menu", function() ns.uiRaceOverride = nil; ns.ShowMenu() end, "M")
   town.back:SetPoint("TOPLEFT", st, "TOPLEFT", 12, -438)
-  town.hint = Label(st, "small", 296, 446, "Win a run to keep what you find", "CENTER")
+  -- the difficulty ladder: step through the tiers you have opened
+  local function StepTier(d)
+    local p = P()
+    local n = p.tier or 1
+    for k = n + d, d > 0 and S.TIER_COUNT or 1, d do
+      if S.TierUnlocked(p, k) then p.tier = k; break end
+    end
+    if ns.PlayUI then ns.PlayUI("click") end
+    town:RefreshTier()
+  end
+  town.tierPrev = Btn(st, "thin-small", "~!< Easier", function() StepTier(-1) end, "<")
+  town.tierPrev:SetPoint("TOPLEFT", st, "TOPLEFT", 124, -442)
+  town.tierNext = Btn(st, "thin-small", "Harder ~!>", function() StepTier(1) end, ">")
+  town.tierNext:SetPoint("TOPLEFT", st, "TOPLEFT", 320, -442)
+  town.tierText = Label(st, "game", 262, 445, "", "CENTER")
+  town.tierLock = Label(st, "small", 320, 422, "", "CENTER")
+  function town:RefreshTier()
+    local p = P()
+    local n = p.tier or 1
+    local T = S.TIERS[n]
+    self.tierText:SetText(T.name)
+    self.tierText:SetColors(n >= 5 and {1, 0.35, 0.2} or (n >= 3 and {1, 0.8, 0.2} or YELLOW))
+    local line = T.desc
+    if n < S.TIER_COUNT and not S.TierUnlocked(p, n + 1) then
+      line = line .. "   Win " .. T.name .. " to unlock " .. S.TIERS[n + 1].name .. "."
+    elseif n == 1 then
+      line = line .. "   Win a run to keep what you find."
+    end
+    self.tierLock:SetText(line)
+    local up, down = false, false
+    for k = n + 1, S.TIER_COUNT do if S.TierUnlocked(p, k) then up = true end end
+    for k = n - 1, 1, -1 do if S.TierUnlocked(p, k) then down = true end end
+    self.tierPrev:SetDisabled(not down)
+    self.tierNext:SetDisabled(not up)
+  end
+  town.hint = town.tierLock
 
-  function town:Refresh() Refresh() end
+  function town:Refresh() Refresh(); town:RefreshTier() end
   function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. (p.talentSpent or 0)) then Refresh() end end
   town:SetScript("OnHide", function()
     sel = nil
@@ -5750,7 +5828,8 @@ function ns.BuildTown()
     return {screen = town, tabs = town.tabs, heroes = town.heroes, slots = town.slots, stash = town.stash, tip = town.tip,
             equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, refund = town.refund,
-            challengeRows = town.challengeRows, heroNote = town.heroNote}
+            challengeRows = town.challengeRows, heroNote = town.heroNote,
+            tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end
 
@@ -5760,6 +5839,7 @@ function ns.ShowTown()
   sel = nil
   ns.ShowScreen("town")
   ShowTab(town.tab or "equipment")
+  town:RefreshTier()
   if ns.StartMusic then ns.StartMusic({players = {}}, "Menu") end
 end
 
@@ -5768,7 +5848,7 @@ function ns.TownKey(key)
   if not town or not town:IsShown() then return false end
   if key == "ESCAPE" then town.back.fn(); return true end
   if key == "ENTER" then town.start.fn(); return true end
-  local list = {town.start, town.back}
+  local list = {town.start, town.back, town.tierPrev, town.tierNext}
   for _, b in pairs(town.tabs) do list[#list + 1] = b end
   if town.eq:IsShown() then for _, b in ipairs({town.equip, town.sell, town.unequip}) do if b:IsShown() then list[#list + 1] = b end end end
   for _, b in ipairs(list) do if b.hotkey == key and not b.disabled then b.fn(); return true end end
