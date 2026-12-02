@@ -210,6 +210,17 @@ local function Allowed(p, name)
   local pl = Player(p)
   if MISSION_ONLY[name] then return pl.allow ~= nil and pl.allow[name] == true end
   -- a converting research (Paladins, Ogre Mages) replaces the old unit for good
+  -- (saves from before this was kept: work it out from the research done)
+  if not pl.converts and pl.upgrades then
+    for upg in pairs(pl.upgrades) do
+      for _, m in ipairs(R.mods[upg] or {}) do
+        if m.convert then
+          pl.converts = pl.converts or {}
+          for _, kind in ipairs(m.apply or {}) do pl.converts[kind] = m.convert end
+        end
+      end
+    end
+  end
   if pl.converts then
     if pl.converts[name] then return false end
     for _, to in pairs(pl.converts) do if to == name then return true end end
@@ -1850,6 +1861,7 @@ ns.CostOf = CostOf
 function ns.Train(b, kind)
   local p = b.owner
   local pl = Player(p)
+  Allowed(p, kind)   -- fills in pl.converts for older saves
   if pl.converts and pl.converts[kind] then kind = pl.converts[kind] end   -- asked for a Knight after Paladins: a Paladin
   local k = T[kind]
   if b.building or b.dead then return false, "Not finished yet." end
