@@ -145,6 +145,7 @@ function S.NewRun(heroKind, seed)
     t = 0, acc = 0, level = 1, xp = 0, kills = 0, gold = 0,
     skills = {[H.skill] = 1}, passives = {}, cds = {}, pending = {},
     move = {x = 0, y = 0}, spawnAcc = 0, hurtBy = {},
+    dangers = {}, trail = {}, dashCD = 0, nextBarrage = S.BARRAGE.start,
     ghead = {}, gstamp = {}, gs = 0, nextId = 1,
   }
   S.Recalc(R)
@@ -199,6 +200,7 @@ function S.Hurt(R, e, dmg)
   e.flash = 0.12
   if e.hp <= 0 then
     e.dead = true
+    e.ox, e.oy = nil, nil
     if e.ranged then R.nRanged = (R.nRanged or 1) - 1 end
     e.deathT = max(0.3, SeqLen(e.u, "Death"))
     e.animT = 0
@@ -328,6 +330,100 @@ function S.ShootAt(R, tx, ty, speed, s)
 end
 
 ---------------------------------------------------------------------------
+-- marked blasts: a circle fills on the ground, then it goes off
+---------------------------------------------------------------------------
+function S.Danger(R, x, y, r, delay, heroDmg, foeDmg, kind)
+  local d = {x = Clamp(x), y = Clamp(y), r = r, t = 0, delay = delay, heroDmg = heroDmg or 0, foeDmg = foeDmg or 0, kind = kind}
+  R.dangers[#R.dangers + 1] = d
+  return d
+end
+
+local function Blast(R, d)
+  local h = R.hero
+  local dx, dy = h.x - d.x, h.y - d.y
+  if d.heroDmg > 0 and dx * dx + dy * dy < (d.r + 0.25) ^ 2 then S.HurtHero(R, d.heroDmg, d.kind) end
+  if d.foeDmg > 0 then ForNear(R, d.x, d.y, d.r + 0.3, function(e) S.Hurt(R, e, d.foeDmg) end) end
+  AddFx(R, {kind = "boom", x = d.x, y = d.y, life = 0.6, missile = "missile-explosion", r = d.r})
+  if d.r > 1.3 then
+    AddFx(R, {kind = "boom", x = d.x + d.r * 0.45, y = d.y - d.r * 0.3, life = 0.6, missile = "missile-explosion"})
+    AddFx(R, {kind = "boom", x = d.x - d.r * 0.45, y = d.y + d.r * 0.3, life = 0.6, missile = "missile-explosion"})
+  end
+  if S.Sfx then S.Sfx("explosion") end
+end
+
+local function UpdateDangers(R, dt)
+  local D = R.dangers
+  local i = 1
+  while i <= #D do
+    local d = D[i]
+    d.t = d.t + dt
+    if d.t >= d.delay then
+      table.remove(D, i)
+      Blast(R, d)
+    else
+      i = i + 1
+    end
+  end
+end
+
+-- a catapult barrage around the hero, in one of three patterns
+function S.Barrage(R, pattern)
+  local h = R.hero
+  local minute = floor(R.t / 60)
+  local w = S.WAVES[min(#S.WAVES, minute + 1)]
+  local hd, fd = 10 + floor(1.5 * minute), floor(50 * w.hpMul)
+  pattern = pattern or ({"ring", "sweep", "rain"})[random(3)]
+  if pattern == "ring" then
+    -- a ring closes on you, then the middle goes: slip out through a gap, or dash
+    for k = 0, 9 do
+      local a = k / 10 * 2 * PI
+      S.Danger(R, h.x + cos(a) * 3.2, h.y + sin(a) * 3.2, 1.1, 1.6, hd, fd, "catapult")
+    end
+    S.Danger(R, h.x, h.y, 1.6, 2.4, hd, fd, "catapult")
+  elseif pattern == "sweep" then
+    -- rows of blasts march across the field toward and past you
+    local a = random(0, 3) * PI / 2
+    local fx, fy = cos(a), sin(a)          -- marching direction
+    local px, py = -fy, fx                 -- along a row
+    for row = 0, 7 do
+      for k = -3, 3 do
+        local along = -6 + row * 1.7
+        S.Danger(R, h.x + fx * along + px * k * 1.6, h.y + fy * along + py * k * 1.6, 1.0, 1.2 + row * 0.3, hd, fd, "catapult")
+      end
+    end
+  else
+    -- scattered blasts, some aimed where you'll be
+    for k = 1, 14 do
+      local a, r = random() * 2 * PI, 0.5 + random() * 4.5
+      S.Danger(R, h.x + cos(a) * r, h.y + sin(a) * r, 1.2, 1.0 + k * 0.15, hd, fd, "catapult")
+    end
+    for k = 1, 3 do
+      S.Danger(R, h.x + h.vx * k * 0.5, h.y + h.vy * k * 0.5, 1.3, 1.2 + k * 0.6, hd, fd, "catapult")
+    end
+  end
+  if S.Sfx then S.Sfx("catapult-ballista attack") end
+  if S.OnBarrage then S.OnBarrage(R, pattern) end
+end
+
+-- dash toward (dx, dy), or the way the hero faces
+local DIRV = {[0] = {0, -1}, {0.7071, -0.7071}, {1, 0}, {0.7071, 0.7071}, {0, 1}, {-0.7071, 0.7071}, {-1, 0}, {-0.7071, -0.7071}}
+function S.Dash(R, dx, dy)
+  local h = R.hero
+  if R.over or R.paused or (R.dashCD or 0) > 0 then return false end
+  dx, dy = dx or 0, dy or 0
+  local d = sqrt(dx * dx + dy * dy)
+  if d < 0.01 then dx, dy = DIRV[h.dir or 4][1], DIRV[h.dir or 4][2]; d = 1 end
+  local v = S.DASH.dist / S.DASH.time
+  h.dashT, h.dvx, h.dvy = S.DASH.time, dx / d * v, dy / d * v
+  h.dir = Facing(dx, dy, h.dir)
+  h.safe = max(h.safe or 0, R.t + S.DASH.safe)
+  R.dashCD = S.DASH.cd
+  R.moveTarget = nil
+  if S.OnDash then S.OnDash(R) end
+  return true
+end
+
+---------------------------------------------------------------------------
 -- XP, level-ups, choices
 ---------------------------------------------------------------------------
 local function OwnedCount(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
@@ -448,7 +544,21 @@ local function MoveEnemies(R, dt)
     local d2 = dx * dx + dy * dy
     local d = sqrt(d2)
     local mvx, mvy = 0, 0
-    if d > 0.001 then
+    -- brutes wind up a slam: they stop, a circle fills, then it lands
+    if e.slamCD then e.slamCD = e.slamCD - dt end
+    local charging = false
+    if e.charge then
+      e.charge = e.charge - dt
+      charging = true
+      if e.charge <= 0 then e.charge = nil; e.atkT = 0 end
+    elseif e.tier == 3 and not e.ranged and d < S.SLAM.range and (e.slamCD or 0) <= 0 then
+      e.charge, e.slamCD = S.SLAM.delay, S.SLAM.cd + random() * 2
+      local reach = min(d, 1.2) / max(d, 0.001)
+      S.Danger(R, e.x + dx * reach, e.y + dy * reach, S.SLAM.radius, S.SLAM.delay,
+               floor(WCDamage(e.u.dmg, e.u.pierce, h.armor) * 2.5), 0, e.kind)
+      charging = true
+    end
+    if d > 0.001 and not charging then
       local want = true
       if e.ranged and d < e.range - 0.5 then want = false end
       if d2 < touchR2 then want = false end
@@ -482,7 +592,7 @@ local function MoveEnemies(R, dt)
     -- attacks: contact for melee, missiles for ranged
     e.hitCD = e.hitCD - dt
     if e.atkT then e.atkT = e.atkT + dt; if e.atkT > e.atkLen then e.atkT = nil end end
-    if e.hitCD <= 0 then
+    if e.hitCD <= 0 and not charging then
       if d2 < 1.0 and not e.ranged then
         e.hitCD = max(1.0, e.atkLen)
         e.atkT = 0
@@ -500,6 +610,20 @@ end
 
 local function MoveHero(R, dt)
   local h = R.hero
+  R.dashCD = max(0, (R.dashCD or 0) - dt)
+  local T = R.trail
+  for i = #T, 1, -1 do T[i].age = T[i].age + dt; if T[i].age > 0.3 then table.remove(T, i) end end
+  if h.dashT and h.dashT > 0 then
+    h.dashT = h.dashT - dt
+    T[#T + 1] = {x = h.x, y = h.y, dir = h.dir, age = 0}
+    h.vx, h.vy = h.dvx, h.dvy
+    h.x, h.y = Clamp(h.x + h.dvx * dt), Clamp(h.y + h.dvy * dt)
+    h.animT = h.animT + dt
+    h.moving = true
+    if h.dashT <= 0 then h.dashT = nil end
+    if R.regen > 0 then h.hp = min(h.maxhp, h.hp + R.regen * dt) end
+    return
+  end
   local mx, my = R.move.x or 0, R.move.y or 0
   local m = sqrt(mx * mx + my * my)
   local sp = h.speed * R.speedMul
@@ -600,7 +724,16 @@ local function UpdateSkills(R, dt)
 end
 
 local function Step(R, dt)
+  -- where everything was at the start of the step: the view blends toward the new spot
+  local h = R.hero
+  h.ox, h.oy = h.x, h.y
+  for i = 1, #R.ents do local e = R.ents[i]; e.ox, e.oy = e.x, e.y end
+  for i = 1, #R.shots do local s = R.shots[i]; s.ox, s.oy = s.x, s.y end
   R.t = R.t + dt
+  if R.t >= R.nextBarrage then
+    R.nextBarrage = R.t + S.BARRAGE.gapMin + random() * (S.BARRAGE.gapMax - S.BARRAGE.gapMin)
+    S.Barrage(R)
+  end
   SpawnWave(R, dt)
   BuildGrid(R)
   MoveHero(R, dt)
@@ -612,6 +745,7 @@ local function Step(R, dt)
   while i <= #sh do
     if UpdateShot(R, sh[i], dt) then i = i + 1 else sh[i] = sh[#sh]; sh[#sh] = nil end
   end
+  UpdateDangers(R, dt)
   UpdateCorpses(R, dt)
   UpdatePickups(R, dt)
   local F = R.fx

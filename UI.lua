@@ -4231,6 +4231,7 @@ local S = ns.SURV
 if not S then return end
 local floor, min, max, sin = math.floor, math.min, math.max, math.sin
 local PICKUPS = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\pickups"
+local TELEGRAPH = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\telegraph"
 local SW, SH = 640, 480
 local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13}, other = {0.47, 1, 0.47}}
 -- summer light grass: the four solid tiles, and now and then one with a stone or mushrooms
@@ -4441,7 +4442,8 @@ local function BuildHUD(stage)
     fr.lvl:SetColors({0.97, 0.89, 0.13})
     hud.passives[i] = fr
   end
-  hud.kills = Label(hud.bottom, "game", 562, 19, "")
+  hud.kills = Label(hud.bottom, "game", 548, 28, "")
+  hud.dash = Label(hud.bottom, "game", 548, 10, "")
   hud.toast = NewText(hud, "large"); hud.toast:SetWrap(SW, "CENTER"); hud.toast:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, -150)
   hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:Hide()
 end
@@ -4527,7 +4529,9 @@ local function BuildScreens()
   actors:SetAllPoints(field)
   actors:SetFrameLevel(field:GetFrameLevel() + 2)
   field.actors = actors
+  field.warn = NewPool(actors, "BORDER", -4)
   field.pick = NewPool(actors, "BORDER")
+  field.ghost = NewPool(actors, "ARTWORK", 5)
   field.units = NewPool(actors, "ARTWORK")
   field.masks = NewPool(actors, "ARTWORK")
   field.fx = NewPool(actors, "OVERLAY")
@@ -4571,7 +4575,7 @@ local function BuildScreens()
   pick.title = Label(pick.stage, "large", 320, 34, "Survivors", "CENTER")
   pick.subtitle = NewText(pick.stage, "game"); pick.subtitle:SetWrap(520, "CENTER")
   pick.subtitle:SetPoint("TOPLEFT", pick.stage, "TOPLEFT", 60, -58)
-  pick.subtitle:SetText("Survive fifteen minutes of ever larger waves. Click (or hold) to move, or use\nWASD or the arrow keys; you attack on your own. Esc pauses.")
+  pick.subtitle:SetText("Survive fifteen minutes of ever larger waves. Click (or hold) to move, or use\nWASD or the arrow keys. Space dashes. Watch for red circles. Esc pauses.")
   pick.choice = "footman"
   pick.cards = {}
   for i, id in ipairs({"footman", "grunt"}) do
@@ -4648,8 +4652,11 @@ local function DrawGround()
 end
 
 local drawn = 0
+local alpha = 1   -- how far we are between the last two simulation steps (smooth movement at any frame rate)
+local function IX(e) local o = e.ox or e.x; return o + (e.x - o) * alpha end
+local function IY(e) local o = e.oy or e.y; return o + (e.y - o) * alpha end
 local function DrawEnt(e, color, top)
-  local px, py = e.x * 32 - camX, e.y * 32 - camY
+  local px, py = IX(e) * 32 - camX, IY(e) * 32 - camY
   if px < -48 or py < -48 or px > SW + 48 or py > SH + 48 then return end
   local sp = Sprite(e.u.file)
   local t, m = Use(field.units), Use(field.masks)
@@ -4658,8 +4665,8 @@ local function DrawEnt(e, color, top)
     local a = R.anims[e.u.anim or ""]
     local base = 0
     if e.dead then base = (a and a.Death) and SeqFrame(a.Death, e.animT, false) or 0
-    elseif e.atkT and a and a.Attack then base = SeqFrame(a.Attack, e.atkT, false)
-    elseif e.moving and a and a.Move then base = SeqFrame(a.Move, e.animT, true) end
+    elseif e.moving and a and a.Move then base = SeqFrame(a.Move, e.animT, true)   -- walking keeps walking; the swing still lands
+    elseif e.atkT and a and a.Attack then base = SeqFrame(a.Attack, e.atkT, false) end
     local d, mirror = e.dir or 4, false
     local col = d
     if d > 4 then col, mirror = 8 - d, true end
@@ -4712,16 +4719,54 @@ end
 
 local function DrawWorld(R)
   local h = R.hero
-  camX = max(0, min(S.ARENA * 32 - SW, h.x * 32 - SW / 2))
-  camY = max(0, min(S.ARENA * 32 - SH, h.y * 32 - SH / 2 + 12))
+  alpha = max(0, min(1, (R.acc or 0) / S.STEP))
+  if R.paused or R.over then alpha = 1 end
+  camX = max(0, min(S.ARENA * 32 - SW, IX(h) * 32 - SW / 2))
+  camY = max(0, min(S.ARENA * 32 - SH, IY(h) * 32 - SH / 2 + 12))
   DrawGround()
   drawn = 0
   local heroC = ns.COLORS[R.H.race == "human" and 1 or 0]
   local foeC = ns.COLORS[R.H.race == "human" and 0 or 1]
   for i = 1, #R.corpses do DrawEnt(R.corpses[i], foeC) end
   for i = 1, #R.ents do DrawEnt(R.ents[i], foeC) end
+  -- dash afterimages
+  local sp = Sprite(h.u.file)
+  for i = 1, #R.trail do
+    local g = R.trail[i]
+    local t = Use(field.ghost)
+    if sp then
+      local a = ns.R.anims[h.u.anim or ""]
+      local base = (a and a.Move) and SeqFrame(a.Move, h.animT, true) or 0
+      local col, mirror = g.dir, false
+      if g.dir > 4 then col, mirror = 8 - g.dir, true end
+      SetFrame(t, sp, base + col, mirror)
+      if t.w ~= sp.fw then t:SetSize(sp.fw, sp.fh); t.w = sp.fw end
+    end
+    t:SetVertexColor(0.5, 0.75, 1)
+    t:SetAlpha(max(0, 0.45 * (1 - g.age / 0.3)))
+    Place(t, g.x * 32 - camX, g.y * 32 - camY)
+  end
+  Finish(field.ghost)
   DrawEnt(h, heroC, true)
   Finish(field.units); Finish(field.masks)
+  -- marked blasts: an outline at full size and a fill that grows until it goes off
+  for i = 1, #R.dangers do
+    local d = R.dangers[i]
+    local px, py = d.x * 32 - camX, d.y * 32 - camY
+    local size = d.r * 64
+    if px > -size and py > -size and px < SW + size and py < SH + size then
+      local f = d.t / d.delay
+      local ring, fill = Use(field.warn), Use(field.warn)
+      if ring.path ~= TELEGRAPH then ring:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); ring.path = TELEGRAPH; ring:SetTexCoord(0, 0.5, 0, 1) end
+      if fill.path ~= TELEGRAPH then fill:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); fill.path = TELEGRAPH; fill:SetTexCoord(0.5, 1, 0, 1) end
+      local pulse = f > 0.75 and (0.75 + 0.25 * sin(R.t * 40)) or 0.85
+      ring:SetVertexColor(1, 0.2, 0.1); ring:SetAlpha(pulse)
+      fill:SetVertexColor(1, 0.25 + 0.3 * (1 - f), 0.05); fill:SetAlpha(0.25 + 0.3 * f)
+      ring:SetSize(size, size); fill:SetSize(max(1, size * f), max(1, size * f))
+      Place(ring, px, py); Place(fill, px, py)
+    end
+  end
+  Finish(field.warn)
   -- pickups bob gently
   local P = R.pickups
   local now = R.t
@@ -4741,7 +4786,7 @@ local function DrawWorld(R)
   Finish(field.pick)
   for i = 1, #R.shots do
     local s = R.shots[i]
-    DrawMissile(s.missile, s.x, s.y, s.vx, s.vy, s.age)
+    DrawMissile(s.missile, IX(s), IY(s), s.vx, s.vy, s.age)
   end
   for i = 1, #R.fx do
     local f = R.fx[i]
@@ -4751,7 +4796,7 @@ local function DrawWorld(R)
     DrawMissile("missile-green-cross", R.moveTarget.x, R.moveTarget.y, 0, 1, (GetTime and GetTime() or 0) - R.moveTarget.mark)
   end
   Finish(field.fx)
-  Bar(h.x * 32 - camX, h.y * 32 - camY + 18, 32, max(0, h.hp / h.maxhp), 0.16, 0.8, 0.16)
+  Bar(IX(h) * 32 - camX, IY(h) * 32 - camY + 18, 32, max(0, h.hp / h.maxhp), 0.16, 0.8, 0.16)
   Finish(field.bars)
 end
 
@@ -4861,6 +4906,12 @@ function S.Frame(dt)
   local mx = ((held.D or held.RIGHT) and 1 or 0) - ((held.A or held.LEFT) and 1 or 0)
   local my = ((held.S or held.DOWN) and 1 or 0) - ((held.W or held.UP) and 1 or 0)
   R.move.x, R.move.y = mx, my
+  local ready = (R.dashCD or 0) <= 0
+  if hud.dashReady ~= ready then
+    hud.dashReady = ready
+    hud.dash:SetColors(ready and {0.97, 0.89, 0.13} or {0.55, 0.55, 0.55})
+    hud.dash:SetText(ready and "Space: Dash" or "Space: ...")
+  end
   if held.mouse then
     if IsMouseButtonDown(held.mouse) then S.MouseMove(false) else held.mouse = nil end
   end
@@ -4886,6 +4937,9 @@ function S.Start(heroKind)
       ns.PlaySoundGroup(snd, false, 0.25)
     end
   end
+  S.OnBarrage = function()
+    hud.toast:SetText("Catapults!"); hud.toast:Show(); hud.toastT = 1.2
+  end
   S.OnVacuum = function()
     hud.toast:SetText("Magnet!"); hud.toast:Show(); hud.toastT = 1.5
   end
@@ -4894,7 +4948,7 @@ function S.Start(heroKind)
   end
   ns.uiRaceOverride = S.run.H.race
   ended:Hide(); pause:Hide(); lv:Hide(); lv.offer = nil
-  hudAcc, tileKey = 1, nil
+  hudAcc, tileKey, hud.dashReady = 1, nil, nil
   hud.top:Skin(); hud.bottom:Skin(); lv.panel:Skin(); pause.panel:Skin(); ended.panel:Skin()
   for _, c in ipairs(lv.cards) do c.bg:Skin() end
   for _, b in ipairs({pause.resume, pause.abandon, ended.again, ended.menu}) do b:Skin() end
@@ -4957,6 +5011,16 @@ function S.Key(key, down)
     return true
   end
   if key == "ESCAPE" then S.TogglePause(); return true end
+  if key == "SPACE" and not pause:IsShown() and not R.pending[1] then
+    local dx = ((held.D or held.RIGHT) and 1 or 0) - ((held.A or held.LEFT) and 1 or 0)
+    local dy = ((held.S or held.DOWN) and 1 or 0) - ((held.W or held.UP) and 1 or 0)
+    if dx == 0 and dy == 0 and field:IsMouseOver() then
+      local x, y = CursorSpot()
+      dx, dy = x - R.hero.x, y - R.hero.y
+    end
+    S.Dash(R, dx, dy)
+    return true
+  end
   if pause:IsShown() then
     for _, b in ipairs({pause.resume, pause.abandon}) do if b.hotkey == key then b.fn(); return true end end
     return true

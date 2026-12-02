@@ -53,6 +53,12 @@ S.PASSIVES = {
 }
 S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen"}
 S.MAXOWNED = 6
+-- dash (Space): a quick burst with a moment of invulnerability
+S.DASH = {dist = 3.5, time = 0.18, cd = 2.5, safe = 0.35}
+-- brutes (ogres, knights) wind up a slam you can see coming
+S.SLAM = {range = 2.4, radius = 1.6, delay = 1.0, cd = 6}
+-- catapult barrages: patterns of marked blasts, every 32-44 s from 2:00; they hurt foes too
+S.BARRAGE = {start = 120, gapMin = 32, gapMax = 44}
 -- the magnet: a rare drop that pulls every orb and gold pile on the field to you
 S.MAGNET_CHANCE = 0.004   -- per kill, times the foe's tier
 S.MAGNET_GAP = 45         -- seconds after one is picked up before another can drop

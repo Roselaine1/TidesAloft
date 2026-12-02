@@ -79,6 +79,8 @@ If the mouse pointer turns into a black square over the window, your client didn
 
 - **Pick a hero**: the Footman (starts with a sword, fights the Horde) or the Grunt (starts with throwing axes, fights the Alliance).
 - **Click to move** (hold the button and your hero follows the cursor), **or use WASD or the arrow keys.** Your hero attacks on their own; your job is to keep moving and stay out of the crowd.
+- **Space dashes** a few tiles (toward where you're steering, or the cursor), with a moment where nothing can hurt you. It recharges in 2.5 seconds.
+- **Watch for red circles**: a circle fills up on the ground, then it blows. Ogres and knights wind up a heavy slam this way, and from 2:00 catapult barrages drop rings, marching lines and scattered blasts around you. Blasts hurt enemies too, so lead the crowd into them.
 - Fallen enemies drop **experience orbs** (blue, green and purple for small, medium and large) and now and then a **gold pile**. Walk near them to pick them up. Very rarely a **magnet** drops: grab it and every orb and gold pile on the field flies to you.
 - **Every level-up offers three cards**: a new skill, a skill upgrade or a passive. Press **1**, **2** or **3**, or click a card. Six skills (Sword, Throwing Axes, Arrows, Fireball, Death Coil, Whirlwind, up to level 8) and six passives (up to level 5) can be combined in one run.
 - **Esc** pauses: effects and music volume, Resume, or Abandon Run. Survive to **15:00** to win.

@@ -35,7 +35,7 @@ K.sword.fire = function(R, l)
   local fx, fy = target.x - h.x, target.y - h.y
   local fd = max(0.01, sqrt(fx * fx + fy * fy))
   fx, fy = fx / fd, fy / fd
-  h.dir = S.Facing(fx, fy, h.dir)
+  if not h.moving then h.dir = S.Facing(fx, fy, h.dir) end   -- a walking hero keeps facing where he walks
   local cosArc = l >= 8 and -1.01 or (l >= 4 and 0 or 0.35)
   local dmg = Dmg(R, 22 + 6 * (l - 1))
   S.ForNear(R, h.x, h.y, reach + 0.4, function(e, dx, dy, d2)
