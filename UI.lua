@@ -4651,6 +4651,22 @@ local function DrawGround()
   end
 end
 
+-- the swing part of an attack animation: up to the frame that strikes (WC2 attacks end in a long
+-- pause on the standing frame, which would freeze a walking hero)
+local swingLen = {}
+local function SwingLen(seq)
+  local v = swingLen[seq]
+  if v then return v end
+  local t = 0
+  for _, f in ipairs(seq) do
+    t = t + max(1, f[2] or 0)
+    if f[3] == 1 then break end
+  end
+  v = t * CYCLE
+  swingLen[seq] = v
+  return v
+end
+
 local drawn = 0
 local alpha = 1   -- how far we are between the last two simulation steps (smooth movement at any frame rate)
 local function IX(e) local o = e.ox or e.x; return o + (e.x - o) * alpha end
@@ -4664,10 +4680,15 @@ local function DrawEnt(e, color, top)
   if sp then
     local a = R.anims[e.u.anim or ""]
     local base = 0
+    local d = e.dir or 4
     if e.dead then base = (a and a.Death) and SeqFrame(a.Death, e.animT, false) or 0
-    elseif e.moving and a and a.Move then base = SeqFrame(a.Move, e.animT, true)   -- walking keeps walking; the swing still lands
-    elseif e.atkT and a and a.Attack then base = SeqFrame(a.Attack, e.atkT, false) end
-    local d, mirror = e.dir or 4, false
+    elseif e.atkT and a and a.Attack and (not e.moving or e.atkT < SwingLen(a.Attack)) then
+      -- every attack shows its swing, even mid-stride; a walker goes straight back to walking after it
+      base = SeqFrame(a.Attack, e.atkT, false)
+      if e.atkDir then d = e.atkDir end
+    elseif e.moving and a and a.Move then base = SeqFrame(a.Move, e.animT, true) end
+    e.shownFrame = base
+    local mirror = false
     local col = d
     if d > 4 then col, mirror = 8 - d, true end
     SetFrame(t, sp, base + (sp.cols == 5 and col or 0), sp.cols == 5 and mirror, m)
@@ -4929,7 +4950,7 @@ end
 
 function S.Start(heroKind)
   S.NewRun(heroKind or "footman", floor((GetTime and GetTime() or 0) * 1000) % 2147483647)
-  S.Sfx = function(name) if ns.PlaySoundGroup then ns.PlaySoundGroup(name, false, 0.1) end end
+  S.Sfx = function(name, loud) if ns.PlaySoundGroup then ns.PlaySoundGroup(name, false, 0.1, nil, loud and 2 or 1) end end
   S.OnKill = function(_, e)
     if ns.PlaySoundGroup then
       local snd = e.kind == "skeleton" and "skeleton-dead" or (e.u.race == 1 and "basic orc voices dead" or "basic human voices dead")

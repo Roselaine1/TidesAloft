@@ -20,7 +20,7 @@ end
 S.NearestN = NearestN
 
 local function Dmg(R, base) return base * R.dmgMul end
-local function Sfx(name) if S.Sfx then S.Sfx(name) end end
+local function Sfx(name, loud) if S.Sfx then S.Sfx(name, loud) end end
 
 local K = S.SKILLS
 
@@ -35,7 +35,8 @@ K.sword.fire = function(R, l)
   local fx, fy = target.x - h.x, target.y - h.y
   local fd = max(0.01, sqrt(fx * fx + fy * fy))
   fx, fy = fx / fd, fy / fd
-  if not h.moving then h.dir = S.Facing(fx, fy, h.dir) end   -- a walking hero keeps facing where he walks
+  h.atkDir = S.Facing(fx, fy, h.dir)   -- he swings toward the foe, then turns back to where he walks
+  if not h.moving then h.dir = h.atkDir end
   local cosArc = l >= 8 and -1.01 or (l >= 4 and 0 or 0.35)
   local dmg = Dmg(R, 22 + 6 * (l - 1))
   S.ForNear(R, h.x, h.y, reach + 0.4, function(e, dx, dy, d2)
@@ -43,7 +44,7 @@ K.sword.fire = function(R, l)
     if d < 0.3 or (dx * fx + dy * fy) / d >= cosArc then S.Hurt(R, e, dmg) end
   end)
   h.atkT = 0
-  Sfx("sword attack")
+  Sfx("sword attack", true)
   S.AddFx(R, {kind = "slash", x = h.x + fx * 0.8, y = h.y + fy * 0.8, dir = h.dir, life = 0.25, r = reach, full = l >= 8})
 end
 
@@ -57,11 +58,12 @@ K.axes.fire = function(R, l)
   if #targets == 0 then return false end
   for i = 1, n do
     local t = targets[(i - 1) % #targets + 1]
+    if i == 1 then h.atkDir = S.Facing(t.x - h.x, t.y - h.y, h.dir) end
     S.ShootAt(R, t.x, t.y, 8, {dmg = Dmg(R, 12 + 4 * (l - 1)), bounce = l >= 6 and 2 or 1, life = 1.6,
                                missile = "missile-axe", radius = 0.3})
   end
   h.atkT = 0
-  Sfx("axe throw")
+  Sfx("axe throw", true)
 end
 
 -- Arrows: the nearest foes; +1 arrow at 3 and 6; pierce one at 5
@@ -77,7 +79,7 @@ K.arrows.fire = function(R, l)
     S.ShootAt(R, t.x, t.y, 12, {dmg = Dmg(R, 9 + 3 * (l - 1)), pierce = l >= 5 and 1 or 0, life = 1.0,
                                 missile = "missile-arrow", radius = 0.25})
   end
-  Sfx("bow throw")
+  Sfx("bow throw", true)
 end
 
 -- Fireball: bursts on the first foe it meets; a second fireball from level 6

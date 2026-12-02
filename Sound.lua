@@ -69,7 +69,9 @@ end
 
 local voiceHandle
 local lastPlay = {}
-local function Play(name, isVoice, minGap, filter)
+-- copies: play the same file that many times at once; WoW has no per-sound volume, so
+-- two copies is the way to make a quiet sound (a sword swing) about twice as loud
+local function Play(name, isVoice, minGap, filter, copies)
   if DB().mute or not name then return end
   local list = Resolve(name, filter)
   if #list == 0 then return end
@@ -77,7 +79,9 @@ local function Play(name, isVoice, minGap, filter)
   if minGap and lastPlay[name] and now - lastPlay[name] < minGap then return end
   lastPlay[name] = now
   if isVoice and voiceHandle then StopSound(voiceHandle, 0) end
-  local _, h = PlaySoundFile(list[random(#list)], CHANNEL)
+  local file = list[random(#list)]
+  local _, h = PlaySoundFile(file, CHANNEL)
+  for _ = 2, copies or 1 do PlaySoundFile(file, CHANNEL) end
   if isVoice then voiceHandle = h end
   return true
 end
