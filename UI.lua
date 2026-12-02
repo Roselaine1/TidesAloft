@@ -2875,7 +2875,7 @@ local function BuildMainMenu()
       function() return #MissionList(0, true) + #MissionList(1, true) > 0 end},
     {"~!Load Game", "L", function() ns.OpenSaveDialog("load") end, function() return HasData() and #(DB().saves or {}) > 0 end},
     {"Custom ~!Game", "G", function() ns.ShowScreen("custom") end, HasData},
-    {"~!Survivors", "S", function() ns.ShowScreen("survPick") end, function() return HasData() and ns.SURV ~= nil end},
+    {"~!Survivors", "S", function() if ns.ShowTown then ns.ShowTown() else ns.ShowScreen("survPick") end end, function() return HasData() and ns.SURV ~= nil end},
     {"O~!ptions", "P", function() ns.ShowScreen("options") end},
     {"Close ~!Window", "W", function() main:Hide() end},
   }
@@ -4550,15 +4550,27 @@ local function BuildScreens()
   pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -112)
   pause.abandon = WButton(pause.panel, "medium", "~!Abandon Run", function() ns.SURV.Abandon() end, "A")
   pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -152)
-  ended = Overlay(scr.stage, 360, 250)
+  ended = Overlay(scr.stage, 420, 330)
   ended.lines = {}
-  for i = 1, 4 do
-    ended.lines[i] = {Label(ended.panel, "game", 80, 50 + i * 22, ""), Label(ended.panel, "game", 230, 50 + i * 22, "")}
+  for i = 1, 3 do
+    ended.lines[i] = {Label(ended.panel, "game", 100, 34 + i * 20, ""), Label(ended.panel, "game", 250, 34 + i * 20, "")}
   end
+  ended.body = NewText(ended.panel, "game"); ended.body:SetWrap(380, "CENTER")
+  ended.body:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 20, -122)
+  ended.found = {}
+  for i = 1, 8 do
+    local b = IconSlot(ended.panel, 22 + (i - 1) * 48 + 2, 172)
+    SlotBorder(b)
+    b.cross = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    b.cross:SetAllPoints(); b.cross:SetColorTexture(0, 0, 0, 0.6)
+    ended.found[i] = b
+  end
+  ended.more = Label(ended.panel, "game", 210, 214, "", "CENTER")
   ended.again = WButton(ended.panel, "medium", "~!Play Again", function() ns.SURV.Start(S.run and S.run.heroKind or "footman") end, "P")
-  ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 98, -168)
-  ended.menu = WButton(ended.panel, "medium", "~!Main Menu", function() ns.SURV.Leave() end, "M")
-  ended.menu:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 98, -204)
+  ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 36, -270)
+  ended.town = WButton(ended.panel, "medium", "Back to ~!Town", function() ns.SURV.Leave() end, "T")
+  ended.town:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 220, -270)
+  ended.menu = ended.town
   -- click to move; hold the button and the hero follows the cursor
   field:EnableMouse(true)
   field:SetScript("OnMouseDown", function(_, button)
@@ -4907,9 +4919,35 @@ local function ShowEnd(R)
   if ended:IsShown() then return end
   lv:Hide(); pause:Hide()
   local win = R.over == "victory"
+  -- bring the run home: all of it on a win, a quarter of the gold on a loss
+  local rep = S.Bank and S.Profile and S.Bank(S.Profile(), R) or {won = win, goldFound = R.gold, goldKept = 0, items = {}, autoSold = 0}
+  S.lastReport = rep
   ended.title:SetText(win and "Victory!" or "Defeat")
-  local rows = {{"Time survived", Clock(R.t)}, {"Level", tostring(R.level)}, {"Kills", tostring(R.kills)}, {"Gold found", tostring(R.gold)}}
+  local rows = {{"Time survived", Clock(R.t)}, {"Level", tostring(R.level)}, {"Kills", tostring(R.kills)}}
   for i, r in ipairs(rows) do ended.lines[i][1]:SetText(r[1]); ended.lines[i][2]:SetText("~<" .. r[2] .. "~>") end
+  local nItems = #(R.found or {})
+  local body = ("Gold found ~<%d~>, brought home ~<%d~>"):format(rep.goldFound, rep.goldKept)
+  if win then
+    body = body .. ("\n%d item%s found, all kept"):format(nItems, nItems == 1 and "" or "s")
+    if (rep.autoSold or 0) > 0 then body = body .. ("\nYour stash was full: sold %d for ~<%d~> gold"):format(rep.autoSold, rep.autoSoldGold) end
+  elseif nItems > 0 then
+    body = body .. ("\n%d item%s found, lost with the run"):format(nItems, nItems == 1 and "" or "s")
+  else
+    body = body .. "\nWin a run to keep the items you find"
+  end
+  ended.body:SetText(body)
+  for i, b in ipairs(ended.found) do
+    local it = R.found and R.found[i]
+    if it then
+      SetSlot(b, S.ITEMS.BASES[it.k].icon)
+      b:SetBorder(S.ITEMS.RARITY[it.r].color)
+      if win then b.cross:Hide() else b.cross:Show() end
+      b:Show()
+    else
+      b:Hide()
+    end
+  end
+  ended.more:SetText(nItems > #ended.found and ("and " .. (nItems - #ended.found) .. " more") or "")
   ended:Show()
   if ns.StartMusic then ns.StartMusic({players = {}}, win and "Victory" or "Defeat") end
 end
@@ -4953,7 +4991,10 @@ function S.Frame(dt)
 end
 
 function S.Start(heroKind)
-  S.NewRun(heroKind or "footman", floor((GetTime and GetTime() or 0) * 1000) % 2147483647)
+  local P = S.Profile and S.Profile()
+  heroKind = heroKind or (P and P.hero) or "footman"
+  if P then P.hero = heroKind end
+  S.NewRun(heroKind, floor((GetTime and GetTime() or 0) * 1000) % 2147483647, P and S.EquippedList(P) or nil)
   S.Sfx = function(name, loud) if ns.PlaySoundGroup then ns.PlaySoundGroup(name, false, 0.1, nil, loud and 2 or 1) end end
   S.OnKill = function(_, e)
     if ns.PlaySoundGroup then
@@ -5013,12 +5054,13 @@ function S.Leave()
   ns.uiRaceOverride = nil
   S.run = nil
   ended:Hide()
-  ns.ShowMenu()
+  if ns.ShowTown then ns.ShowTown() else ns.ShowMenu() end
 end
 
 -- keys while the arena or the hero pick is up; true when used
 local MOVE = {W = true, A = true, S = true, D = true, UP = true, DOWN = true, LEFT = true, RIGHT = true}
 function S.Key(key, down)
+  if down and ns.TownKey and ns.TownKey(key) then return true end
   if pick and pick:IsShown() then
     if not down then return false end
     if key == "ESCAPE" then ns.ShowScreen("main"); return true end
@@ -5055,11 +5097,407 @@ function S.Key(key, down)
   return key ~= "F11"
 end
 
+-- shared with the town screen (ui_town.lua)
+ns.SURVUI = {StonePanel = StonePanel, SlotBorder = SlotBorder, SetSlot = SetSlot, IconIdx = IconIdx, Line = Line, Clock = Clock, RARE = RARE}
+
 function ns.BuildSurvivors()
   BuildScreens()
+  if ns.BuildTown then ns.BuildTown() end
   ns.Debug.surv = function()
     return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, hud = hud, field = field}
   end
   ns.Debug.screens = function() return screens end
+end
+end)()
+
+
+---------------------------------------------------------------------------
+-- Survivors: the town between runs — hero choice, equipment (paperdoll,
+-- stash, tooltip and compare), shop, Start Run. Warcraft II panels,
+-- buttons and fonts; item icons from the tileset icon sheet.
+---------------------------------------------------------------------------
+; (function()
+local S = ns.SURV
+if not S then return end
+local floor, min, max = math.floor, math.min, math.max
+local YELLOW, WHITE, GREY = {0.97, 0.89, 0.13}, {1, 1, 1}, {0.6, 0.6, 0.6}
+local GREEN, RED = {0.47, 1, 0.47}, {1, 0.4, 0.35}
+local town, U, I
+local sel   -- {kind = "stash", i = n} | {kind = "slot", key = "weapon"} | nil
+
+local function P() return S.Profile() end
+
+-- a small stash cell: 30x25 icon with a rarity frame
+local function Cell(parent, x, y, onClick)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(32, 27)
+  b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+  b.bg = b:CreateTexture(nil, "BACKGROUND"); b.bg:SetAllPoints(); b.bg:SetColorTexture(0, 0, 0, 1)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 1, -1); b.icon:SetSize(30, 25)
+  b.frame = {}
+  for _, e in ipairs({{0, 0, 32, 1}, {0, 26, 32, 1}, {0, 0, 1, 27}, {31, 0, 1, 27}}) do
+    local t = b:CreateTexture(nil, "OVERLAY")
+    t:SetPoint("TOPLEFT", b, "TOPLEFT", e[1], -e[2]); t:SetSize(e[3], e[4])
+    b.frame[#b.frame + 1] = t
+  end
+  b.selTex = {}
+  for _, e in ipairs({{-2, -2, 36, 2}, {-2, 27, 36, 2}, {-2, -2, 2, 31}, {32, -2, 2, 31}}) do
+    local t = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    t:SetPoint("TOPLEFT", b, "TOPLEFT", e[1], -e[2]); t:SetSize(e[3], e[4]); t:SetColorTexture(1, 1, 1, 1); t:Hide()
+    b.selTex[#b.selTex + 1] = t
+  end
+  function b:SetItem(it)
+    self.item = it
+    if it then
+      local sp = IconSprite()
+      if sp then SetFrame(self.icon, sp, U.IconIdx(I.BASES[it.k].icon) or 0, false) end
+      self.icon:Show()
+      local c = I.RARITY[it.r].color
+      for _, t in ipairs(self.frame) do t:SetColorTexture(c[1], c[2], c[3], it.r > 1 and 1 or 0.35) end
+    else
+      self.icon:Hide()
+      for _, t in ipairs(self.frame) do t:SetColorTexture(0.25, 0.25, 0.25, 1) end
+    end
+  end
+  function b:Select(on) for _, t in ipairs(self.selTex) do if on then t:Show() else t:Hide() end end end
+  b:SetScript("OnClick", function() onClick() end)
+  b.fn = onClick
+  b:SetItem(nil)
+  return b
+end
+
+-- the stat lines an item changes compared with another (nil = nothing in the slot)
+local ORDER = {"dmg", "armor", "hp", "speed", "cdr", "magnet", "regen", "area", "proj", "gold"}
+local function Diff(new, old)
+  local a, b = I.Stats(new and {new} or {}), I.Stats(old and {old} or {})
+  local out = {}
+  for _, k in ipairs(ORDER) do
+    local d = (a[k] or 0) - (b[k] or 0)
+    if math.abs(d) > 1e-6 then
+      local txt = I.StatText(k, math.abs(d))
+      if d < 0 then txt = txt:gsub("^%+", "-", 1) end
+      out[#out + 1] = {txt, d > 0 and GREEN or RED, d}
+    end
+  end
+  return out
+end
+
+local function Lines(parent, x, y, n, w)
+  local t = {}
+  for i = 1, n do
+    t[i] = NewText(parent, "game"); t[i]:SetWrap(w, "LEFT")
+    t[i]:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -(y + (i - 1) * 14))
+  end
+  return t
+end
+local function SetLines(lines, list)
+  for i, l in ipairs(lines) do
+    local v = list[i]
+    if v then l:SetColors(v[2] or WHITE); l:SetText(v[1]) else l:SetText("") end
+  end
+end
+
+---------------------------------------------------------------------------
+-- refresh everything from the profile
+---------------------------------------------------------------------------
+local function HeroStats(p)
+  local st = I.Stats(S.EquippedList(p))
+  local u = R.units[S.HEROES[p.hero].unit]
+  return {
+    {"Damage", ("+%d%%"):format(floor((st.dmg or 0) * 100 + 0.5))},
+    {"Armor", tostring((u.armor or 0) + floor(st.armor or 0))},
+    {"Health", tostring(S.HERO_HP + floor(st.hp or 0))},
+    {"Speed", ("+%d%%"):format(floor((st.speed or 0) * 100 + 0.5))},
+    {"Cooldowns", ("-%d%%"):format(floor((st.cdr or 0) * 100 + 0.5))},
+    {"Pickup", ("%.1f"):format(2 + (st.magnet or 0))},
+    {"Regen", ("%.2f/s"):format(S.BASE_REGEN + (st.regen or 0))},
+    {"Area", ("+%d%%"):format(floor((st.area or 0) * 100 + 0.5))},
+    {"Gold find", ("+%d%%"):format(floor((st.gold or 0) * 100 + 0.5))},
+  }
+end
+
+local function SelectedItem(p)
+  if not sel then return nil end
+  if sel.kind == "stash" then return p.stash[sel.i] end
+  if sel.kind == "slot" then return p.equipped[sel.key] end
+end
+
+local function Coins()
+  if town.coinsOk then return end
+  town.coinsOk = PaintFrame(town.goldIcon, "ui/gold,wood,oil,mana", 0) and true
+  for _, c in ipairs(town.cards) do PaintFrame(c.coin, "ui/gold,wood,oil,mana", 0) end
+  if not town.coinsOk then town.goldIcon:SetColorTexture(1, 0.85, 0, 1) end
+end
+
+local function Refresh()
+  local p = P()
+  Coins()
+  if sel and not SelectedItem(p) then sel = nil end
+  town.gold:SetText(tostring(p.gold))
+  local race = S.HEROES[p.hero].race
+  if ns.uiRaceOverride ~= race then
+    ns.uiRaceOverride = race
+    for _, f in ipairs(town.panels) do f:Skin() end
+    for _, b in ipairs(town.buttons) do b:Skin() end
+  end
+  -- hero
+  for id, b in pairs(town.heroes) do
+    b.state = id == p.hero and "pressed" or "normal"; b:Skin()
+  end
+  local H = S.HEROES[p.hero]
+  town.heroName:SetText(H.name)
+  local sp = Sprite(R.units[H.unit].file)
+  if sp then
+    SetFrame(town.unit, sp, 4, false, town.mask)
+    local c = ns.COLORS[H.race == "human" and 1 or 0]
+    town.mask:SetVertexColor(c[1], c[2], c[3])
+  end
+  for i, row in ipairs(HeroStats(p)) do town.stats[i][1]:SetText(row[1]); town.stats[i][2]:SetText(row[2]) end
+  -- slots
+  for _, key in ipairs(S.SLOTS) do
+    local b, it = town.slots[key], p.equipped[key]
+    U.SetSlot(b, it and I.BASES[it.k].icon or nil)
+    b:SetBorder(it and it.r > 1 and I.RARITY[it.r].color or nil)
+    b.selected = sel and sel.kind == "slot" and sel.key == key
+    b:Bevel(b.selected, b.hover)
+  end
+  -- stash
+  town.stashTitle:SetText(("Stash  ~<%d~> / %d"):format(#p.stash, S.STASH_MAX))
+  for i, c in ipairs(town.stash) do
+    c:SetItem(p.stash[i])
+    c:Select(sel and sel.kind == "stash" and sel.i == i)
+  end
+  -- tooltip and compare
+  local it = SelectedItem(p)
+  if it then
+    local name, lines, color = I.Describe(it)
+    U.SetSlot(town.tipIcon, I.BASES[it.k].icon); town.tipIcon:SetBorder(it.r > 1 and color or nil)
+    town.tipName:SetColors(color); town.tipName:SetText(name)
+    local list = {}
+    for i, l in ipairs(lines) do list[i] = {l, i == 1 and GREY or WHITE} end
+    list[#list + 1] = {(sel.kind == "stash" and "Sells for " or "Worth ") .. I.SellValue(it) .. " gold", YELLOW}
+    SetLines(town.tipLines, list)
+    town.tip:Show()
+    local cmp = {}
+    if sel.kind == "stash" then
+      local slot = S.SlotFor(p, it)
+      local old = p.equipped[slot]
+      if old then
+        local oname, _, ocolor = I.Describe(old)
+        cmp[#cmp + 1] = {"Worn: " .. oname, ocolor}
+      else
+        cmp[#cmp + 1] = {S.SLOT_NAMES[slot] .. " slot: empty", GREY}
+      end
+      cmp[#cmp + 1] = {"If you equip it:", GREY}
+      local d = Diff(it, old)
+      if #d == 0 then cmp[#cmp + 1] = {"no change", GREY} end
+      for _, x in ipairs(d) do cmp[#cmp + 1] = {x[1], x[3] > 0 and GREEN or RED} end
+      town.equip:Show(); town.sell:Show(); town.unequip:Hide()
+    else
+      cmp[#cmp + 1] = {"Worn as your " .. S.SLOT_NAMES[sel.key]:lower(), GREY}
+      cmp[#cmp + 1] = {"Unequip it to sell it", GREY}
+      town.equip:Hide(); town.sell:Hide(); town.unequip:Show()
+      town.unequip:SetDisabled(#p.stash >= S.STASH_MAX)
+      town.unequip:SetLabel(#p.stash >= S.STASH_MAX and "Stash full" or "~!Unequip")
+    end
+    SetLines(town.cmpLines, cmp)
+  else
+    town.tip:Hide()
+    SetLines(town.cmpLines, {{"Click an item in", GREY}, {"your stash, or a", GREY}, {"slot on your hero.", GREY}})
+    town.equip:Hide(); town.sell:Hide(); town.unequip:Hide()
+  end
+  -- shop
+  for i, card in ipairs(town.cards) do
+    local s = p.shop[i]
+    if s then
+      local name, lines, color = I.Describe(s)
+      U.SetSlot(card.slot, I.BASES[s.k].icon); card.slot:SetBorder(s.r > 1 and color or nil)
+      card.name:SetColors(color); card.name:SetText(name)
+      local list = {}
+      for k, l in ipairs(lines) do list[k] = {l, k == 1 and GREY or WHITE} end
+      SetLines(card.lines, list)
+      card.price:SetText(tostring(I.Price(s)))
+      local ok, why = S.CanBuy(p, i)
+      card.buy:SetDisabled(not ok)
+      card.buy:SetLabel(ok and "~!Buy" or (why == "gold" and "Not enough gold" or "Stash full"))
+      card:Show()
+    else
+      card:Hide()
+    end
+  end
+  town.shopNote:SetText(#p.shop == 0 and "Sold out. The shop restocks after your next run." or
+    ("Your stash: ~<%d~> / %d.  The shop restocks after every run."):format(#p.stash, S.STASH_MAX))
+  town.sig = p.gold .. ":" .. #p.stash .. ":" .. #p.shop
+end
+
+local function ShowTab(name)
+  town.tab = name
+  if name == "shop" then town.eq:Hide(); town.shop:Show() else town.shop:Hide(); town.eq:Show() end
+  town.tabs.equipment.state = name == "equipment" and "pressed" or "normal"; town.tabs.equipment:Skin()
+  town.tabs.shop.state = name == "shop" and "pressed" or "normal"; town.tabs.shop:Skin()
+  Refresh()
+end
+
+---------------------------------------------------------------------------
+-- building it
+---------------------------------------------------------------------------
+function ns.BuildTown()
+  U, I = ns.SURVUI, S.ITEMS
+  if not U or not I then return end
+  town = Screen(menu, nil)
+  screens.town = town
+  town:SetBackground(nil)
+  local st = town.stage
+  town.panels, town.buttons = {}, {}
+  local function Panel(parent, x, y, w, h, gold, dim)
+    local f = U.StonePanel(parent, x, y, w, h, gold, dim)
+    town.panels[#town.panels + 1] = f
+    return f
+  end
+  local function Btn(parent, kind, label, fn, key)
+    local b = WButton(parent, kind, label, fn, key)
+    town.buttons[#town.buttons + 1] = b
+    return b
+  end
+  Panel(st, 0, 0, 640, 480, false, 0.8)
+  town.tabs = {
+    equipment = Btn(st, "thin-medium", "~!Equipment", function() ShowTab("equipment") end, "E"),
+    shop = Btn(st, "thin-medium", "S~!hop", function() ShowTab("shop") end, "H"),
+  }
+  town.tabs.equipment:SetPoint("TOPLEFT", st, "TOPLEFT", 12, -10)
+  town.tabs.shop:SetPoint("TOPLEFT", st, "TOPLEFT", 146, -10)
+  town.heroes = {}
+  for i, id in ipairs({"footman", "grunt"}) do
+    local b = Btn(st, "thin-small", S.HEROES[id].name, function() P().hero = id; Refresh() end)
+    b:SetPoint("TOPLEFT", st, "TOPLEFT", 300 + (i - 1) * 86, -10)
+    town.heroes[id] = b
+  end
+  local bar = CreateFrame("Frame", nil, st); bar:SetAllPoints(st)   -- above the background panel
+  town.goldIcon = bar:CreateTexture(nil, "ARTWORK"); town.goldIcon:SetSize(14, 14)
+  town.goldIcon:SetPoint("TOPLEFT", st, "TOPLEFT", 560, -13)
+  town.gold = Label(st, "game", 578, 14, "0"); town.gold:SetColors(YELLOW)
+
+  -- equipment tab
+  local eq = CreateFrame("Frame", nil, st); eq:SetAllPoints(st); town.eq = eq
+  local doll = Panel(eq, 12, 40, 250, 352, true)
+  town.heroName = NewText(doll, "large"); town.heroName:SetWrap(250, "CENTER"); town.heroName:SetPoint("TOPLEFT", doll, "TOPLEFT", 0, -10)
+  town.heroName:SetColors(YELLOW)
+  town.unit = doll:CreateTexture(nil, "ARTWORK"); town.mask = doll:CreateTexture(nil, "ARTWORK", nil, 1)
+  for _, t in ipairs({town.unit, town.mask}) do t:SetSize(144, 144); t:SetPoint("TOP", doll, "TOPLEFT", 125, -36) end
+  town.slots = {}
+  local SLOTPOS = {weapon = {14, 46}, helm = {190, 46}, armor = {14, 112}, relic = {190, 112}, trinket1 = {14, 178}, trinket2 = {190, 178}}
+  for _, key in ipairs(S.SLOTS) do
+    local pos = SLOTPOS[key]
+    local b = IconSlot(doll, pos[1], pos[2], true)
+    U.SlotBorder(b)
+    b:Show()
+    b.label = Label(doll, "small", pos[1] + 23, pos[2] + 42, S.SLOT_NAMES[key], "CENTER")
+    b:SetScript("OnClick", function() sel = {kind = "slot", key = key}; Refresh() end)
+    b.fn = function() sel = {kind = "slot", key = key}; Refresh() end
+    town.slots[key] = b
+  end
+  town.stats = {}
+  for i = 1, 9 do
+    local col, row = (i - 1) % 2, floor((i - 1) / 2)
+    town.stats[i] = {Label(doll, "small", 12 + col * 120, 252 + row * 18, ""), Label(doll, "game", 76 + col * 120, 250 + row * 18, "")}
+    town.stats[i][2]:SetColors(YELLOW)
+  end
+  local sp = Panel(eq, 272, 40, 356, 226)
+  town.stashTitle = Label(sp, "game", 12, 6, "")
+  town.stash = {}
+  for i = 1, S.STASH_MAX do
+    local col, row = (i - 1) % 10, floor((i - 1) / 10)
+    town.stash[i] = Cell(sp, 12 + col * 34, 24 + row * 33, function()
+      if P().stash[i] then sel = {kind = "stash", i = i} else sel = nil end
+      Refresh()
+    end)
+  end
+  local tipP = Panel(eq, 272, 274, 176, 118, true, 0.75)
+  town.tip = CreateFrame("Frame", nil, tipP); town.tip:SetAllPoints(tipP)
+  town.tipIcon = IconSlot(town.tip, 10, 10); U.SlotBorder(town.tipIcon); town.tipIcon:Show()
+  town.tipName = NewText(town.tip, "game"); town.tipName:SetWrap(110, "LEFT"); town.tipName:SetPoint("TOPLEFT", town.tip, "TOPLEFT", 62, -10)
+  town.tipLines = Lines(town.tip, 10, 52, 5, 160)
+  local cmpP = Panel(eq, 454, 274, 174, 118, false, 0.75)
+  town.cmpLines = Lines(cmpP, 10, 8, 6, 158)
+  town.equip = Btn(cmpP, "thin-small", "E~!quip", function()
+    local p = P()
+    if sel and sel.kind == "stash" then local ok, slot = S.Equip(p, sel.i); if ok then sel = {kind = "slot", key = slot} end end
+    Refresh()
+  end, "Q")
+  town.equip:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 6, -92)
+  town.sell = Btn(cmpP, "thin-small", "Se~!ll", function()
+    if sel and sel.kind == "stash" then S.Sell(P(), sel.i); sel = nil; if ns.PlayUI then ns.PlayUI("place") end end
+    Refresh()
+  end, "L")
+  town.sell:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 88, -92)
+  town.unequip = Btn(cmpP, "thin-small", "~!Unequip", function()
+    if sel and sel.kind == "slot" then if S.Unequip(P(), sel.key) then sel = {kind = "stash", i = #P().stash} end end
+    Refresh()
+  end, "U")
+  town.unequip:SetPoint("TOPLEFT", cmpP, "TOPLEFT", 47, -92)
+
+  -- shop tab
+  local shop = CreateFrame("Frame", nil, st); shop:SetAllPoints(st); town.shop = shop
+  town.cards = {}
+  for i = 1, S.SHOP_SIZE do
+    local col, row = (i - 1) % 3, floor((i - 1) / 3)
+    local card = CreateFrame("Frame", nil, shop)
+    card:SetPoint("TOPLEFT", shop, "TOPLEFT", 12 + col * 210, -(44 + row * 172))
+    card:SetSize(196, 162)
+    card.bg = Panel(card, 0, 0, 196, 162, true, 0.75)
+    card.slot = IconSlot(card.bg, 10, 10); U.SlotBorder(card.slot); card.slot:Show()
+    card.name = NewText(card.bg, "game"); card.name:SetWrap(124, "LEFT"); card.name:SetPoint("TOPLEFT", card.bg, "TOPLEFT", 64, -10)
+    card.lines = Lines(card.bg, 10, 56, 5, 176)
+    card.coin = card.bg:CreateTexture(nil, "ARTWORK"); card.coin:SetSize(14, 14); card.coin:SetPoint("TOPLEFT", card.bg, "TOPLEFT", 10, -134)
+    card.price = Label(card.bg, "game", 28, 135, ""); card.price:SetColors(YELLOW)
+    card.buy = Btn(card.bg, "thin-small", "~!Buy", function()
+      local ok = S.Buy(P(), i)
+      if ok and ns.PlayUI then ns.PlayUI("place") end
+      Refresh()
+    end)
+    card.buy:SetPoint("TOPLEFT", card.bg, "TOPLEFT", 108, -132)
+    town.cards[i] = card
+  end
+  town.shopNote = NewText(shop, "game"); town.shopNote:SetWrap(616, "CENTER"); town.shopNote:SetPoint("TOPLEFT", shop, "TOPLEFT", 12, -396)
+  shop:Hide()
+
+  -- bottom row
+  town.start = Btn(st, "large", "~!Start Run", function() S.Start(P().hero) end, "S")
+  town.start:SetPoint("TOPLEFT", st, "TOPLEFT", 404, -438)
+  town.back = Btn(st, "medium", "Main ~!Menu", function() ns.uiRaceOverride = nil; ns.ShowMenu() end, "M")
+  town.back:SetPoint("TOPLEFT", st, "TOPLEFT", 12, -438)
+  town.hint = Label(st, "small", 296, 446, "Win a run to keep what you find", "CENTER")
+
+  function town:Refresh() Refresh() end
+  function town:Tick() if self.sig ~= (P().gold .. ":" .. #P().stash .. ":" .. #P().shop) then Refresh() end end
+  town:SetScript("OnHide", function() sel = nil end)
+
+  ns.Debug.town = function()
+    local buy = {}
+    for i, c in ipairs(town.cards) do buy[i] = c.buy end
+    return {screen = town, tabs = town.tabs, heroes = town.heroes, slots = town.slots, stash = town.stash, tip = town.tip,
+            equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
+            gold = town.gold, cmp = town.cmpLines}
+  end
+end
+
+function ns.ShowTown()
+  if not town then return ns.ShowMenu() end
+  S.run = nil
+  sel = nil
+  ns.ShowScreen("town")
+  ShowTab(town.tab or "equipment")
+  if ns.StartMusic then ns.StartMusic({players = {}}, "Menu") end
+end
+
+-- town keys: Esc back to the menu, Enter starts a run, hotkeys press buttons
+function ns.TownKey(key)
+  if not town or not town:IsShown() then return false end
+  if key == "ESCAPE" then town.back.fn(); return true end
+  if key == "ENTER" then town.start.fn(); return true end
+  local list = {town.start, town.back, town.tabs.equipment, town.tabs.shop}
+  if town.eq:IsShown() then for _, b in ipairs({town.equip, town.sell, town.unequip}) do if b:IsShown() then list[#list + 1] = b end end end
+  for _, b in ipairs(list) do if b.hotkey == key and not b.disabled then b.fn(); return true end end
+  return false
 end
 end)()
