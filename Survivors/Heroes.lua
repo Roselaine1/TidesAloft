@@ -251,7 +251,7 @@ function S.Ability(R, tx, ty)
   local ab = AB[R.H.ability]
   if not ab then return false end
   if ab.use(R, tx, ty) == false then return false end
-  R.abilityCD = ab.cd
+  R.abilityCD = ab.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0))
   return true
 end
 

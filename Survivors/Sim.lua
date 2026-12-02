@@ -134,6 +134,12 @@ function S.Recalc(R)
   R.projBonus = floor(g.proj or 0)
   R.goldMul = 1 + (g.gold or 0)
   if S.HeroRecalc then S.HeroRecalc(R) end   -- hero passives that change with level, kills or movement
+  local tal = R.tal
+  if tal then
+    if tal.rage > 0 and h.hp < h.maxhp * 0.5 then R.dmgMul, R.cdMul = R.dmgMul * 1.4, R.cdMul * 0.75 end
+    if tal.laststand > 0 and h.hp < h.maxhp * 0.25 then h.armor = h.armor + 2 * tal.laststand end
+    if tal.fortitude > 0 then R.regen = R.regen + (h.moving and 1 or 2) end
+  end
 end
 
 function S.NewRun(heroKind, seed, gearItems, P, tier)
@@ -164,6 +170,19 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
     R.secondWind = S.TalentRule(P, "secondwind", heroKind) > 0
     R.lossShare = (S.LOSS_GOLD or 0.25) + 0.10 * S.TalentRule(P, "salvage", heroKind)
   end
+  -- build talents: the rules the run reads (rank sums; 0 when not taken)
+  local tal = {}
+  for _, rule in ipairs({"keen", "execute", "slayer", "precision", "rage", "thorns", "bloodthirst", "fortitude", "ward",
+                         "laststand", "recovery", "noheal", "study", "tactician", "escape", "treasure", "prodigy", "fortune", "barrage"}) do
+    tal[rule] = (P and S.TalentRule) and S.TalentRule(P, rule, heroKind) or 0
+  end
+  R.tal = tal
+  R.crit, R.critMul = 0.04 * tal.keen, 2 + 0.2 * tal.precision
+  R.noHeal = tal.noheal > 0
+  R.xpMul = 1 + 0.04 * tal.study + 0.25 * tal.prodigy
+  R.iframes = S.IFRAMES + 0.1 * tal.recovery
+  if tal.barrage >= 3 then R.gear.proj = (R.gear.proj or 0) + 1 end
+  if tal.prodigy > 0 then R.skills[H.skill] = 2 end
   R.rerolls, R.banishes = R.rerolls or 0, R.banishes or 0
   R.rerollsMax, R.banishesMax = R.rerolls, R.banishes
   R.allies, R.abilityCD = {}, 0
@@ -212,7 +231,7 @@ function S.HealMul(R) return (R.tier or 1) >= 5 and 0.5 or 1 end
 -- the only way health goes up during a run
 function S.Heal(R, n)
   local h = R.hero
-  if not n or n <= 0 or h.hp <= 0 then return end
+  if not n or n <= 0 or h.hp <= 0 or R.noHeal then return end
   h.hp = min(h.maxhp, h.hp + n * S.HealMul(R))
 end
 
@@ -243,6 +262,12 @@ S.AddFx = AddFx
 
 function S.Hurt(R, e, dmg)
   if e.dead then return end
+  local tal = R.tal
+  if tal then
+    if tal.execute > 0 and e.hp < e.maxhp * 0.3 then dmg = dmg * (1 + 0.08 * tal.execute) end
+    if tal.slayer > 0 and (e.elite or e.boss) then dmg = dmg * (1 + 0.08 * tal.slayer) end
+    if R.crit > 0 and random() < R.crit then dmg = dmg * R.critMul; e.crit = true end
+  end
   e.hp = e.hp - dmg
   e.flash = 0.12
   if e.hp <= 0 then
@@ -260,12 +285,16 @@ function S.Hurt(R, e, dmg)
     end
     DropPickup(R, e.x, e.y, "xp", S.TIER_XP[e.tier] or 1)
     if random() < S.GOLD_DROP.chance * e.tier then DropPickup(R, e.x + 0.3, e.y, "gold", e.tier * S.GOLD_DROP.perTier) end
-    if e.elite then DropPickup(R, e.x, e.y - 0.3, "chest", e.tier) end
+    if e.elite then
+      DropPickup(R, e.x, e.y - 0.3, "chest", e.tier)
+      if tal and tal.fortune > 0 then DropPickup(R, e.x + 0.4, e.y - 0.3, "chest", e.tier) end
+    end
+    if tal and tal.bloodthirst > 0 then S.Heal(R, 0.5) end
     -- Nightmare and up: one in six of the dead burst a moment later
     if (R.tier or 1) >= 5 and not e.boss and random() < 1 / 6 then
       S.Danger(R, e.x, e.y, 1.2, 1.0, 8 + floor(R.t / 60), 0, "burst")
     end
-    if not R.magnetOut and R.t - (R.lastMagnet or -1e9) >= S.MAGNET_GAP and random() < S.MAGNET_CHANCE * e.tier then
+    if not R.magnetOut and R.t - (R.lastMagnet or -1e9) >= S.MAGNET_GAP and random() < S.MAGNET_CHANCE * e.tier * ((tal and tal.fortune > 0) and 2 or 1) then
       R.magnetOut = true
       DropPickup(R, e.x, e.y + 0.3, "magnet", 1)
     end
@@ -282,7 +311,7 @@ function S.HurtHero(R, dmg, src)
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
-  h.safe = R.t + S.IFRAMES
+  h.safe = R.t + (R.iframes or S.IFRAMES)
 end
 
 ---------------------------------------------------------------------------
@@ -421,7 +450,7 @@ end
 local function Blast(R, d)
   local h = R.hero
   local dx, dy = h.x - d.x, h.y - d.y
-  if d.heroDmg > 0 and dx * dx + dy * dy < (d.r + 0.25) ^ 2 then S.HurtHero(R, d.heroDmg, d.kind) end
+  if d.heroDmg > 0 and dx * dx + dy * dy < (d.r + 0.25) ^ 2 then S.HurtHero(R, d.heroDmg * (1 - 0.06 * (R.tal and R.tal.ward or 0)), d.kind) end
   if d.foeDmg > 0 then ForNear(R, d.x, d.y, d.r + 0.3, function(e) S.Hurt(R, e, d.foeDmg) end) end
   AddFx(R, {kind = "boom", x = d.x, y = d.y, life = 0.6, missile = "missile-explosion", r = d.r})
   if d.r > 1.3 then
@@ -506,7 +535,7 @@ end
 
 function S.Dash(R, dx, dy)
   if R.over or R.paused or (R.dashCD or 0) > 0 then return false end
-  R.dashCD = S.DASH.cd
+  R.dashCD = S.DASH.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0))
   return S.DashMove(R, dx, dy, S.DASH.dist, S.DASH.time, S.DASH.safe)
 end
 
@@ -548,16 +577,17 @@ local function MakeOffer(R)
     offer[#offer + 1] = table.remove(cands, random(#cands))
   end
   if #offer < 3 then offer[#offer + 1] = {type = "gold", level = 25} end
-  if #offer < 3 then offer[#offer + 1] = {type = "heal", level = 30} end
+  if #offer < 3 then offer[#offer + 1] = R.noHeal and {type = "gold", level = 30} or {type = "heal", level = 30} end
   return offer
 end
 S.MakeOffer = MakeOffer
 
 function S.GainXP(R, n)
-  R.xp = R.xp + n
+  R.xp = R.xp + n * (R.xpMul or 1)
   while R.xp >= S.XPNEED(R.level) do
     R.xp = R.xp - S.XPNEED(R.level)
     R.level = R.level + 1
+    if R.tal and R.tal.tactician > 0 and (R.rerolls or 0) < 3 then R.rerolls = R.rerolls + 1 end   -- Tactician
     R.pending[#R.pending + 1] = MakeOffer(R)
     if S.HeroLevel then S.HeroLevel(R) end
     if S.OnLevel then S.OnLevel(R) end
@@ -720,7 +750,9 @@ local function MoveEnemies(R, dt)
       if d2 < 1.0 and not e.ranged then
         e.hitCD = max(1.0, e.atkLen)
         e.atkT = 0
+        local before = h.hp
         S.HurtHero(R, WCDamage(e.u.dmg, e.u.pierce, h.armor), e.kind)
+        if R.tal and R.tal.thorns > 0 and h.hp < before then S.Hurt(R, e, 6 * R.tal.thorns) end
       elseif e.ranged and d < e.range + 0.5 then
         e.hitCD = max(2.6, e.atkLen) + random() * 1.0   -- ranged foes harass; they don't out-damage the crowd
         e.atkT = 0
@@ -787,7 +819,10 @@ end
 -- an elite's chest: one item, rarer as the run goes on, and some gold
 function S.OpenChest(R, tier)
   local I = S.ITEMS
-  local it = I.Roll(nil, I.ChestRarity(floor(R.t / 60), random, R.tier), random, R.profile)
+  local r = I.ChestRarity(floor(R.t / 60), random, R.tier)
+  -- Treasure Hunter: a chance at one rarity higher (Legendary only where chests can drop it)
+  if R.tal and R.tal.treasure > 0 and random() < 0.08 * R.tal.treasure then r = min(r + 1, (R.tier or 1) >= 3 and 5 or 4) end
+  local it = I.Roll(nil, r, random, R.profile)
   R.found[#R.found + 1] = it
   AddGold(R, floor(S.ELITE.chestGold * (tier or 1) * (R.goldMul or 1) + 0.5))
   if S.Sfx then S.Sfx("statsthump") end
@@ -935,7 +970,7 @@ local function UpdateZones(R, dt)
     else
       if z.t >= S.ZONE.fade and not R.god and (h.safe or 0) <= R.t and h.hp > 0 then
         local dx, dy = h.x - z.x, h.y - z.y
-        if dx * dx + dy * dy < z.r * z.r then h.hp = max(0, h.hp - z.dps * dt) end
+        if dx * dx + dy * dy < z.r * z.r then h.hp = max(0, h.hp - z.dps * (1 - 0.06 * (R.tal and R.tal.ward or 0)) * dt) end
       end
       i = i + 1
     end
