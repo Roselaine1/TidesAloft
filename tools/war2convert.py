@@ -782,6 +782,19 @@ def convert_sounds(root, arc):
         except Exception:  # noqa - some clips aren't plain PCM; the addon guesses
             return None
 
+    def ogg_length(path):
+        # length of an Ogg Vorbis file: the last page's granule position over the sample rate
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            i = data.find(b"\x01vorbis")
+            rate = struct.unpack("<I", data[i + 12:i + 16])[0]
+            j = data.rfind(b"OggS")
+            granule = struct.unpack("<q", data[j + 6:j + 14])[0]
+            return round(granule / float(rate), 2) if rate and granule > 0 else None
+        except Exception:  # noqa - the addon falls back to a fixed length
+            return None
+
     def work(job):
         src, name, music = job
         dur = None if music else duration(src)
@@ -791,10 +804,13 @@ def convert_sounds(root, arc):
             with open(p, "wb") as f:
                 f.write(src)
             src = p
-        ok = encode(ffmpeg, src, os.path.join(SOUND_DIR, fname), music)
+        out = os.path.join(SOUND_DIR, fname)
+        ok = encode(ffmpeg, src, out, music)
+        if ok and music:
+            dur = ogg_length(out)   # music needs its length so songs can follow one another
         return name, fname, ok, music, dur
 
-    sounds, music, durations = {}, {"human": [], "orc": []}, {}
+    sounds, music, durations, music_len = {}, {"human": [], "orc": []}, {}, {}
     done = 0
     with ThreadPoolExecutor(max_workers=max(2, (os.cpu_count() or 4))) as pool:
         for name, fname, ok, is_music, dur in pool.map(work, jobs):
@@ -809,6 +825,8 @@ def convert_sounds(root, arc):
                 if m:
                     music[m.group(1).lower()].append(path)
                 sounds[name] = path
+                if dur:
+                    music_len[path] = dur
             else:
                 key = name.replace("sounds/", "", 1)
                 sounds[key] = path
@@ -821,6 +839,7 @@ def convert_sounds(root, arc):
         f.write("TidesAloftData.sounds = %s\n" % lua(sounds))
         f.write("TidesAloftData.music = %s\n" % lua({k: v for k, v in music.items() if v}))
         f.write("TidesAloftData.durations = %s\n" % lua(durations))
+        f.write("TidesAloftData.musicLength = %s\n" % lua(music_len))
     log("Sounds: %d converted (%d battle music tracks)" % (len(sounds), len(music["human"]) + len(music["orc"])))
     return True
 

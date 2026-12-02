@@ -4927,6 +4927,10 @@ function S.Frame(dt)
   local mx = ((held.D or held.RIGHT) and 1 or 0) - ((held.A or held.LEFT) and 1 or 0)
   local my = ((held.S or held.DOWN) and 1 or 0) - ((held.W or held.UP) and 1 or 0)
   R.move.x, R.move.y = mx, my
+  -- music stops when the window closes; pick the playlist back up when it reopens
+  if not R.over and ns.MusicPlaying and not ns.MusicPlaying() and not DB().noMusic and ns.StartPlaylist then
+    ns.StartPlaylist(R.H.race)
+  end
   local ready = (R.dashCD or 0) <= 0
   if hud.dashReady ~= ready then
     hud.dashReady = ready
@@ -4974,6 +4978,7 @@ function S.Start(heroKind)
   for _, c in ipairs(lv.cards) do c.bg:Skin() end
   for _, b in ipairs({pause.resume, pause.abandon, ended.again, ended.menu}) do b:Skin() end
   ns.ShowScreen("surv")
+  if ns.StartPlaylist then ns.StartPlaylist(S.run.H.race) end   -- the hero's side's battle music, shuffled
 end
 
 function S.Pick(i)

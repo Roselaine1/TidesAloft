@@ -176,6 +176,40 @@ end
 -- music: WC2 tracks through WoW's music channel
 local playing
 local function MusicFile(name) return Files()["music/" .. name] end
+
+-- battle music plays as a shuffled playlist: WoW loops whatever PlayMusic is given and
+-- never says when a song ends, so each song is followed by the next after its length
+-- (measured by the converter; about three minutes when the data predates that)
+local listGen = 0
+local FALLBACK_LEN = 180
+function ns.StartPlaylist(race)
+  ns.StopMusic()
+  if DB().noMusic then return end
+  local m = TidesAloftData and TidesAloftData.music
+  local src = m and (m[race] or m.human or m.orc)
+  if not src or #src == 0 then return end
+  local lens = TidesAloftData.musicLength or {}
+  local list, i, last = {}, 0, nil
+  local function shuffle()
+    for k = 1, #src do list[k] = src[k] end
+    for k = #list, 2, -1 do local j = random(k); list[k], list[j] = list[j], list[k] end
+    if #list > 1 and list[1] == last then list[1], list[2] = list[2], list[1] end   -- no song twice in a row
+  end
+  listGen = listGen + 1
+  local my = listGen
+  local function nextSong()
+    if my ~= listGen or DB().noMusic then return end
+    i = i + 1
+    if i > #list or i == 1 then shuffle(); i = 1 end
+    last = list[i]
+    playing = last
+    PlayMusic(last)
+    if C_Timer and C_Timer.After then C_Timer.After((lens[last] or FALLBACK_LEN) + 0.5, nextSong) end
+  end
+  nextSong()
+end
+function ns.MusicPlaying() return playing ~= nil end
+
 function ns.StartMusic(G, which)
   ns.StopMusic()
   if DB().noMusic or not G then return end
@@ -186,14 +220,11 @@ function ns.StartMusic(G, which)
     f = MusicFile("Main Menu")
     if not f then return end
   elseif which then f = MusicFile(race .. " " .. which) end
-  if not f then
-    local m = TidesAloftData and TidesAloftData.music
-    local list = m and (m[race:lower()] or m.human or m.orc)
-    if list and #list > 0 then f = list[random(#list)] end
-  end
+  if not f then ns.StartPlaylist(race:lower()); return end
   if f then playing = f; PlayMusic(f) end
 end
 function ns.StopMusic()
+  listGen = listGen + 1   -- a pending "next song" from an old playlist does nothing
   if playing then StopMusic(); playing = nil end
 end
 function ns.MusicSetting()
