@@ -4578,7 +4578,10 @@ local function BuildScreens()
     ns.SURV.MouseMove(true)
   end)
   field:SetScript("OnMouseUp", function() held.mouse = nil end)
-  scr:SetScript("OnHide", function() wipe(held) end)
+  scr:SetScript("OnHide", function()
+    wipe(held)
+    if not (screens.town and screens.town:IsShown()) then ns.uiRaceOverride = nil end
+  end)
   function scr:Tick(dt) ns.SURV.Frame(dt) end
 
   -- hero pick
@@ -5486,7 +5489,10 @@ function ns.BuildTown()
 
   function town:Refresh() Refresh() end
   function town:Tick() if self.sig ~= (P().gold .. ":" .. #P().stash .. ":" .. #P().shop) then Refresh() end end
-  town:SetScript("OnHide", function() sel = nil end)
+  town:SetScript("OnHide", function()
+    sel = nil
+    if not (screens.surv and screens.surv:IsShown()) then ns.uiRaceOverride = nil end   -- menus and games use your own race setting again
+  end)
 
   ns.Debug.town = function()
     local buy = {}
