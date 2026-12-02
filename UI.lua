@@ -5611,6 +5611,11 @@ RefreshExtra = function(p)
   town.talentInfo:SetText(n3)
   town.talentHero:SetText("Talents: " .. (S.HEROES[hero] and S.HEROES[hero].name or hero))
   town.talentPoints:SetText(("Points: ~<%d~> free of %d"):format(S.PointsFree(p, hero), S.TalentPoints(p)))
+  local info = town.talentInfoPanel
+  local y = 10 + math.max(15, town.talentHero:Height()) + 4
+  town.talentPoints:SetPoint("TOPLEFT", info, "TOPLEFT", 400, -y)
+  y = y + math.max(15, town.talentPoints:Height()) + 6
+  town.talentNote:SetPoint("TOPLEFT", info, "TOPLEFT", 400, -y)
   -- heroes
   town.heroFaction = town.heroFaction or (S.HEROES[p.hero] and S.HEROES[p.hero].race) or "human"
   for f, b in pairs(town.factionBtns or {}) do b:SetDisabled(f == town.heroFaction) end
@@ -5693,12 +5698,14 @@ BuildPhase3 = function(st, Panel, Btn)
   end
   local info = Panel(tal, 12, 336, 616, 94, false, 0.75)
   town.talentName = NewText(info, "game"); town.talentName:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -10); town.talentName:SetColors(YELLOW)
-  town.talentDesc = NewText(info, "game"); town.talentDesc:SetWrap(420, "LEFT"); town.talentDesc:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -28)
-  town.talentInfo = NewText(info, "small"); town.talentInfo:SetWrap(420, "LEFT"); town.talentInfo:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -50)
-  town.talentHero = NewText(info, "game"); town.talentHero:SetWrap(160, "RIGHT"); town.talentHero:SetPoint("TOPLEFT", info, "TOPLEFT", 444, -10)
+  town.talentDesc = NewText(info, "game"); town.talentDesc:SetWrap(380, "LEFT"); town.talentDesc:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -28)
+  town.talentInfo = NewText(info, "small"); town.talentInfo:SetWrap(380, "LEFT"); town.talentInfo:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -50)
+  -- the right column: hero, points, note; each line sits under the one above, however it wraps
+  town.talentInfoPanel = info
+  town.talentHero = NewText(info, "game"); town.talentHero:SetWrap(204, "RIGHT"); town.talentHero:SetPoint("TOPLEFT", info, "TOPLEFT", 400, -10)
   town.talentHero:SetColors(YELLOW)
-  town.talentPoints = NewText(info, "game"); town.talentPoints:SetWrap(160, "RIGHT"); town.talentPoints:SetPoint("TOPLEFT", info, "TOPLEFT", 444, -30)
-  town.talentNote = NewText(info, "small"); town.talentNote:SetWrap(160, "RIGHT"); town.talentNote:SetPoint("TOPLEFT", info, "TOPLEFT", 444, -52)
+  town.talentPoints = NewText(info, "game"); town.talentPoints:SetWrap(204, "RIGHT"); town.talentPoints:SetPoint("TOPLEFT", info, "TOPLEFT", 400, -30)
+  town.talentNote = NewText(info, "small"); town.talentNote:SetWrap(204, "RIGHT"); town.talentNote:SetPoint("TOPLEFT", info, "TOPLEFT", 400, -52)
   town.talentNote:SetText("Win each tier with each hero, and finish challenges, for more points.")
   tal:SetScript("OnHide", function() town.talentMsg = nil; S.TalentVisitEnd(P()) end)
 
@@ -5990,7 +5997,7 @@ function ns.BuildTown()
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
             challengeRows = town.challengeRows, heroNote = town.heroNote,
-            resetUnlocks = town.resetUnlocks, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
+            resetUnlocks = town.resetUnlocks, factionBtns = town.factionBtns, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end
 
