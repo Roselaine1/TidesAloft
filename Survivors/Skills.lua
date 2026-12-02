@@ -92,7 +92,7 @@ K.fireball.fire = function(R, l)
   local h = R.hero
   local pool = NearestN(R, h.x, h.y, 10, 5)
   if #pool == 0 then return false end
-  for i = 1, (l >= 6 and 2 or 1) do
+  for i = 1, (l >= 6 and 2 or 1) + (R.projBonus or 0) do
     local t = pool[random(#pool)]
     S.ShootAt(R, t.x, t.y, 7, {dmg = Spell(R, 40 + 9 * (l - 1)), splash = (1.5 + 0.1 * (l - 1)) * (R.areaMul or 1), life = 1.8,
                                burstOnEnd = true, missile = "missile-fireball", radius = 0.3})
@@ -107,9 +107,12 @@ K.deathcoil.fire = function(R, l)
   local h = R.hero
   local pool = NearestN(R, h.x, h.y, 11, 3)
   if #pool == 0 then return false end
-  local t = pool[random(#pool)]
-  local s = S.ShootAt(R, t.x, t.y, 6, {dmg = Spell(R, 20 + 6 * (l - 1)), coil = true, pierce = 2 + floor(l / 2), life = 3,
-                                        missile = "missile-death-coil", radius = 0.35, home = t, rehome = true, turn = 5})
+  local s
+  for i = 1, 1 + (R.projBonus or 0) do   -- one coil, plus one per extra projectile, each after its own foe
+    local t = pool[(i - 1) % #pool + 1]
+    s = S.ShootAt(R, t.x, t.y, 6, {dmg = Spell(R, 20 + 6 * (l - 1)), coil = true, pierce = 2 + floor(l / 2), life = 3,
+                                   missile = "missile-death-coil", radius = 0.35, home = t, rehome = true, turn = 5}) or s
+  end
   Sfx("death coil")
   return s ~= nil
 end

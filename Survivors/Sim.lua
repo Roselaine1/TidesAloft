@@ -720,7 +720,7 @@ local function MoveEnemies(R, dt)
     local charging = false
     local stunned = e.stun and e.stun > 0
     if stunned then e.stun = e.stun - dt; charging = true end   -- a stunned foe does nothing
-    if stunned then
+    if stunned or e.harmless then
     elseif e.charge then
       e.charge = e.charge - dt
       charging = true
@@ -774,7 +774,7 @@ local function MoveEnemies(R, dt)
     -- attacks: contact for melee, missiles for ranged
     e.hitCD = e.hitCD - dt
     if e.atkT then e.atkT = e.atkT + dt; if e.atkT > e.atkLen then e.atkT = nil end end
-    if e.hitCD <= 0 and not charging then
+    if e.hitCD <= 0 and not charging and not e.harmless then   -- critters never attack
       if d2 < 1.0 and not e.ranged then
         e.hitCD = max(1.0, e.atkLen)
         e.atkT = 0

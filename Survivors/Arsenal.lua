@@ -135,18 +135,33 @@ K.flameshield.info = function(l) return ("%d flames, %d damage each pass"):forma
 K.flameshield.fire = function(R, l) FlameRing(R, 2 + floor(l / 3), 1.8 * (R.areaMul or 1), Spell(R, 6 + 2 * (l - 1))) end
 
 -- Polymorph: the toughest nearby foe (not an elite or boss) becomes a critter
-K.polymorph.cd = function(l) return 6 - 0.35 * (l - 1) end
-K.polymorph.info = function(l) return l >= 5 and "Two foes at a time" or "One foe at a time" end
+-- Warcraft II keeps one critter sprite per tileset; the arena is a summer field
+local critterUnit
+function S.Critter()
+  if not critterUnit then
+    local u = R_.units["unit-critter"]
+    if not u then return nil end
+    critterUnit = setmetatable({file = (u.files and (u.files.summer or select(2, next(u.files)))) or u.file}, {__index = u})
+  end
+  return critterUnit
+end
+-- the critter keeps its experience; it wanders, slow and harmless, until something kills it
+K.polymorph.cd = function(l) return 4 - 0.25 * (l - 1) end
+K.polymorph.info = function(l) local n = 1 + floor(l / 3); return ("%d foe%s into critters"):format(n, n > 1 and "s" or "") end
 K.polymorph.fire = function(R, l)
   local h = R.hero
-  local pool = S.NearestN(R, h.x, h.y, 8, 12)
+  local pool = S.NearestN(R, h.x, h.y, 9, 16)
   table.sort(pool, function(a, b) return a.maxhp > b.maxhp end)
-  local done = 0
+  local done, want = 0, 1 + floor(l / 3)
+  local critter = S.Critter()
   for _, e in ipairs(pool) do
-    if done >= (l >= 5 and 2 or 1) then break end
-    if not e.elite and not e.boss and not e.dead then
-      S.AddFx(R, {kind = "boom", x = e.x, y = e.y, life = 0.5, missile = "missile-normal-spell"})
-      S.Hurt(R, e, e.hp + 1e6)
+    if done >= want then break end
+    if not e.elite and not e.boss and not e.dead and not e.harmless then
+      S.AddFx(R, {kind = "boom", x = e.x, y = e.y, life = 0.6, missile = "missile-normal-spell"})
+      e.harmless = true
+      e.u, e.hp, e.maxhp = critter or e.u, 1, 1
+      e.ranged, e.charge, e.slamCD, e.stun = nil, nil, 1e9, nil
+      e.speed = e.speed * 0.4
       done = done + 1
     end
   end
