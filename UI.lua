@@ -2609,7 +2609,8 @@ local function BuildFrames()
     ns.StopMusic(); ns.StopBriefing()
     ns.RestoreVolumes()
     SetCur(nil)
-    if G and not G.over and G.w then DB().save = Snapshot() end
+    -- a Survivors or Hold the Line run pauses and is saved; else a campaign game is
+    if not (ns.PutAwayRuns and ns.PutAwayRuns()) and G and not G.over and G.w then DB().save = Snapshot(); DB().lastMode = "camp" end
   end)
   main:Hide()
   tinsert(UISpecialFrames, "TidesAloftFrame")
@@ -3590,6 +3591,11 @@ ns.Debug = {
 ---------------------------------------------------------------------------
 local onTaxi, openedByTaxi = false, false
 local function ShowGame()
+  -- a Survivors or Hold the Line run that was put away comes back first, paused
+  if (DB().lastMode == "surv" or DB().lastMode == "td") and ns.CanResumeRun and ns.CanResumeRun() then
+    main:Show()
+    if ns.ResumeRun() then return end
+  end
   if G and not G.over and G.w then main:Show(); HideScreens(); ns.MusicSetting(); ns.StartMusic(G)
   elseif DB().save then main:Show(); ns.ContinueSaved()
   else ns.ShowMenu() end
@@ -3634,7 +3640,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
     if main then ns.ApplyScale(); ns.SnapWindow() end
   elseif event == "PLAYER_LOGOUT" then
-    if G and not G.over and G.w then DB().save = Snapshot() end
+    if not (ns.PutAwayRuns and ns.PutAwayRuns()) and G and not G.over and G.w then DB().save = Snapshot() end
     ns.RestoreVolumes()
   elseif event ~= "ADDON_LOADED" and main then
     C_Timer.After(0.5, CheckTaxi)
@@ -5389,6 +5395,8 @@ end
 
 local function ShowEnd(R)
   if ended:IsShown() then return end
+  DB().survSave = nil
+  if DB().lastMode == "surv" then DB().lastMode = nil end
   lv:Hide(); pause:Hide()
   local win = R.over == "victory"
   -- bring the run home: all of it on a win, a quarter of the gold on a loss
@@ -5491,11 +5499,18 @@ function S.Frame(dt)
   elseif lv:IsShown() then lv:Hide(); lv.offer = nil end
 end
 
+local SetupRunScreen
 function S.Start(heroKind)
   local P = S.Profile and S.Profile()
   heroKind = heroKind or (P and P.hero) or "footman"
   if P then P.hero = heroKind end
   S.NewRun(heroKind, floor((GetTime and GetTime() or 0) * 1000) % 2147483647, P and S.EquippedList(P) or nil, P, P and P.tier or 1)
+  DB().survSave = nil
+  SetupRunScreen()
+end
+
+-- the hooks and the screen for the run in S.run (a new one, or one brought back)
+SetupRunScreen = function()
   S.Sfx = function(name, loud) if ns.PlaySoundGroup then ns.PlaySoundGroup(name, false, 0.1, nil, loud and 2 or 1) end end
   S.OnKill = function(_, e)
     if ns.PlaySoundGroup then
@@ -5533,6 +5548,41 @@ function S.Start(heroKind)
   if ns.StartPlaylist then ns.StartPlaylist(S.run.H.race) end   -- the hero's side's battle music, shuffled
 end
 
+-- the window closing (a flight landing, Esc, logging out): pause the run and save its progress.
+-- True when there was a run to keep.
+function S.PutAway()
+  local R = S.run
+  if not R or R.over then return false end
+  if pause and not pause:IsShown() then
+    S.SetMenuPause(R, true)
+    pause:Show()
+  end
+  DB().survSave = S.SaveRun(R)
+  DB().lastMode = "surv"
+  return true
+end
+function S.CanResume()
+  return (S.run and not S.run.over) or DB().survSave ~= nil
+end
+-- back to the run, paused: the one still in memory if there is one, else the saved one (field cleared)
+function S.Resume()
+  local R = S.run
+  if not (R and not R.over) then
+    R = S.LoadRun(DB().survSave, S.Profile and S.Profile())
+    if not R then DB().survSave = nil; return false end
+    S.run = R
+    SetupRunScreen()
+  else
+    ns.uiRaceOverride = R.H.race
+    ns.ShowScreen("surv")
+    if ns.StartPlaylist then ns.StartPlaylist(R.H.race) end
+  end
+  S.SetMenuPause(R, true)
+  for _, sl in ipairs(pause.sliders) do sl:Refresh() end
+  pause:Show()
+  return true
+end
+
 function S.Pick(i)
   local R = S.run
   if not R or not R.pending[1] or R.over then return end
@@ -5564,6 +5614,7 @@ end
 function S.Leave()
   ns.uiRaceOverride = nil
   S.run = nil
+  DB().survSave = nil
   ended:Hide()
   if ns.ShowTown then ns.ShowTown() else ns.ShowMenu() end
 end
@@ -6886,6 +6937,8 @@ end
 -- the end, the pause
 ---------------------------------------------------------------------------
 local function ShowEnd(R)
+  DB().tdSave = nil   -- over (or won: Endless saves again when it's put away)
+  if DB().lastMode == "td" then DB().lastMode = nil end
   local b = Best()
   b[R.map] = b[R.map] or {}
   local reached = R.cleared or 0
@@ -6905,6 +6958,8 @@ end
 
 local function Leave()
   TD.run = nil
+  DB().tdSave = nil
+  if DB().lastMode == "td" then DB().lastMode = nil end
   ns.uiRaceOverride = nil   -- the menus go back to your own side's stone
   ended:Hide(); pauseO:Hide()
   ns.ShowScreen("tdSetup")
@@ -7161,10 +7216,17 @@ end
 ---------------------------------------------------------------------------
 -- the run
 ---------------------------------------------------------------------------
+local SetupRunScreen
 function TD.Start(map, diff)
   map, diff = map or lastMap, diff or lastDiff
   lastMap, lastDiff = map, diff
   TD.run = TD.NewRun(floor((GetTime and GetTime() or 0) * 1000) % 2147483647, diff, map)
+  DB().tdSave = nil
+  SetupRunScreen()
+end
+
+-- the hooks and the screen for the run in TD.run (a new one, or one brought back)
+SetupRunScreen = function()
   sel, placing, toastT = nil, nil, nil
   TD.OnBoss = function(_, b)
     Toast(b.name .. " comes!", RED, 2.5)
@@ -7195,6 +7257,38 @@ function TD.Start(map, diff)
   ns.ShowScreen("td")
   RefreshPanel()
   if ns.StartPlaylist then ns.StartPlaylist(ns.uiRaceOverride) end
+end
+
+-- the window closing (a flight landing, Esc, logging out): pause the run and save it.
+-- Mid-wave the save is the wave's start. True when there was a run to keep.
+function TD.PutAway()
+  local R = TD.run
+  if not R or R.over then return false end
+  TogglePause(true)
+  DB().tdSave = TD.SaveState(R)
+  DB().lastMode = "td"
+  return true
+end
+function TD.CanResume()
+  return (TD.run and not TD.run.over) or DB().tdSave ~= nil
+end
+-- back to the run, paused: the one still in memory if there is one, else the saved one
+function TD.Resume()
+  local R = TD.run
+  if not (R and not R.over) then
+    R = TD.Restore(DB().tdSave)
+    if not R then DB().tdSave = nil; return false end
+    TD.run = R
+    lastMap, lastDiff = R.map, R.diff
+    SetupRunScreen()
+    if R.auto then panel.auto:SetLabel("Auto: on (A)") end
+  else
+    ns.uiRaceOverride = R.foeRace == "orc" and "human" or "orc"
+    ns.ShowScreen("td")
+    if ns.StartPlaylist then ns.StartPlaylist(ns.uiRaceOverride) end
+  end
+  TogglePause(true)
+  return true
 end
 
 -- Start Wave
@@ -7285,4 +7379,26 @@ function ns.BuildTD()
       click = FieldClick, place = StartPlacing, refresh = RefreshPanel}
   end
 end
+---------------------------------------------------------------------------
+-- putting a run away when the window closes, and bringing it back when it opens
+---------------------------------------------------------------------------
+-- the window closing: pause and save the Hold the Line or Survivors run on screen (true if there was one)
+function ns.PutAwayRuns()
+  if screens.td and screens.td:IsShown() then return TD.PutAway() end
+  if screens.surv and screens.surv:IsShown() and ns.SURV.PutAway then return ns.SURV.PutAway() end
+  return false
+end
+function ns.CanResumeRun()
+  local m = DB().lastMode
+  if m == "td" then return TD.CanResume() end
+  if m == "surv" then return ns.SURV.CanResume and ns.SURV.CanResume() end
+  return false
+end
+function ns.ResumeRun()
+  local m = DB().lastMode
+  if m == "td" then return TD.Resume() end
+  if m == "surv" then return ns.SURV.Resume and ns.SURV.Resume() end
+  return false
+end
+
 end)()

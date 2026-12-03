@@ -272,6 +272,7 @@ end
 ---------------------------------------------------------------------------
 function TD.StartWave(R)
   if R.over or (R.wave >= TD.LAST_WAVE and not R.endless) then return false end
+  R.checkpoint = TD.Checkpoint(R)   -- what a reload mid-wave goes back to
   local n = R.wave + 1
   R.wave = n
   local total = 0
@@ -514,6 +515,50 @@ function TD.Upgrade(R, tw, p)
   Muster(R, tw)
   Fold(R, tw)
   return true
+end
+
+-- a save of a run, as it stands between waves: plain data for the saved variables.
+-- Mid-wave, the save taken as the wave started is used, so a reload resumes at the start of that wave.
+local SAVE_SCALARS = {"seed", "diff", "map", "t", "gold", "lives", "wave", "kills", "earned", "cleared", "nextId", "laneTurn",
+                      "endless", "auto", "foeRace"}
+function TD.Checkpoint(R)
+  local s = {v = 1, towers = {}}
+  for _, k in ipairs(SAVE_SCALARS) do s[k] = R[k] end
+  for _, tw in ipairs(R.towers) do
+    s.towers[#s.towers + 1] = {line = tw.line, x = tw.x, y = tw.y, tiers = {tw.tiers[1], tw.tiers[2], tw.tiers[3], tw.tiers[4]},
+                               spent = tw.spent, target = tw.target, kills = tw.kills, hits = tw.hits, dealt = tw.dealt}
+  end
+  return s
+end
+-- is a wave on the field (or still to come in)?
+function TD.WaveRunning(R)
+  if not R or R.wave == 0 then return false end
+  if #R.queue > 0 then return true end
+  for _, n in pairs(R.alive) do if n > 0 then return true end end
+  return false
+end
+-- what to keep when the game is put away: the run as it stands if no wave is running, else the wave's start
+function TD.SaveState(R)
+  if not R or R.over then return nil end
+  if TD.WaveRunning(R) then return R.checkpoint end
+  return TD.Checkpoint(R)
+end
+function TD.Restore(s)
+  if type(s) ~= "table" or s.v ~= 1 or not TD.MAPS[s.map] then return nil end
+  local R = TD.NewRun(1, s.diff, s.map)
+  for _, k in ipairs(SAVE_SCALARS) do if s[k] ~= nil then R[k] = s[k] end end
+  for _, t in ipairs(s.towers or {}) do
+    if TD.TOWERS[t.line] and type(t.tiers) == "table" then
+      local tw = {line = t.line, tiers = {t.tiers[1] or 0, t.tiers[2] or 0, t.tiers[3] or 0, t.tiers[4] or 0}, spent = t.spent or 0,
+                  cd = 0, target = t.target or "first", hits = t.hits or 0, x = t.x, y = t.y, dir = 4, pt = {}, kills = t.kills or 0, dealt = t.dealt}
+      OwnStats(tw)
+      R.towers[#R.towers + 1] = tw
+    end
+  end
+  -- auras and footmen need every tower in place first
+  for _, tw in ipairs(R.towers) do Muster(R, tw) end
+  for _, tw in ipairs(R.towers) do Fold(R, tw) end
+  return R
 end
 
 function TD.Sell(R, tw)

@@ -205,6 +205,50 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   return R
 end
 
+-- a save of a run's progress for the saved variables: the hero, the time, the build, the haul.
+-- Not the field: enemies, shots and effects are dropped (a boss that was out comes back).
+local RUN_SKIP = {src = true, nCritFx = true, acc = true, paused = true, menuPaused = true, over = true, inQuake = true,
+                  sec = true, lastHurtBy = true, nRanged = true, recorded = true, banked = true, bankedGold = true}
+local RUN_TABLES = {"skills", "passives", "cds", "evolvedFrom", "counts", "found", "banished", "pending", "meter", "lust"}
+local function Plain(v, depth)
+  local t = type(v)
+  if t == "number" or t == "string" or t == "boolean" then return v end
+  if t ~= "table" or depth > 6 or getmetatable(v) then return nil end
+  local out = {}
+  for k, x in pairs(v) do
+    local kt = type(k)
+    if kt == "string" or kt == "number" then out[k] = Plain(x, depth + 1) end
+  end
+  return out
+end
+function S.SaveRun(R)
+  if not R or R.over then return nil end
+  local s = {v = 1, heroKind = R.heroKind, tier = R.tier, seed = R.seed, gearItems = Plain(R.gearItems, 0) or {},
+             hp = R.hero.hp, scalars = {}, tables = {}, bosses = {}}
+  for k, v in pairs(R) do
+    local t = type(v)
+    if (t == "number" or t == "string" or t == "boolean") and not RUN_SKIP[k] then s.scalars[k] = v end
+  end
+  for _, k in ipairs(RUN_TABLES) do if R[k] ~= nil then s.tables[k] = Plain(R[k], 0) end end
+  for _, e in ipairs(R.ents) do
+    if e.boss and not e.dead and e.boss ~= "final" then s.bosses[#s.bosses + 1] = e.boss end
+  end
+  return s
+end
+function S.LoadRun(s, P)
+  if type(s) ~= "table" or s.v ~= 1 or not S.HEROES[s.heroKind] then return nil end
+  local R = S.NewRun(s.heroKind, s.seed, s.gearItems, P, s.tier)
+  for k, v in pairs(s.scalars or {}) do
+    if not RUN_SKIP[k] and type(R[k]) ~= "table" and type(R[k]) ~= "function" then R[k] = v end
+  end
+  for _, k in ipairs(RUN_TABLES) do if type((s.tables or {})[k]) == "table" then R[k] = s.tables[k] end end
+  S.Recalc(R)
+  R.hero.hp = min(R.hero.maxhp, max(1, s.hp or R.hero.maxhp))
+  for _, b in ipairs(s.bosses or {}) do if b ~= "final" and type(S.BOSS[b]) == "table" then S.SpawnBoss(R, b) end end
+  if R.pending and R.pending[1] then R.paused = true end   -- a level-up choice that was waiting waits again
+  return R
+end
+
 ---------------------------------------------------------------------------
 -- enemies
 ---------------------------------------------------------------------------
