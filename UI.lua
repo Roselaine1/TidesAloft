@@ -4241,6 +4241,7 @@ local floor, min, max, sin = math.floor, math.min, math.max, math.sin
 local PICKUPS = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\pickups"
 local TELEGRAPH = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\telegraph"
 local SWING = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\swing"   -- swing0..swing5.tga
+local CRITTEX = "Interface\\AddOns\\TidesAloft\\Media\\Survivors\\crit"  -- a white starburst, tinted gold
 local SW, SH = 640, 480
 local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13}, other = {0.47, 1, 0.47}, evolve = {1, 0.5, 0}}
 -- summer light grass: the four solid tiles, and now and then one with a stone or mushrooms
@@ -4541,6 +4542,195 @@ local function BuildHUD(stage)
   hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:Hide()
 end
 
+---------------------------------------------------------------------------
+-- crits and the damage meter (Survivors only)
+---------------------------------------------------------------------------
+local CRITGOLD = {1, 0.82, 0.2}
+local METER_GOLD, METER_DIM, METER_WHITE = {0.97, 0.89, 0.13}, {0.6, 0.6, 0.6}, {1, 1, 1}
+local function ShortNum(n)
+  n = n or 0
+  if n >= 1e6 then return ("%.1fm"):format(n / 1e6) end
+  if n >= 1e4 then return ("%.0fk"):format(n / 1e3) end
+  if n >= 1e3 then return ("%.1fk"):format(n / 1e3) end
+  return tostring(floor(n + 0.5))
+end
+
+-- sections, in the order shown, and the colour of their bars
+local METER_CATS = {
+  {key = "weapon", name = "Weapons and skills", color = {0.75, 0.55, 0.3}},
+  {key = "spell",  name = "Spells",             color = {0.35, 0.5, 0.95}},
+  {key = "hero",   name = "Hero",               color = {0.85, 0.75, 0.35}},
+  {key = "item",   name = "Legendary items",    color = {0.9, 0.5, 0.15}},
+  {key = "tal",    name = "Talents",            color = {0.45, 0.8, 0.45}},
+  {key = "env",    name = "Enemy fire",         color = {0.6, 0.6, 0.6}},
+}
+local ITEM_ICON = {doomhammer = "icon-battle-axe2", flamecloak = "icon-flame-shield", gyro = "icon-gnomish-flying-machine",
+                   charge = "icon-dwarves", guldan = "icon-skeleton"}
+local PASSIVE_ICON = {commander = "icon-footman", unholy = "icon-skeleton"}
+-- short names so every row fits on one line
+local ITEM_SHORT = {gyro = "Battle Gyro", charge = "Demolition Charge", guldan = "Gul'dan's Skull", flamecloak = "Cloak of Flames"}
+
+-- a source key (see Sim.lua) -> section, name, icon
+local function MeterSource(R, src)
+  local kind, id = src:match("^(%a+):(.+)$")
+  if kind == "sk" then
+    local sk = S.SKILLS[id]
+    return (sk and sk.spell) and "spell" or "weapon", sk and sk.name or id, sk and sk.icon
+  elseif kind == "ab" then
+    local ab = S.ABILITIES and S.ABILITIES[id]
+    return "hero", ab and ab.name or id, R.H.icon
+  elseif kind == "hero" then
+    local pa = S.PASSIVE_INFO and S.PASSIVE_INFO[id]
+    return "hero", pa and pa.name or id, PASSIVE_ICON[id] or R.H.icon
+  elseif kind == "item" then
+    local u = S.ITEMS and S.ITEMS.UNIQUES[id]
+    return "item", ITEM_SHORT[id] or (u and u.name) or id, ITEM_ICON[id]
+  elseif kind == "tal" then
+    for _, t in ipairs(S.TALENTS or {}) do if t.id == id then return "tal", t.name, t.icon end end
+    return "tal", id, nil
+  elseif kind == "env" then
+    return "env", id == "catapult" and "Their catapults" or "Their blasts", "icon-catapult"
+  end
+  return "env", "Other", nil
+end
+
+local meter
+local METER_W, METER_ROW, METER_ROWS = 212, 13, 16
+local function MeterRow(parent, i)
+  local r = CreateFrame("Frame", nil, parent)
+  r:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -(22 + (i - 1) * METER_ROW))
+  r:SetSize(METER_W - 12, METER_ROW)
+  r.bar = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+  r.bar:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -1); r.bar:SetHeight(METER_ROW - 2)
+  r.icon = r:CreateTexture(nil, "ARTWORK")
+  r.icon:SetSize(16, 12); r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 1, 0)
+  r.name = NewText(r, "small"); r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 20, -2)
+  r.pct = NewText(r, "small"); r.pct:SetWrap(30, "RIGHT"); r.pct:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -2)
+  r.val = NewText(r, "small"); r.val:SetWrap(40, "RIGHT"); r.val:SetPoint("TOPRIGHT", r, "TOPRIGHT", -30, -2)
+  Hover(r, function(self)
+    local R = S.run
+    local m = self.src and R and R.meter and R.meter[self.src]
+    if not m then return end
+    local all = 0
+    for _, o in pairs(R.meter) do all = all + o.total end
+    local _, name = MeterSource(R, self.src)
+    local body = ("Damage this run ~<%s~> (%d%% of all)\nThe last 10 s ~<%s a second~>\nHits ~<%d~>, crits ~<%d~> (%d%%)\nBiggest hit ~<%s~>"):format(
+      ShortNum(m.total), all > 0 and floor(m.total / all * 100 + 0.5) or 0, ShortNum(S.MeterDPS(R, m)),
+      m.hits, m.crits, m.hits > 0 and floor(m.crits / m.hits * 100 + 0.5) or 0, ShortNum(m.max))
+    return name, nil, body
+  end)
+  r:Hide()
+  return r
+end
+
+local function BuildMeter(stage)
+  meter = CreateFrame("Frame", nil, stage)
+  meter:SetPoint("TOPLEFT", stage, "TOPLEFT", SW - METER_W - 4, -32)
+  meter:SetSize(METER_W, 40)
+  meter:SetFrameLevel(stage:GetFrameLevel() + 11)
+  meter.bg = meter:CreateTexture(nil, "BACKGROUND")
+  meter.bg:SetAllPoints(); meter.bg:SetColorTexture(0, 0, 0, 0.55)
+  meter.edge = meter:CreateTexture(nil, "BORDER")
+  meter.edge:SetPoint("TOPLEFT", meter, "TOPLEFT", 0, 0); meter.edge:SetPoint("TOPRIGHT", meter, "TOPRIGHT", 0, 0)
+  meter.edge:SetHeight(1); meter.edge:SetColorTexture(0.97, 0.89, 0.13, 0.6)
+  meter.title = NewText(meter, "game"); meter.title:SetPoint("TOPLEFT", meter, "TOPLEFT", 6, -5)
+  meter.title:SetColors(METER_GOLD); meter.title:SetText("Damage a second")
+  meter.total = NewText(meter, "game"); meter.total:SetWrap(80, "RIGHT"); meter.total:SetPoint("TOPRIGHT", meter, "TOPRIGHT", -6, -5)
+  meter.total:SetColors(METER_GOLD)
+  meter.rows = {}
+  for i = 1, METER_ROWS do meter.rows[i] = MeterRow(meter, i) end
+  meter.foot = NewText(meter, "small"); meter.foot:SetColors(METER_DIM)
+  meter.empty = NewText(meter, "small"); meter.empty:SetColors(METER_DIM)
+  meter.empty:SetPoint("TOPLEFT", meter, "TOPLEFT", 6, -24); meter.empty:SetText("No damage yet.  (M hides this)")
+  meter:SetShown(not DB().survMeterOff)
+end
+
+local meterAcc = 1
+local function DrawMeter(R, dt, force)
+  if not meter or not meter:IsShown() then return end
+  meterAcc = meterAcc + (dt or 0)
+  if meterAcc < 0.5 and not force then return end
+  meterAcc = 0
+  local M = R.meter or {}
+  -- group the sources by section, busiest first; the section line carries its own total
+  local cats, all, allDps, crits, hits = {}, 0, 0, 0, 0
+  for src, m in pairs(M) do
+    if m.total > 0 then
+      local cat, name, icon = MeterSource(R, src)
+      local dps = S.MeterDPS(R, m)
+      cats[cat] = cats[cat] or {total = 0, dps = 0, list = {}}
+      local c = cats[cat]
+      c.total, c.dps = c.total + m.total, c.dps + dps
+      c.list[#c.list + 1] = {src = src, name = name, icon = icon, total = m.total, dps = dps}
+      all, allDps, crits, hits = all + m.total, allDps + dps, crits + m.crits, hits + m.hits
+    end
+  end
+  local lines = {}
+  for _, def in ipairs(METER_CATS) do
+    local c = cats[def.key]
+    if c then
+      table.sort(c.list, function(a, b) if a.dps ~= b.dps then return a.dps > b.dps end return a.total > b.total end)
+      lines[#lines + 1] = {head = true, name = def.name, dps = c.dps, total = c.total, color = def.color}
+      for _, e in ipairs(c.list) do e.color = def.color; lines[#lines + 1] = e end
+    end
+  end
+  -- too many lines: the smallest sources go first (a section line stays while it has any)
+  while #lines > METER_ROWS do
+    local worst, wi
+    for i, l in ipairs(lines) do if not l.head and (not worst or l.total < worst.total) then worst, wi = l, i end end
+    if not wi then break end
+    table.remove(lines, wi)
+    for i = #lines, 1, -1 do
+      if lines[i].head and (not lines[i + 1] or lines[i + 1].head) then table.remove(lines, i) end
+    end
+  end
+  local top = 0
+  for _, l in ipairs(lines) do if not l.head and l.dps > top then top = l.dps end end
+  meter.total:SetText(ShortNum(allDps))
+  local sp = IconSprite()
+  for i = 1, METER_ROWS do
+    local r, l = meter.rows[i], lines[i]
+    if l then
+      r.src = not l.head and l.src or nil
+      r.name:SetColors(l.head and METER_GOLD or METER_WHITE)
+      r.val:SetColors(l.head and METER_GOLD or METER_WHITE)
+      r.pct:SetColors(l.head and METER_GOLD or METER_DIM)
+      if l.head then
+        r.icon:Hide()
+        r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 1, -2)
+        r.bar:SetWidth(1); r.bar:SetColorTexture(0, 0, 0, 0)
+      else
+        if sp and l.icon and IconIdx(l.icon) then SetFrame(r.icon, sp, IconIdx(l.icon), false); r.icon:Show() else r.icon:Hide() end
+        r.name:SetPoint("TOPLEFT", r, "TOPLEFT", 20, -2)
+        local c = l.color
+        r.bar:SetColorTexture(c[1], c[2], c[3], 0.45)
+        r.bar:SetWidth(max(1, (METER_W - 12) * (top > 0 and l.dps / top or 0)))
+      end
+      r.name:SetWrap(l.head and 124 or 108)
+      r.name:SetText(l.name)
+      r.val:SetText(ShortNum(l.dps))
+      r.pct:SetText(all > 0 and (floor(l.total / all * 100 + 0.5) .. "%") or "")
+      r:Show()
+    else
+      r.src = nil
+      r:Hide()
+    end
+  end
+  local n = #lines
+  if n == 0 then meter.empty:Show() else meter.empty:Hide() end
+  local h = 24 + max(1, n) * METER_ROW + 16
+  meter.foot:SetPoint("TOPLEFT", meter, "TOPLEFT", 6, -(h - 13))
+  meter.foot:SetText(n == 0 and "" or ("Total %s  ·  crits %d%%  ·  M hides"):format(ShortNum(all), hits > 0 and floor(crits / hits * 100 + 0.5) or 0))
+  meter:SetHeight(h)
+end
+
+local function ToggleMeter()
+  local on = not meter:IsShown()
+  meter:SetShown(on)
+  DB().survMeterOff = not on or nil
+  if on and S.run then DrawMeter(S.run, 0, true) end
+end
+
 local function BuildLevelUp(stage)
   lv = CreateFrame("Frame", nil, stage)
   lv:SetAllPoints(stage)
@@ -4640,7 +4830,20 @@ local function BuildScreens()
   field.swing = NewPool(actors, "OVERLAY", -3)   -- melee sweeps and shockwaves, under the missiles
   field.bars = NewPool(actors, "OVERLAY", 2)     -- bar backings
   field.barsFg = NewPool(actors, "OVERLAY", 4)   -- bar fills, always above their backing
+  field.crit = NewPool(actors, "OVERLAY", 6)     -- crit bursts, over everything else on the field
+  -- crit numbers sit on their own frame, above the units and the bursts
+  local numLayer = CreateFrame("Frame", nil, field)
+  numLayer:SetAllPoints(field)
+  numLayer:SetFrameLevel(field:GetFrameLevel() + 3)
+  field.nums = {}
+  for i = 1, 12 do
+    local t = NewText(numLayer, "game", "OVERLAY")
+    t:SetColors(CRITGOLD)
+    t:Hide()
+    field.nums[i] = t
+  end
   BuildHUD(scr.stage)
+  BuildMeter(scr.stage)
   BuildLevelUp(scr.stage)
   BuildTip(scr.stage)
   pause = Overlay(scr.stage, 340, 200)
@@ -4836,9 +5039,10 @@ local function DrawEnt(e, color, top)
   local sub = top and 6 or max(-7, min(5, floor(py / SH * 13) - 7))
   if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); m:SetDrawLayer("ARTWORK", sub + 1); t.sub = sub end
   if m.vc ~= color then m:SetVertexColor(color[1], color[2], color[3]); m.vc = color end
-  local fl = e.flash and "f" or (e.elite and "e" or "")
+  local fl = (e.critT and not e.dead) and "c" or (e.flash and "f" or (e.elite and "e" or ""))
   if t.fl ~= fl then
-    if fl == "f" then t:SetVertexColor(1, 0.45, 0.45)
+    if fl == "c" then t:SetVertexColor(1, 0.95, 0.35)   -- a crit lights the foe up gold
+    elseif fl == "f" then t:SetVertexColor(1, 0.45, 0.45)
     elseif fl == "e" then t:SetVertexColor(1, 0.82, 0.3)   -- elites shine gold
     else t:SetVertexColor(1, 1, 1) end
     t.fl = fl
@@ -4991,9 +5195,65 @@ local function DrawWorld(R)
       local c = f.color or {1, 1, 1}
       t:SetVertexColor(c[1], c[2], c[3]); t:SetAlpha(0.85 * alpha)
       Place(t, f.x * 32 - camX, f.y * 32 - camY)
+    elseif f.kind == "crit" and f.t < 0.3 then
+      -- the crit's impact: a gold star snaps out over the foe and shrinks away, a ring spreads under it
+      local q = f.t / 0.3
+      local px, py = f.x * 32 - camX, f.y * 32 - camY + 13
+      local b = Use(field.crit)
+      if b.path ~= CRITTEX then b:SetTexture(CRITTEX, nil, nil, "LINEAR"); b.path = CRITTEX end
+      local size = (f.big and 60 or 42) * (q < 0.2 and (0.5 + 2.5 * q) or (1 - 0.55 * (q - 0.2) / 0.8))
+      b:SetSize(size, size)
+      b:SetVertexColor(1, 0.86, 0.3); b:SetAlpha(1 - 0.6 * q)
+      if b.SetRotation then b:SetRotation((f.n % 8) * 0.1) end
+      Place(b, px, py)
+      local r = Use(field.swing)
+      local path = SWING .. 5
+      if r.path ~= path then r:SetTexture(path, nil, nil, "LINEAR"); r.path = path end
+      local rs = (f.big and 80 or 56) * (0.3 + 0.7 * q)
+      r:SetSize(rs, rs)
+      if r.SetRotation then r:SetRotation(0) end
+      r:SetVertexColor(1, 0.8, 0.25); r:SetAlpha(0.9 * (1 - q))
+      Place(r, px, py)
     end
   end
   Finish(field.swing)
+  Finish(field.crit)
+  -- crit numbers rise from the foe, gold; a blow that took half a foe's health or more gets a bigger "!"
+  local ni, nums = 0, field.nums
+  local placed = {}
+  for i = 1, #R.fx do
+    local f = R.fx[i]
+    -- crits that land together on one spot (a sweep through a packed crowd) show one number, not a pile
+    local crowded = false
+    if f.kind == "crit" then
+      for _, o in ipairs(placed) do
+        if math.abs(o.t - f.t) < 0.06 and (o.x - f.x) ^ 2 + (o.y - f.y) ^ 2 < 0.8 then crowded = true; break end
+      end
+      if not crowded then placed[#placed + 1] = f end
+    end
+    if f.kind == "crit" and not crowded and ni < #nums then
+      ni = ni + 1
+      local t = nums[ni]
+      if t.fx ~= f then
+        t.fx = f
+        local font = f.big and "large" or "game"
+        if t:GetFont() ~= font then t:SetFont(font) end
+        t:SetText(ShortNum(f.n) .. (f.big and "!" or ""))
+        -- a sweep that crits a packed crowd: stagger the numbers so they don't print over each other
+        t.jx, t.jy = ((ni * 7 + f.n) % 5 - 2) * 7, (ni % 3) * 6
+      end
+      local k = f.t / f.life
+      local rise = (k < 0.12 and k / 0.12 * 14 or 14 + 12 * (k - 0.12) / 0.88)
+      local x, y = f.x * 32 - camX - t:Width() / 2 + (t.jx or 0), f.y * 32 - camY - rise - (t.jy or 0)
+      if t.nx ~= floor(x) or t.ny ~= floor(y) then
+        t.nx, t.ny = floor(x), floor(y)
+        t:SetPoint("TOPLEFT", field, "TOPLEFT", t.nx, -t.ny)
+      end
+      t.f:SetAlpha(k > 0.6 and (1 - k) / 0.4 or 1)
+      t:Show()
+    end
+  end
+  for i = ni + 1, #nums do if nums[i].fx then nums[i].fx = nil; nums[i]:Hide() end end
   if R.moveTarget and R.moveTarget.mark and (GetTime and GetTime() or 0) - R.moveTarget.mark < 0.6 then
     DrawMissile("missile-green-cross", R.moveTarget.x, R.moveTarget.y, 0, 1, (GetTime and GetTime() or 0) - R.moveTarget.mark)
   end
@@ -5225,6 +5485,7 @@ function S.Frame(dt)
   end
   DrawWorld(R)
   DrawHUD(R, dt)
+  DrawMeter(R, dt)
   if R.over then ShowEnd(R)
   elseif R.pending[1] then FillCards(R); if not lv:IsShown() then lv:Show() end
   elseif lv:IsShown() then lv:Hide(); lv.offer = nil end
@@ -5328,6 +5589,7 @@ function S.Key(key, down)
     if key == "ESCAPE" or key == "ENTER" then ended.menu.fn(); return true end
     return true
   end
+  if key == "M" then ToggleMeter(); return true end
   if key == "ESCAPE" then S.TogglePause(); return true end
   if key == "SPACE" and not pause:IsShown() and not R.pending[1] then
     -- the hero's own ability, aimed where you're walking with the keys, else at the cursor, else ahead
@@ -5374,7 +5636,7 @@ function ns.BuildSurvivors()
   if ns.BuildTown then ns.BuildTown() end
   if ns.BuildTD then ns.BuildTD() end
   ns.Debug.surv = function()
-    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, hud = hud, field = field, tip = tip}
+    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, hud = hud, field = field, tip = tip, meter = meter}
   end
   ns.Debug.screens = function() return screens end
 end

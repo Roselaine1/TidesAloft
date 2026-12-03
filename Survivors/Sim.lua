@@ -263,22 +263,73 @@ end
 
 local function AddFx(R, fx)
   local F = R.fx
-  if #F >= 64 then table.remove(F, 1) end
+  if #F >= 64 then
+    local old = table.remove(F, 1)
+    if old.kind == "crit" then R.nCritFx = (R.nCritFx or 1) - 1 end
+  end
   fx.t = 0
   F[#F + 1] = fx
   return fx
 end
 S.AddFx = AddFx
 
-function S.Hurt(R, e, dmg)
+-- the damage meter: what each source has done this run, and over the last 10 seconds
+-- (sources: "sk:<skill>", "ab:<ability>", "hero:<passive>", "item:<legendary>", "tal:<talent>", "other")
+S.METER_WINDOW = 10
+local function NewMeter(R)
+  return {total = 0, hits = 0, crits = 0, max = 0, bt = {}, bd = {}, first = R.t, sec = floor(R.t), cur = 0}
+end
+-- a source's running second goes into its 10-second ring when the clock moves on
+local function RollMeter(m, sec)
+  local k = m.sec % S.METER_WINDOW + 1
+  m.bt[k], m.bd[k] = m.sec, m.cur
+  m.sec, m.cur = sec, 0
+end
+-- damage a second from one source over the last 10 seconds (or since it first hit, if sooner)
+function S.MeterDPS(R, m)
+  local sec = floor(R.t)
+  if not m.sec then m.sec, m.cur = sec, 0 end
+  if m.sec ~= sec then RollMeter(m, sec) end
+  local sum = m.cur
+  for k = 1, S.METER_WINDOW do
+    local t = m.bt[k]
+    if t and t ~= sec and sec - t < S.METER_WINDOW then sum = sum + m.bd[k] end
+  end
+  return sum / max(1, min(S.METER_WINDOW, R.t - m.first))
+end
+
+function S.Hurt(R, e, dmg, src)
   if e.dead then return end
   local tal = R.tal
+  local crit = false
   if tal then
     if tal.execute > 0 and e.hp < e.maxhp * 0.3 then dmg = dmg * (1 + 0.08 * tal.execute) end
     if tal.slayer > 0 and (e.elite or e.boss) then dmg = dmg * (1 + 0.08 * tal.slayer) end
-    if (R.crit or 0) > 0 and random() < R.crit then dmg = dmg * (R.critMul or 2); e.crit = true end
+    if (R.crit or 0) > 0 and random() < R.crit then dmg = dmg * (R.critMul or 2); e.crit = true; crit = true end
   end
+  src = src or R.src or "other"
   if S.ArsenalHit then dmg = S.ArsenalHit(R, e, dmg) end
+  -- the meter: only the health it takes counts (an overkill doesn't pad it). Kept inline: this runs every hit.
+  local M = R.meter
+  if not M then M = {}; R.meter = M end
+  local m = M[src]
+  if not m then m = NewMeter(R); M[src] = m end
+  local taken = dmg < e.hp and dmg or (e.hp > 0 and e.hp or 0)
+  m.total, m.hits = m.total + taken, m.hits + 1
+  if taken > m.max then m.max = taken end
+  if crit then m.crits = m.crits + 1 end
+  local sec = R.sec or floor(R.t)
+  if m.sec ~= sec then RollMeter(m, sec) end
+  m.cur = m.cur + taken
+  if crit then
+    -- the crit's impact: a burst and a number on the foe (the screen draws them; capped so a crowd can't flood it)
+    e.critT = 0.18
+    R.nCritFx = R.nCritFx or 0
+    if R.nCritFx < 12 then
+      R.nCritFx = R.nCritFx + 1
+      AddFx(R, {kind = "crit", x = e.x, y = e.y - 0.4, life = 0.75, n = floor(dmg + 0.5), big = e.hp > 0 and dmg >= e.maxhp * 0.5})
+    end
+  end
   e.hp = e.hp - dmg
   e.flash = 0.12
   if e.hp <= 0 then
@@ -338,13 +389,14 @@ function S.Shot(R, s)
   s.life = s.life or 2
   s.hit = s.hit or {}
   s.age = 0
+  s.src = s.src or R.src
   R.shots[#R.shots + 1] = s
   return s
 end
 
 local function Explode(R, s)
   local r = s.splash
-  ForNear(R, s.x, s.y, r + 0.4, function(e) S.Hurt(R, e, s.dmg) end)
+  ForNear(R, s.x, s.y, r + 0.4, function(e) S.Hurt(R, e, s.dmg, s.src) end)
   if S.Sfx then S.Sfx("fireball hit") end
   AddFx(R, {kind = "boom", x = s.x, y = s.y, life = 0.6, missile = s.boom or "missile-explosion", r = r})
 end
@@ -395,7 +447,7 @@ local function UpdateShot(R, s, dt)
     local now = R.t
     ForNear(R, s.x, s.y, s.radius + 0.35, function(e)
       local nt = s.hit[e]
-      if not nt or now >= nt then s.hit[e] = now + s.tick; S.Hurt(R, e, s.dmg) end
+      if not nt or now >= nt then s.hit[e] = now + s.tick; S.Hurt(R, e, s.dmg, s.src) end
     end)
     return true
   end
@@ -403,7 +455,7 @@ local function UpdateShot(R, s, dt)
     if s.hit[e] then return end
     if s.splash then Explode(R, s); alive = false; return true end
     s.hit[e] = true
-    S.Hurt(R, e, S.ShotDamage(R, s, e))
+    S.Hurt(R, e, S.ShotDamage(R, s, e), s.src)
     if s.bounce and s.bounce > 0 then
       s.bounce = s.bounce - 1
       if s.ricochet then s.dmg = s.dmg * 1.15 end
@@ -457,7 +509,7 @@ end
 -- marked blasts: a circle fills on the ground, then it goes off
 ---------------------------------------------------------------------------
 function S.Danger(R, x, y, r, delay, heroDmg, foeDmg, kind)
-  local d = {x = Clamp(x), y = Clamp(y), r = r, t = 0, delay = delay, heroDmg = heroDmg or 0, foeDmg = foeDmg or 0, kind = kind}
+  local d = {x = Clamp(x), y = Clamp(y), r = r, t = 0, delay = delay, heroDmg = heroDmg or 0, foeDmg = foeDmg or 0, kind = kind, src = R.src or ("env:" .. (kind or "blast"))}
   R.dangers[#R.dangers + 1] = d
   return d
 end
@@ -466,7 +518,7 @@ local function Blast(R, d)
   local h = R.hero
   local dx, dy = h.x - d.x, h.y - d.y
   if d.heroDmg > 0 and dx * dx + dy * dy < (d.r + 0.25) ^ 2 then S.HurtHero(R, d.heroDmg * (1 - 0.06 * (R.tal and R.tal.ward or 0)), d.kind) end
-  if d.foeDmg > 0 then ForNear(R, d.x, d.y, d.r + 0.3, function(e) S.Hurt(R, e, d.foeDmg) end) end
+  if d.foeDmg > 0 then ForNear(R, d.x, d.y, d.r + 0.3, function(e) S.Hurt(R, e, d.foeDmg, d.src) end) end
   AddFx(R, {kind = "boom", x = d.x, y = d.y, life = 0.6, missile = "missile-explosion", r = d.r})
   if d.r > 1.3 then
     AddFx(R, {kind = "boom", x = d.x + d.r * 0.45, y = d.y - d.r * 0.3, life = 0.6, missile = "missile-explosion"})
@@ -541,7 +593,7 @@ function S.DashMove(R, dx, dy, dist, time, safe, onStep, onEnd)
   if S.ArsenalDash then S.ArsenalDash(R, h.x, h.y) end   -- a Demolition Charge stays where the dash began
   local v = dist / time
   h.dashT, h.dvx, h.dvy = time, dx / d * v, dy / d * v
-  h.dashStep, h.dashEnd = onStep, onEnd
+  h.dashStep, h.dashEnd, h.dashSrc = onStep, onEnd, R.src
   h.dir = Facing(dx, dy, h.dir)
   h.safe = max(h.safe or 0, R.t + (safe or time))
   R.moveTarget = nil
@@ -771,6 +823,7 @@ local function MoveEnemies(R, dt)
     end
     if e.moving then e.animT = e.animT + dt end
     if e.flash then e.flash = e.flash - dt; if e.flash <= 0 then e.flash = nil end end
+    if e.critT then e.critT = e.critT - dt; if e.critT <= 0 then e.critT = nil end end
     -- attacks: contact for melee, missiles for ranged
     e.hitCD = e.hitCD - dt
     if e.atkT then e.atkT = e.atkT + dt; if e.atkT > e.atkLen then e.atkT = nil end end
@@ -780,7 +833,7 @@ local function MoveEnemies(R, dt)
         e.atkT = 0
         local before = h.hp
         S.HurtHero(R, WCDamage(e.u.dmg, e.u.pierce, h.armor), e.kind)
-        if R.tal and R.tal.thorns > 0 and h.hp < before then S.Hurt(R, e, 6 * R.tal.thorns) end
+        if R.tal and R.tal.thorns > 0 and h.hp < before then S.Hurt(R, e, 6 * R.tal.thorns, "tal:thorns") end
       elseif e.ranged and d < e.range + 0.5 then
         e.hitCD = max(2.6, e.atkLen) + random() * 1.0   -- ranged foes harass; they don't out-damage the crowd
         e.atkT = 0
@@ -804,13 +857,16 @@ local function MoveHero(R, dt)
     h.x, h.y = Clamp(h.x + h.dvx * dt), Clamp(h.y + h.dvy * dt)
     h.animT = h.animT + dt
     h.moving = true
+    R.src = h.dashSrc
     if h.dashStep then h.dashStep(R) end
     if h.dashT <= 1e-6 then   -- (0.35 s in 0.05 s steps leaves a rounding crumb)
       h.dashT = nil
       local e = h.dashEnd
       h.dashStep, h.dashEnd = nil, nil
       if e then e(R) end
+      h.dashSrc = nil
     end
+    R.src = nil
     if R.regen > 0 then S.Heal(R, R.regen * dt) end
     return
   end
@@ -969,7 +1025,9 @@ local function UpdateSkills(R, dt)
     if sk.fire then
       cds[id] = (cds[id] or 0) - dt
       if cds[id] <= 0 then
+        R.src = "sk:" .. id
         local ok = sk.fire(R, lv)
+        R.src = nil
         cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul * ((sk.spell and R.H.passive == "twoheads") and 0.8 or 1)
       end
     end
@@ -1013,6 +1071,7 @@ local function Step(R, dt)
   for i = 1, #R.ents do local e = R.ents[i]; e.ox, e.oy = e.x, e.y end
   for i = 1, #R.shots do local s = R.shots[i]; s.ox, s.oy = s.x, s.y end
   R.t = R.t + dt
+  R.sec = floor(R.t)   -- the damage meter's clock
   if R.t >= (R.nextElite or 1e9) then
     R.nextElite = R.nextElite + S.ELITE.gap
     S.SpawnElite(R)
@@ -1055,7 +1114,10 @@ local function Step(R, dt)
   while i <= #F do
     local f = F[i]
     f.t = f.t + dt
-    if f.t >= f.life then table.remove(F, i) else i = i + 1 end
+    if f.t >= f.life then
+      if f.kind == "crit" then R.nCritFx = (R.nCritFx or 1) - 1 end
+      table.remove(F, i)
+    else i = i + 1 end
   end
 end
 

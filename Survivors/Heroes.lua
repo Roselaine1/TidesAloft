@@ -38,7 +38,7 @@ function S.HeroTick(R, dt)
   end
   if p == "commander" then   -- Lothar: a footman answers the call every 20 s
     R.cmdT = (R.cmdT or 5) - dt
-    if R.cmdT <= 0 then R.cmdT = 20; S.AddAlly(R, "unit-footman", 15, {kind = "footman", dmg = 10 + R.level}) end
+    if R.cmdT <= 0 then R.cmdT = 20; S.AddAlly(R, "unit-footman", 15, {kind = "footman", dmg = 10 + R.level, src = "hero:commander"}) end
   end
   if R.stormT then   -- Korgath's bladestorm: spin, cutting everything close
     R.stormT = R.stormT - dt
@@ -46,7 +46,7 @@ function S.HeroTick(R, dt)
     if R.stormTick <= 0 then
       R.stormTick = 0.25
       local dmg = (24 + 3 * R.level) * R.dmgMul
-      S.ForNear(R, h.x, h.y, 1.8 * (R.areaMul or 1), function(e) S.Hurt(R, e, dmg) end)
+      S.ForNear(R, h.x, h.y, 1.8 * (R.areaMul or 1), function(e) S.Hurt(R, e, dmg, "ab:" .. R.H.ability) end)
       S.AddFx(R, {kind = "boom", x = h.x, y = h.y, life = 0.3, missile = "missile-whirlwind"})
       S.Swing(R, h.x, h.y, R.t * 9, 1.8 * (R.areaMul or 1) + 0.2, 3, 0.25, {1, 0.9, 0.7})
     end
@@ -78,7 +78,7 @@ function S.HeroTick(R, dt)
           S.AllyBlast(R, a)
         elseif d <= 1.0 and a.hitCD <= 0 then
           a.hitCD, a.atkT = 1.0, 0
-          S.Hurt(R, t, (a.dmg or (8 + R.level)) * R.dmgMul)
+          S.Hurt(R, t, (a.dmg or (8 + R.level)) * R.dmgMul, a.src)
         end
       end
       if a.atkT then a.atkT = a.atkT + dt; if a.atkT > 0.6 then a.atkT = nil end end
@@ -120,7 +120,7 @@ function S.HeroKill(R, e)
     R.raise = (R.raise or 0) + 1
     if R.raise >= 25 then
       R.raise = 0
-      S.RaiseSkeleton(R)
+      S.RaiseSkeleton(R, "hero:unholy")
     end
   end
 end
@@ -272,7 +272,10 @@ function S.Ability(R, tx, ty)
   if R.over or R.paused or (R.abilityCD or 0) > 0 then return false end
   local ab = AB[R.H.ability]
   if not ab then return false end
-  if ab.use(R, tx, ty) == false then return false end
+  R.src = "ab:" .. R.H.ability
+  local ok = ab.use(R, tx, ty)
+  R.src = nil
+  if ok == false then return false end
   R.abilityCD = ab.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0))
   return true
 end

@@ -21,22 +21,22 @@ function S.AddAlly(R, unitKey, life, opts)
   local a = random() * 2 * PI
   local x, y = h.x + cos(a), h.y + sin(a)
   local al = {x = x, y = y, ox = x, oy = y, dir = 4, animT = 0, life = life, hitCD = 0.5, u = R_.units[unitKey],
-              kind = (opts and opts.kind) or "ally", ally = true}
+              kind = (opts and opts.kind) or "ally", ally = true, src = R.src}
   if opts then for k, v in pairs(opts) do al[k] = v end end
   R.allies[#R.allies + 1] = al
   return al
 end
 
-function S.RaiseSkeleton(R)
+function S.RaiseSkeleton(R, src)
   local h = R.hero
-  local al = S.AddAlly(R, "unit-skeleton", 15, {kind = "skeleton"})
+  local al = S.AddAlly(R, "unit-skeleton", 15, {kind = "skeleton", src = src})
   S.AddFx(R, {kind = "boom", x = al.x, y = al.y, life = 0.6, missile = "missile-death-and-decay"})
   return al
 end
 
 -- a sapper reached its foe: the blast
 function S.AllyBlast(R, a)
-  S.ForNear(R, a.x, a.y, a.radius or 1.8, function(e) S.Hurt(R, e, a.bomb) end)
+  S.ForNear(R, a.x, a.y, a.radius or 1.8, function(e) S.Hurt(R, e, a.bomb, a.src) end)
   S.AddFx(R, {kind = "boom", x = a.x, y = a.y, life = 0.6, missile = "missile-explosion"})
   Sfx("explosion")
   a.life = 0
@@ -258,7 +258,7 @@ function S.ArsenalTick(R, dt)
       local t = S.Nearest(R, gx, gy, 8)
       if t then
         S.Shot(R, {x = gx, y = gy, vx = (t.x - gx), vy = (t.y - gy), dmg = Dmg(R, 12 + 2 * R.level), life = 1.0,
-                   missile = "missile-small-cannon", radius = 0.3})
+                   missile = "missile-small-cannon", radius = 0.3, src = "item:gyro"})
         local s = R.shots[#R.shots]
         local d = sqrt(s.vx * s.vx + s.vy * s.vy)
         if d > 0 then s.vx, s.vy = s.vx / d * 10, s.vy / d * 10 end
@@ -267,7 +267,12 @@ function S.ArsenalTick(R, dt)
   end
   if U.flamecloak then
     R.cloakT = (R.cloakT or 0) - dt
-    if R.cloakT <= 0 then R.cloakT = 0.3; FlameRing(R, 3, 1.6, Spell(R, 8 + R.level * 0.5)) end
+    if R.cloakT <= 0 then
+      R.cloakT = 0.3
+      R.src = "item:flamecloak"
+      FlameRing(R, 3, 1.6, Spell(R, 8 + R.level * 0.5))
+      R.src = nil
+    end
   end
   if U.unholy then
     R.unholyT = (R.unholyT or 20) - dt
@@ -291,7 +296,7 @@ function S.ArsenalHit(R, e, dmg)
       R.hitN = 0
       R.inQuake = true
       local qd = Dmg(R, 30 + 4 * R.level)
-      S.ForNear(R, e.x, e.y, 2.2 * (R.areaMul or 1), function(o) S.Hurt(R, o, qd) end)
+      S.ForNear(R, e.x, e.y, 2.2 * (R.areaMul or 1), function(o) S.Hurt(R, o, qd, "item:doomhammer") end)
       S.Wave(R, e.x, e.y, 2.2 * (R.areaMul or 1), 0.45, {0.9, 0.75, 0.5})
       for k = 0, 5 do
         local a = k / 6 * 2 * PI
@@ -305,12 +310,12 @@ end
 
 -- a foe died: Gul'dan's Skull raises the dead
 function S.ArsenalKill(R, e)
-  if R.uniq and R.uniq.guldan and random() < 1 / 12 then S.RaiseSkeleton(R) end
+  if R.uniq and R.uniq.guldan and random() < 1 / 12 then S.RaiseSkeleton(R, "item:guldan") end
 end
 
 -- the hero dashed from (x, y): the Dwarven Demolition Charge stays behind
 function S.ArsenalDash(R, x, y)
   if R.uniq and R.uniq.charge then
-    S.Danger(R, x, y, 2.0 * (R.areaMul or 1), 0.8, 0, Dmg(R, 40 + 4 * R.level), "charge")
+    S.Danger(R, x, y, 2.0 * (R.areaMul or 1), 0.8, 0, Dmg(R, 40 + 4 * R.level), "charge").src = "item:charge"
   end
 end
