@@ -249,7 +249,7 @@ Tower("barracks", {name = "Footman Barracks", icon = "icon-human-barracks", unit
     }),
   }})
 
-Tower("knight", {name = "Knight", icon = "icon-knight", unit = "unit-knight", cost = 90, role = "Cleaves every foe in reach; build it by the road",
+Tower("knight", {name = "Knight", icon = "icon-knight", unit = "unit-knight", cost = 90, nearRoad = 1.8, role = "Cleaves every foe in reach; build it by the road",
   base = {kind = "melee", cleave = true, baseDmg = 18, baseRate = 1.0, range = 2.0, air = false},
   paths = {
     P("Paladin", {
@@ -282,7 +282,7 @@ Tower("knight", {name = "Knight", icon = "icon-knight", unit = "unit-knight", co
     }),
   }})
 
-Tower("ogre", {name = "Ogre", icon = "icon-ogre", unit = "unit-ogre", cost = 90, role = "Heavy blows; every fourth one stuns",
+Tower("ogre", {name = "Ogre", icon = "icon-ogre", unit = "unit-ogre", cost = 90, nearRoad = 1.8, role = "Heavy blows; every fourth one stuns; build it by the road",
   base = {kind = "melee", baseDmg = 30, baseRate = 0.7, range = 2.0, air = false, stun = {every = 4, t = 0.8}},
   paths = {
     P("Brute", {

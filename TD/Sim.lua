@@ -701,7 +701,10 @@ local function HitShot(R, sh)
     if (s.frag or 0) > 0 then
       for _ = 1, s.frag do
         local f = Acquire(R, sh.tx, sh.ty, s, "first", 2.5)
-        if f then Shoot(R, tw, s, f, sh.tx, sh.ty + 0.3, {mul = 0.35, bounce = 0}).kind = "shot" end
+        if f then
+          local fr = Shoot(R, tw, s, f, sh.tx, sh.ty + 0.3, {mul = 0.35, bounce = 0})
+          fr.kind, fr.isFrag = "shot", true
+        end
       end
     end
     return
