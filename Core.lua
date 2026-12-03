@@ -1349,13 +1349,17 @@ function ns.NearestDepot(e, res)
   return best
 end
 
-local function NearestForest(x, y, rad)
+-- (avoidX, avoidY: a jammed tree; skip it and the trees right next to it.
+-- taken: trees someone is already chopping, to skip)
+local function NearestForest(x, y, rad, avoidX, avoidY, taken)
   for r = 0, rad do
     local best, bd
     for dy = -r, r do for dx = -r, r do
       if max(abs(dx), abs(dy)) == r then
         local tx, ty = x + dx, y + dy
-        if InBounds(tx, ty) and G.terr[idx(tx, ty)] == "F" then
+        if InBounds(tx, ty) and G.terr[idx(tx, ty)] == "F"
+           and not (avoidX and max(abs(tx - avoidX), abs(ty - avoidY)) <= 1)
+           and not (taken and taken[idx(tx, ty)]) then
           for d = 1, 8 do
             if Passable("land", tx + DIRS[d][1], ty + DIRS[d][2]) then
               local dd = dx * dx + dy * dy
@@ -1600,6 +1604,17 @@ local function ExitToward(e, b, gx, gy)
 end
 ns.TestUnhide = function(e, b, gx, gy) return ExitToward(e, b, gx, gy) end   -- tests
 
+-- the trees other workers are chopping right now (one chop fells a tree, so a
+-- second worker on it would lose its strokes when the first one finishes)
+local function TakenTrees(except)
+  local t = {}
+  for _, u in pairs(G.units) do
+    local o = u.order
+    if u ~= except and not u.dead and o and o.type == "harvest" and o.chop and o.tx then t[idx(o.tx, o.ty)] = true end
+  end
+  return t
+end
+
 -- Warcraft II timings (Wargus CanGatherResources, Stratagus action_resource):
 -- wood: resource-step wood every wait-at-resource cycles until the load is full
 -- gold/oil: wait-at-resource cycles inside the mine or platform
@@ -1663,11 +1678,21 @@ local function DoHarvest(e, o, dt)
       return
     end
     if GoTo(e, dt, o.tx, o.ty, o.tx, o.ty, 1) then
+      local taken = TakenTrees(e)
+      if taken[idx(o.tx, o.ty)] then
+        -- someone's already on this tree: a free one close by
+        local nx, ny = NearestForest(floor(e.x), floor(e.y), 4, nil, nil, taken)
+        if nx then o.tx, o.ty, e.path = nx, ny, nil; return end
+      end
       o.chop = ChopTime(e)
       Face(e, o.tx + 0.5 - e.x, o.ty + 0.5 - e.y)
-    elseif (e.stuck or 0) > 3 then
-      o.tx, o.ty, e.stuck = nil, nil, 0
-      local nx, ny = NearestForest(floor(e.x), floor(e.y), 14)
+    elseif (e.stuck or 0) > 3 or (e.blocks or 0) > 6 then
+      -- can't get to this tree (every re-route clears "stuck", so a queue of
+      -- workers at one tree shows up as "blocks"): try another one nearby
+      local ax, ay = o.tx, o.ty
+      o.tx, o.ty, e.stuck, e.blocks = nil, nil, 0, 0
+      local nx, ny = NearestForest(floor(e.x), floor(e.y), 14, ax, ay, TakenTrees(e))
+      if not nx then nx, ny = NearestForest(floor(e.x), floor(e.y), 14) end
       if nx then o.tx, o.ty = nx, ny else e.order = nil end
     end
     return
@@ -1752,7 +1777,8 @@ local function RuleDistanceOK(kind, tx, ty, rule)
 end
 
 -- returns ok, ontopUnit
-function ns.CanPlace(kind, tx, ty, ignore)
+-- (unitsOK: don't count units standing on the site, only the ground and buildings)
+function ns.CanPlace(kind, tx, ty, ignore, unitsOK)
   local k = T[kind]
   if not k then return false end
   local s = k.size
@@ -1798,7 +1824,7 @@ function ns.CanPlace(kind, tx, ty, ignore)
     end
   end
   for _, u in pairs(G.units) do
-    if not u.dead and not u.k.building and not u.hidden and u ~= ignore and u.k.layer == "land" then
+    if not unitsOK and not u.dead and not u.k.building and not u.hidden and u ~= ignore and u.k.layer == "land" then
       local ux, uy = floor(u.x), floor(u.y)
       if ux >= tx and ux < tx + s and uy >= ty and uy < ty + s then return false end
     end
@@ -1963,6 +1989,28 @@ end
 ---------------------------------------------------------------------------
 -- worker build / repair / transport orders
 ---------------------------------------------------------------------------
+-- our idle units standing on a building site step off it (to the nearest free
+-- tile outside), as Stratagus' builders wait for the way to clear
+local function ClearSite(builder, tx, ty, s)
+  for _, u in pairs(G.units) do
+    if not u.dead and not u.hidden and u ~= builder and u.owner == builder.owner and not u.k.building
+       and u.k.layer == "land" and (not u.order or u.order.nudge) and not u.stepping then
+      local ux, uy = floor(u.x), floor(u.y)
+      if ux >= tx and ux < tx + s and uy >= ty and uy < ty + s then
+        local best, bd
+        for y = ty - 2, ty + s + 1 do for x = tx - 2, tx + s + 1 do
+          local out = x < tx or x >= tx + s or y < ty or y >= ty + s
+          if out and CanBeAt(u, x, y) then
+            local d = (x - ux) ^ 2 + (y - uy) ^ 2
+            if not bd or d < bd then best, bd = {x, y}, d end
+          end
+        end end
+        if best then u.order = {type = "move", tx = best[1], ty = best[2], nudge = true}; u.path = nil; u.repath = 0 end
+      end
+    end
+  end
+end
+
 local function DoBuild(e, o, dt)
   local k = T[o.kind]
   local s = k.size
@@ -1971,6 +2019,11 @@ local function DoBuild(e, o, dt)
   -- tankers build from the water next to the patch; workers walk next to the site
   if GoTo(e, dt, o.tx, o.ty, o.tx + s - 1, o.ty + s - 1, 1) then
     local ok = ns.CanPlace(o.kind, o.tx, o.ty, e)
+    if not ok and layer == "land" and ns.CanPlace(o.kind, o.tx, o.ty, e, true) then
+      -- only units in the way: ours are asked to move; wait a few seconds for them
+      o.waitT = (o.waitT or 0) + dt
+      if o.waitT < 6 then ClearSite(e, o.tx, o.ty, s); return end
+    end
     if not ok then ns.Msg(e.owner, "Can't build there."); e.order = nil; Event("error", e); return end
     local short = ShortOf(e.owner, k)
     if short then ns.Msg(e.owner, short); e.order = nil; return end
@@ -2031,7 +2084,9 @@ local function SeaReach(tr)
   return seen
 end
 
-function ns.ShoreSpot(tr, ux, uy)
+-- (avoid: beaches already tried and found jammed, {{x, y}, ...}: land somewhere
+-- else along that coast)
+function ns.ShoreSpot(tr, ux, uy, avoid)
   local layer, s = tr.k.layer, USize(tr)
   local reach = SeaReach(tr)
   local W, H = G.w, G.h
@@ -2067,6 +2122,9 @@ function ns.ShoreSpot(tr, ux, uy)
   local best, bd, bx, by
   local function consider(lx, ly)
     local d = max(abs(lx - ux), abs(ly - uy))
+    if avoid then
+      for _, a in ipairs(avoid) do if max(abs(lx - a[1]), abs(ly - a[2])) <= 2 then return end end
+    end
     if (not bd or d < bd) and shipFits(lx, ly) then bd, bx, by = d, lx, ly end
   end
   if next(land) then
@@ -2196,7 +2254,8 @@ local function DoUnload(e, o, dt)
   if not e.cargo or #e.cargo == 0 then e.order = nil; return end
   -- sail in beside the beach nearest the spot that was clicked
   if not o.bx then
-    local bx, by = ns.ShoreSpot(e, o.tx, o.ty)
+    local bx, by = ns.ShoreSpot(e, o.tx, o.ty, o.avoid)
+    if not bx and o.avoid then bx, by = ns.ShoreSpot(e, o.tx, o.ty) end
     if not bx then e.order = nil; return end
     o.bx, o.by = bx, by
   end
@@ -2206,17 +2265,22 @@ local function DoUnload(e, o, dt)
     return
   end
   GoTo(e, dt, o.bx, o.by, o.bx, o.by, 1)
-  if (e.stuck or 0) > 6 then
+  -- (a ship held up by another one finds a route each time and so never
+  -- counts as "stuck": its "blocks" climb instead, as with two transports
+  -- sent to one beach)
+  if (e.stuck or 0) > 6 or (e.blocks or 0) > 10 then
     -- held up: if the ship is already beside land near the spot that was
     -- clicked, put them ashore here (never on some other island on the way)
-    e.stuck = 0
+    e.stuck, e.blocks = 0, 0
     local x0, y0, x1, y1 = Rect(e)
     for y = y0 - 1, y1 + 1 do for x = x0 - 1, x1 + 1 do
       if Passable("land", x, y) and max(abs(x - o.bx), abs(y - o.by)) <= 3 then
         Unload(e, x, y); e.order = nil; return
       end
     end end
-    o.bx = nil                              -- try another beach next time round
+    o.avoid = o.avoid or {}                 -- try another beach next time round
+    o.avoid[#o.avoid + 1] = {o.bx, o.by}
+    o.bx = nil
     o.tries = (o.tries or 0) + 1
     if o.tries > 3 then e.order = nil; ns.Msg(e.owner, "The transport can't reach that shore.") end
   end

@@ -564,7 +564,11 @@ function ns.AIThink(p, st)
     if mine then
       local from, to
       if pl.wood > pl.gold * 1.5 + 600 and nWood > 1 then from, to = "wood", "gold"
-      elseif pl.gold > pl.wood * 3 + 800 and nGold > 2 then from, to = "gold", "wood" end
+      elseif pl.gold > pl.wood * 3 + 800 and nGold > 2 then from, to = "gold", "wood"
+      -- nobody on one resource and too little of it for a farm: with the food
+      -- full no more workers come, so move one over (or it waits forever)
+      elseif nWood == 0 and nGold > 0 and pl.wood < (T[RR.farm].wood or 250) and pl.gold >= 400 then from, to = "gold", "wood"
+      elseif nGold == 0 and nWood > 0 and pl.gold < (T[RR.farm].gold or 500) and pl.wood >= 400 and mine then from, to = "wood", "gold" end
       if from then
         for _, w in ipairs(workers) do
           if not w.hidden and not w.carry and w.order and w.order.type == "harvest" and w.order.res == from then
@@ -772,7 +776,8 @@ do
     for _, u in ipairs(map.units) do
       if u[2] == p then
         local k = T[ns.PUD[u[1] + 1] or ""]
-        if k and (k.mainfacility or k.worker) then base = true; break end
+        -- (an oil tanker is a worker too, but it can't build a town hall or a barracks)
+        if k and (k.mainfacility or (k.worker and k.layer == "land")) then base = true; break end
       end
     end
     -- a generic "land attack" computer with no town hall and no workers can
