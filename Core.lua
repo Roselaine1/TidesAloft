@@ -1739,8 +1739,11 @@ end
 ---------------------------------------------------------------------------
 -- building placement
 ---------------------------------------------------------------------------
-function ns.FindFreeNear(x, y, rad, layer)
+-- (size: a unit bigger than one tile needs its whole footprint free, ships
+-- especially: a 2x2 hull on the first free water tile could lie half ashore)
+function ns.FindFreeNear(x, y, rad, layer, size)
   layer = layer or "land"
+  size = size or 1
   local taken = {}
   local m = G.uocc and G.uocc[layer]
   if m then
@@ -1754,8 +1757,13 @@ function ns.FindFreeNear(x, y, rad, layer)
   end
   for r = 0, rad do
     for dy = -r, r do for dx = -r, r do
-      if max(abs(dx), abs(dy)) == r and Passable(layer, x + dx, y + dy) and not taken[(y + dy) * G.w + x + dx] then
-        return x + dx, y + dy
+      if max(abs(dx), abs(dy)) == r then
+        local ok = true
+        for sy = 0, size - 1 do for sx = 0, size - 1 do
+          local xx, yy = x + dx + sx, y + dy + sy
+          if not Passable(layer, xx, yy) or taken[yy * G.w + xx] then ok = false end
+        end end
+        if ok then return x + dx, y + dy end
       end
     end end
   end
@@ -1959,7 +1967,7 @@ local function FinishQueue(e, q)
   if q.kind then
     local k = T[q.kind]
     local x0, y0, x1, y1 = Rect(e)
-    local fx, fy = ns.FindFreeNear(floor((x0 + x1) / 2), y1 + 1, 10, k.layer)
+    local fx, fy = ns.FindFreeNear(floor((x0 + x1) / 2), y1 + 1, 10, k.layer, k.size)
     if not fx then return false end
     local u = ns.Spawn(q.kind, p, fx, fy, true)
     ns.RecalcSupply()
