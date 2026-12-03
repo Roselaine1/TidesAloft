@@ -149,7 +149,7 @@ Tower("cannon", {name = "Cannon Tower", icon = "icon-human-cannon-tower", unit =
   }})
 
 Tower("ballista", {name = "Ballista", icon = "icon-ballista", unit = "unit-ballista", cost = 120, role = "Bolts pierce every foe in a line",
-  base = {kind = "pierce", baseDmg = 36, baseRate = 0.38, range = 4.6, air = false, missile = "missile-ballista-bolt"},
+  base = {kind = "pierce", baseDmg = 44, baseRate = 0.38, range = 4.6, air = false, missile = "missile-ballista-bolt"},
   paths = {
     P("Long Bolt", {
       T("Long Arms", "+0.6 reach", {range = 0.6}),
@@ -271,7 +271,7 @@ Tower("knight", {name = "Knight", icon = "icon-knight", unit = "unit-knight", co
       T("Mastery", "+25 damage", {dmg = 25}),
       T("Precise Strikes", "20% chance to hit three times as hard", {crit = {chance = 0.2, mul = 3}}),
       T("Deadly", "35% chance", {crit = {chance = 0.35, mul = 3}}),
-      T("Lothar's Blade", "Every 5th swing hits ten times as hard", {every = {n = 5, mul = 10}}),
+      T("Lothar's Blade", "Every 5th swing hits six times as hard", {every = {n = 5, mul = 6}}),
     }),
     P("Guardian", {
       T("Warhammer", "Ignores 3 armor", {armorPierce = 3}),
@@ -354,8 +354,8 @@ Tower("demolition", {name = "Dwarven Demolition Squad", icon = "icon-dwarves", u
   }})
 
 Tower("sappers", {name = "Goblin Sappers", icon = "icon-goblin-sappers", unit = "unit-goblin-sappers", cost = 90,
-  role = "Mines on the road", base = {kind = "none", baseDmg = 20, range = 3.5, trapKind = "mine", trapMul = 2, trapSplash = 1, trapMax = 3,
-    periodic = {E("mines", {kind = "place", every = 5, everyStat = "trapEvery"})}},
+  role = "Mines on the road", base = {kind = "none", baseDmg = 26, range = 3.5, trapKind = "mine", trapMul = 2, trapSplash = 1, trapMax = 3,
+    periodic = {E("mines", {kind = "place", every = 4, everyStat = "trapEvery"})}},
   paths = {
     P("Minefield", {
       T("More Mines", "Up to 5 mines", {trapMax = 2}),
@@ -406,11 +406,11 @@ Tower("mage", {name = "Mage", icon = "icon-mage", unit = "unit-mage", cost = 100
         {periodic = {E("flame", {kind = "bomb", every = 4, mul = 4, splash = 1.5})}, patch = {r = 1.2, dps = 0.5, t = 3}}),
     }),
     P("Polymorph", {
-      T("Polymorph", "Every 10 s turns a foe into a critter (not bosses)", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 1})}}),
-      T("Quicker Spell", "Every 7 s", {periodic = {E("poly", {kind = "polymorph", every = 7, n = 1})}}),
-      T("Twin Spell", "Two foes at once", {periodic = {E("poly", {kind = "polymorph", every = 7, n = 2})}}),
-      T("Fat Critters", "Critters pay double gold", {periodic = {E("poly", {kind = "polymorph", every = 7, n = 2, bounty = 2})}}),
-      T("Mass Polymorph", "Five foes every 7 s", {periodic = {E("poly", {kind = "polymorph", every = 7, n = 5, bounty = 2})}}),
+      T("Polymorph", "Every 12 s, a foe becomes a slow critter with 1/3 health (not bosses)", {periodic = {E("poly", {kind = "polymorph", every = 12, n = 1})}}),
+      T("Quicker Spell", "Every 10 s", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 1})}}),
+      T("Twin Spell", "Two foes at once", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 2})}}),
+      T("Fat Critters", "Critters pay double gold", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 2, bounty = 2})}}),
+      T("Mass Polymorph", "Four foes every 10 s", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 4, bounty = 2})}}),
     }),
     P("Arcane", {
       T("True Sight", "Sees invisible", {detect = true}),
@@ -421,7 +421,7 @@ Tower("mage", {name = "Mage", icon = "icon-mage", unit = "unit-mage", cost = 100
     }),
   }})
 
-Tower("ogremage", {name = "Ogre Mage", icon = "icon-ogre-mage", unit = "unit-ogre-mage", cost = 130, role = "Magic support: bloodlust, runes, sight",
+Tower("ogremage", {name = "Ogre Mage", icon = "icon-ogre-mage", unit = "unit-ogre-mage", cost = 110, role = "Magic support: bloodlust, runes, sight",
   base = {kind = "none", baseDmg = 14, range = 3.5},
   paths = {
     P("Bloodlust", {
@@ -456,7 +456,7 @@ Tower("ogremage", {name = "Ogre Mage", icon = "icon-ogre-mage", unit = "unit-ogr
   }})
 
 Tower("deathknight", {name = "Death Knight", icon = "icon-death-knight", unit = "unit-death-knight", cost = 120, role = "Death and Decay: a pool that burns",
-  base = {kind = "pool", baseDmg = 9, baseRate = 0.33, range = 3.6, splash = 1.1, poolT = 3, air = false, missile = "missile-death-and-decay"},
+  base = {kind = "pool", baseDmg = 12, baseRate = 0.33, range = 3.6, splash = 1.1, poolT = 3, air = false, missile = "missile-death-and-decay"},
   paths = {
     P("Decay", {
       T("Rot", "+6 damage a second", {dmg = 6}),
@@ -566,7 +566,7 @@ Tower("inventor", {name = "Gnomish Inventor", icon = "icon-gnomish-inventor", un
       T("Gnomish Air Fleet", "Two more machines fire on their own", {drones = 2, drone = {mul = 0.8, air = "only"}}),
     }, {tier = 1, unit = "unit-balloon"}),
     P("Ground Gunner", {
-      T("Ground Gunner", "Can hit ground foes too", {air = true}),
+      T("Ground Gunner", "Can hit ground foes too, for half damage", {air = true, dmgMul = -0.5, vs = {flying = 1}}),
       T("Bigger Shells", "+8 damage", {dmg = 8}),
       T("Penetrators", "Shots go through 2 more foes", {pierce = 2}),
       T("Steam Valve", "+30% attack speed", {rate = 0.3}),
@@ -589,7 +589,7 @@ Tower("inventor", {name = "Gnomish Inventor", icon = "icon-gnomish-inventor", un
   }})
 
 Tower("zeppelin", {name = "Zeppelin Post", icon = "icon-zeppelin", unit = "unit-zeppelin", cost = 100, role = "Marks foes so they take more; hits flyers",
-  base = {kind = "mark", baseDmg = 15, baseRate = 1, range = 4.0, air = true, mark = 0.1},
+  base = {kind = "mark", baseDmg = 12, baseRate = 1, range = 4.0, air = true, mark = 0.1},
   paths = {
     P("Lookout", {
       T("Lookout", "Sees and reveals invisible", {detect = true, reveal = true}),
@@ -606,11 +606,11 @@ Tower("zeppelin", {name = "Zeppelin Post", icon = "icon-zeppelin", unit = "unit-
       T("Target Painting", "Marks every foe in reach", {marks = 20}),
     }),
     P("Bombardier", {
-      T("Bombs", "Drops a bomb every 5 s", {periodic = {E("bombs", {kind = "bomb", every = 5, mul = 3, splash = 1})}}),
+      T("Bombs", "Drops a bomb every 6 s", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1})}}),
       T("Bigger Bombs", "+15 damage", {dmg = 15}),
-      T("Bomb Bay", "Two bombs", {periodic = {E("bombs", {kind = "bomb", every = 5, mul = 3, splash = 1, n = 2})}}),
-      T("Firebombs", "Wider blasts", {periodic = {E("bombs", {kind = "bomb", every = 5, mul = 3, splash = 1.5, n = 2})}}),
-      T("Carpet Bombing", "Eight bombs anywhere on the roads", {periodic = {E("bombs", {kind = "bomb", every = 5, mul = 3, splash = 1.5, n = 8, lanes = true})}}),
+      T("Bomb Bay", "Two bombs", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1, n = 2})}}),
+      T("Firebombs", "Wider blasts", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1.5, n = 2})}}),
+      T("Carpet Bombing", "Eight bombs anywhere on the roads", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1.5, n = 8, lanes = true})}}),
     }),
     P("Supply Drop", {
       T("Supply Drop", "+20 gold each wave", {goldWave = 20}),
@@ -621,7 +621,7 @@ Tower("zeppelin", {name = "Zeppelin Post", icon = "icon-zeppelin", unit = "unit-
     }),
   }})
 
-Tower("church", {name = "Church", icon = "icon-church", unit = "unit-church", cost = 150, role = "Holy support",
+Tower("church", {name = "Church", icon = "icon-church", unit = "unit-church", cost = 120, role = "Holy support",
   base = {kind = "none", baseDmg = 15, range = 3.5},
   paths = {
     P("Healing", {
@@ -654,7 +654,7 @@ Tower("church", {name = "Church", icon = "icon-church", unit = "unit-church", co
     }),
   }})
 
-Tower("altar", {name = "Altar of Storms", icon = "icon-altar-of-storms", unit = "unit-altar-of-storms", cost = 150, role = "Horde magic support",
+Tower("altar", {name = "Altar of Storms", icon = "icon-altar-of-storms", unit = "unit-altar-of-storms", cost = 120, role = "Horde magic support",
   base = {kind = "none", baseDmg = 10, range = 3.5},
   paths = {
     P("Haste", {
@@ -688,7 +688,7 @@ Tower("altar", {name = "Altar of Storms", icon = "icon-altar-of-storms", unit = 
     }),
   }})
 
-Tower("blacksmith", {name = "Blacksmith", icon = "icon-human-blacksmith", unit = "unit-human-blacksmith", cost = 140, role = "Weapons and armor for the towers near it",
+Tower("blacksmith", {name = "Blacksmith", icon = "icon-human-blacksmith", unit = "unit-human-blacksmith", cost = 110, role = "Weapons and armor for the towers near it",
   base = {kind = "none", range = 3.5},
   paths = {
     P("Armor-Piercing", {
@@ -721,7 +721,7 @@ Tower("blacksmith", {name = "Blacksmith", icon = "icon-human-blacksmith", unit =
     }),
   }})
 
-Tower("lumbermill", {name = "Lumber Mill", icon = "icon-elven-lumber-mill", unit = "unit-elven-lumber-mill", cost = 120, role = "Reach and gold",
+Tower("lumbermill", {name = "Lumber Mill", icon = "icon-elven-lumber-mill", unit = "unit-elven-lumber-mill", cost = 100, role = "Reach and gold",
   base = {kind = "none", baseDmg = 10, range = 3.5},
   paths = {
     P("Longbows", {
@@ -757,7 +757,7 @@ Tower("lumbermill", {name = "Lumber Mill", icon = "icon-elven-lumber-mill", unit
 
 Tower("temple", {name = "Temple of the Damned", icon = "icon-temple-of-the-damned", unit = "unit-temple-of-the-damned", cost = 130,
   role = "Skeletons that walk the road against the foes",
-  base = {kind = "none", baseDmg = 10, range = 3.5, skelHp = 3, skelDmg = 1, periodic = {E("raise", {kind = "raise", every = 8, everyStat = "skelEvery"})}},
+  base = {kind = "none", baseDmg = 10, range = 3.5, skelHp = 4, skelDmg = 1.5, periodic = {E("raise", {kind = "raise", every = 6, everyStat = "skelEvery"})}},
   paths = {
     P("Raise Dead", {
       T("Restless Dead", "Skeletons come 25% faster", {skelEvery = -0.25}),

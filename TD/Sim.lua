@@ -249,9 +249,11 @@ function TD.Damage(R, e, dmg, src, o)
     dmg = max(1, dmg - armor)
     if e.shielded then e.shieldT = 3 end
   end
+  local had = e.hp
   e.hp = e.hp - dmg
   e.flash = 0.1
-  if src then src.dealt = (src.dealt or 0) + dmg end
+  -- only the health it took counts (an execute or overkill doesn't pad the tally)
+  if src then src.dealt = (src.dealt or 0) + min(dmg, max(0, had)) end
   if e.hp > 0 then return false end
   Kill(R, e, src)
   return true
@@ -260,7 +262,7 @@ end
 local function Leak(R, e)
   e.dead, e.leaked = true, true
   Release(e)
-  if not e.poly then R.lives = max(0, R.lives - (e.boss and 5 or 1)) end
+  R.lives = max(0, R.lives - (e.boss and 5 or 1))
   if TD.OnLeak then TD.OnLeak(R, e) end
   WaveDone(R, e.wave)
 end
@@ -702,7 +704,7 @@ local function HitShot(R, sh)
       for _ = 1, s.frag do
         local f = Acquire(R, sh.tx, sh.ty, s, "first", 2.5)
         if f then
-          local fr = Shoot(R, tw, s, f, sh.tx, sh.ty + 0.3, {mul = 0.35, bounce = 0})
+          local fr = Shoot(R, tw, s, f, sh.tx, sh.ty + 0.3, {mul = 0.25, bounce = 0})
           fr.kind, fr.isFrag = "shot", true
         end
       end
@@ -805,10 +807,11 @@ local function Attack(R, tw, s, e)
         missile = s.missile, forever = s.poolForever}
     end
   elseif k == "mark" then
-    for _, f in ipairs(Targets(R, tw.x, tw.y, s, 1 + (s.marks or 0), "strongest")) do
+    -- every foe it marks takes more; only the first (the strongest) is also hit
+    for i, f in ipairs(Targets(R, tw.x, tw.y, s, 1 + (s.marks or 0), "strongest")) do
       f.mark, f.markT = max((f.markT or 0) > 0 and f.mark or 0, s.mark or 0.1), 2
       if s.reveal then f.revealT = 2 end
-      if s.realDmg > 0 then Hit(R, tw, s, f) end
+      if i == 1 and s.realDmg > 0 then Hit(R, tw, s, f) end
     end
   end
 end
@@ -885,7 +888,8 @@ local function Periodic(R, tw, s, p)
       if not e.boss and not e.poly and n < p.n then
         n = n + 1
         e.poly, e.polyBounty = true, p.bounty or 1
-        e.hp, e.maxhp = 1, 1
+        -- a slow critter with a third of its health; it still costs a life if it gets through
+        e.hp = max(1, e.hp / 3); e.maxhp = max(e.hp, e.maxhp / 3)
         e.unit = "unit-critter"
         e.splitter, e.healer, e.regen, e.shielded = nil, nil, nil, nil
       end
