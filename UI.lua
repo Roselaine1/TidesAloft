@@ -6512,7 +6512,7 @@ local YELLOW, GREY, WHITE, GREEN, RED = {0.97, 0.89, 0.13}, {0.62, 0.62, 0.62}, 
 -- ground and road tiles for each tile set
 local TILES = {
   summer = {g = {356, 357, 358, 359}, r = {345, 346, 347, 336}},
-  winter = {g = {356, 357, 358, 359}, r = {331, 332, 333, 341}},
+  winter = {g = {356, 357, 358, 359}, r = {240, 241, 242, 243}, tint = {0.66, 0.7, 0.8}},   -- trodden snow
   wasteland = {g = {356, 357, 358, 359}, r = {180, 181, 190, 336}},
   swamp = {g = {356, 357, 358, 359}, r = {336, 340, 180, 181}},
 }
@@ -6654,19 +6654,73 @@ local function Circle(x, y, r, c, a, filled)
   Place(t, x * 32, y * 32)
 end
 
+-- each lane's colour, for its arrows and its entrance marker; flyers come in sky blue
+local LANE_COL = {{1, 0.82, 0.2}, {0.45, 0.85, 1}, {1, 0.5, 0.85}, {0.6, 1, 0.45}}
+local SKY = {0.65, 0.85, 1}
+local entrances, critters = {}, {}
+
+-- a tree (or rock) tile in a patch of scenery, its edge picked from the cells around it
+-- the way Warcraft II does it (Stratagus' FixTile), so patches have rounded edges
+local function SceneryTile(fix, kind, S, i, j)
+  local function look(x, y)
+    if x < 0 or y < 0 or x > 19 or y > 11 then return 15 end
+    return S[y * 20 + x] and 15 or 0
+  end
+  local up, right, down, left = look(i, j - 1), look(i + 1, j), look(i, j + 1), look(i - 1, j)
+  local function has(v, bit) return floor(v / bit) % 2 == 1 end
+  local t = 0
+  if has(up, 1) and has(left, 4) then t = t + 8 end
+  if has(up, 2) and has(right, 8) then t = t + 4 end
+  if has(right, 1) and has(down, 4) then t = t + 2 end
+  if has(left, 2) and has(down, 8) then t = t + 1 end
+  local tab = kind == "rock" and fix.rock or fix.wood
+  local tile = tab[t + 1]
+  if tile == -1 or tile == nil then
+    local k = 16
+    if has(up, 1) or has(up, 2) then k = k + 1 end
+    if has(down, 4) or has(down, 8) then k = k + 2 end
+    tile = tab[k + 1]
+  end
+  if not tile or tile == -1 or tile == 0 then tile = kind == "rock" and fix.removedRock or fix.removedTree end
+  return tile
+end
+
+-- the first spot of a line that's on the field (where foes come into view)
+local function FirstOnField(fn, len)
+  for d = 0, len, 0.1 do
+    local x, y = fn(d)
+    if x > 0.4 and y > 0.4 and x < 19.6 and y < FIELD_H / 32 - 0.4 then return x, y end
+  end
+end
+
 local function DrawGround(R)
   tilesNow = R.M.tiles
   local ts = assets.tilesets[tilesNow] or assets.tilesets.summer
   local set = TILES[tilesNow] or TILES.summer
+  local S = TD.Scenery(R.map)
+  local fix = ns.TILEFIX and ns.TILEFIX[tilesNow]
+  local kind = TD.SCENERY_KIND[tilesNow] or "tree"
+  local isRoad = {}
+  for j = 0, 11 do
+    for i = 0, 19 do
+      local _, _, dist = TD.NearestRoad(R, i + 0.5, j + 0.5)
+      isRoad[j * 20 + i] = dist < 0.75
+    end
+  end
   local n = 0
   for j = 0, 11 do
     for i = 0, 19 do
       n = n + 1
       local t = field.tiles[n]
-      local _, _, dist = TD.NearestRoad(R, i + 0.5, j + 0.5)
       local h = (i * 92821 + j * 68917 + i * j * 31) % 1009
-      local road = dist < 0.75
+      local road = isRoad[j * 20 + i]
       local g = road and set.r[h % #set.r + 1] or set.g[floor(h / 7) % #set.g + 1]
+      if S[j * 20 + i] and fix then g = SceneryTile(fix, kind, S, i, j) end
+      local tint = road and set.tint
+      if t.tint ~= tint then
+        if tint then t:SetVertexColor(tint[1], tint[2], tint[3]) else t:SetVertexColor(1, 1, 1) end
+        t.tint = tint
+      end
       if ts then
         if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
         local col, row = g % 16, floor(g / 16)
@@ -6677,6 +6731,95 @@ local function DrawGround(R)
       end
     end
   end
+  -- the roads: a dark edge where they meet the ground, so you can see where they run
+  for j = 0, 11 do
+    for i = 0, 19 do
+      if isRoad[j * 20 + i] then
+        local function edge(x, y, w, h)
+          local e = U.Use(field.edges)
+          e:SetColorTexture(0.08, 0.05, 0.02, 0.7); e:SetSize(w, h)
+          e:ClearAllPoints(); e:SetPoint("TOPLEFT", field, "TOPLEFT", x, -y)
+        end
+        if j > 0 and not isRoad[(j - 1) * 20 + i] then edge(i * 32, j * 32, 32, 2) end
+        if j < 11 and not isRoad[(j + 1) * 20 + i] then edge(i * 32, j * 32 + 30, 32, 2) end
+        if i > 0 and not isRoad[j * 20 + i - 1] then edge(i * 32, j * 32, 2, 32) end
+        if i < 19 and not isRoad[j * 20 + i + 1] then edge(i * 32 + 30, j * 32, 2, 32) end
+      end
+    end
+  end
+  U.Finish(field.edges)
+  -- arrows down each lane, in its colour, pointing the way the foes walk
+  local function chevron(x, y, dx, dy, c, a)
+    for side = -1, 1, 2 do
+      -- each arm runs back from the tip at 40 degrees off the way it points
+      local ca, sa = math.cos(0.7 * side), math.sin(0.7 * side)
+      local bx, by = -(dx * ca - dy * sa), -(dx * sa + dy * ca)
+      local arm = U.Use(field.chev)
+      bx, by = bx * 1.3, by * 1.3
+      arm:SetColorTexture(c[1], c[2], c[3], a); arm:SetSize(12, 3)
+      if arm.SetRotation then arm:SetRotation(-math.atan2(by, bx)) end
+      arm:ClearAllPoints(); arm:SetPoint("CENTER", field, "TOPLEFT", floor(x * 32 + bx * 4), -floor(y * 32 + by * 4))
+    end
+  end
+  wipe(entrances)
+  for ri, road in ipairs(R.roads) do
+    local c = LANE_COL[(ri - 1) % #LANE_COL + 1]
+    for d = 1.0, road.len - 1.2, 1.4 do
+      local x, y = TD.PathPos(R, ri, d)
+      local x2, y2 = TD.PathPos(R, ri, d + 0.1)
+      local dx, dy = x2 - x, y2 - y
+      local l = sqrt(dx * dx + dy * dy)
+      if l > 0 and x > 0.3 and y > 0.3 and x < 19.7 and y < FIELD_H / 32 - 0.2 then chevron(x, y, dx / l, dy / l, c, 0.85) end
+    end
+    local ex, ey = FirstOnField(function(d) return TD.PathPos(R, ri, d) end, road.len)
+    if ex then entrances[#entrances + 1] = {x = ex, y = ey, c = c} end
+  end
+  for _, src in ipairs(R.M.flyFrom) do
+    local dx, dy = R.hall.x - src[1], R.hall.y - src[2]
+    local len = sqrt(dx * dx + dy * dy)
+    local ex, ey = FirstOnField(function(d) return src[1] + dx / len * d, src[2] + dy / len * d end, len)
+    if ex then entrances[#entrances + 1] = {x = ex, y = ey, c = SKY, air = true} end
+  end
+  U.Finish(field.chev)
+  -- a few critters (sheep, pigs, seals, boars by the land) wandering the open ground
+  wipe(critters)
+  local spots = {}
+  for j = 1, 9 do
+    for i = 1, 18 do
+      local x, y = i + 0.5, j + 0.5
+      local _, _, d = TD.NearestRoad(R, x, y)
+      if d > 1.4 and not S[j * 20 + i] and (x - R.hall.x) ^ 2 + (y - R.hall.y) ^ 2 > 9 then spots[#spots + 1] = {x, y} end
+    end
+  end
+  for k = 1, min(5, #spots) do
+    local sp = spots[((k * 7919 + #R.map * 31) % #spots) + 1]
+    critters[k] = {x = sp[1], y = sp[2], tx = sp[1], ty = sp[2], wait = k * 0.7, dir = (k * 3) % 8, animT = 0}
+  end
+end
+
+-- a critter's next stroll: a few tiles off, on open ground
+local function CritterStep(R, c, dt)
+  if c.wait > 0 then
+    c.wait = c.wait - dt
+    if c.wait <= 0 then
+      for _ = 1, 8 do
+        local a = math.random() * 6.283
+        local x, y = c.x + math.cos(a) * 1.8, c.y + math.sin(a) * 1.8
+        local _, _, d = TD.NearestRoad(R, x, y)
+        if x > 0.8 and y > 0.8 and x < 19.2 and y < FIELD_H / 32 - 0.6 and d > 1.2 and not TD.OnScenery(R.map, x, y)
+           and (x - R.hall.x) ^ 2 + (y - R.hall.y) ^ 2 > 6 then c.tx, c.ty = x, y; break end
+      end
+    end
+    return false
+  end
+  local dx, dy = c.tx - c.x, c.ty - c.y
+  local l = sqrt(dx * dx + dy * dy)
+  if l < 0.05 then c.wait = 1.5 + math.random() * 3; return false end
+  local step = min(l, 0.45 * dt)
+  c.x, c.y = c.x + dx / l * step, c.y + dy / l * step
+  c.dir = floor((math.atan2(dx, -dy) / 6.283) * 8 + 0.5) % 8
+  c.animT = c.animT + dt
+  return true
 end
 
 -- the field spot (in tiles) under the cursor, or nil when it's off the field
@@ -6700,10 +6843,23 @@ local function DrawWorld(R)
     local len = sqrt(dx * dx + dy * dy)
     for k = 1, floor(len / 0.8) - 1 do
       local x, y = src[1] + dx / len * k * 0.8, src[2] + dy / len * k * 0.8
-      if x > 0 and y > 0 and x < 20 and y < 11.2 then Circle(x, y, 0.08, {0.8, 0.9, 1}, 0.35, true) end
+      if x > 0 and y > 0 and x < 20 and y < 11.2 then Circle(x, y, 0.09, SKY, 0.45, true) end
     end
   end
-  DrawUnit(R.foeRace == "orc" and "unit-town-hall" or "unit-great-hall", R.hall.x, R.hall.y, {color = us, scale = 0.75})
+  -- where each lane (and each flight) comes in: a pulsing mark in its colour
+  local pulse = 0.25 + 0.2 * math.sin((GetTime and GetTime() or R.t) * 4)
+  for _, e in ipairs(entrances) do
+    Circle(e.x, e.y, 0.75, e.c, pulse, true)
+    Circle(e.x, e.y, 0.75, e.c, 0.8)
+  end
+  -- the critters stroll while the game runs
+  local dtc = R.t - (critters.t or R.t)
+  critters.t = R.t
+  for _, c in ipairs(critters) do
+    local moving = CritterStep(R, c, dtc)
+    DrawUnit("unit-critter", c.x, c.y, {color = {0.7, 0.7, 0.7}, dir = c.dir, moving = moving, animT = c.animT})
+  end
+  DrawUnit("unit-dark-portal", R.hall.x, R.hall.y, {color = us, scale = 0.75})
   -- the reach of the selected tower
   if sel then
     local s = sel.st or sel.own
@@ -7177,7 +7333,7 @@ local function ShowEnd(R)
   local reached = R.cleared or 0
   local was = b[R.map][R.diff] or 0
   b[R.map][R.diff] = max(was, reached)
-  ended.title:SetText(R.over == "victory" and "Victory!" or "The hall has fallen")
+  ended.title:SetText(R.over == "victory" and "Victory!" or "The portal has fallen")
   ended.stats[1][1]:SetText(tostring(reached)); ended.stats[1][2]:SetText("waves held")
   ended.stats[2][1]:SetText(tostring(R.kills)); ended.stats[2][2]:SetText("foes slain")
   ended.stats[3][1]:SetText(tostring(max(reached, was))); ended.stats[3][2]:SetText("best here")
@@ -7310,6 +7466,8 @@ local function BuildPlay()
       field.tiles[#field.tiles + 1] = t
     end
   end
+  field.edges = U.NewPool(ground, "BORDER")      -- the roads' edges
+  field.chev = U.NewPool(ground, "ARTWORK")      -- the lane arrows
   local actors = CreateFrame("Frame", nil, field)
   actors:SetAllPoints(field)
   actors:SetFrameLevel(field:GetFrameLevel() + 3)
@@ -7369,18 +7527,18 @@ local function BuildPlay()
     end
     return b
   end
-  panel.start = TopButton(396, 80, "Start wave", function() ns.TD.Go() end, {"Start the next wave (Space)", "Hover over the wave text to see what's coming."})
-  panel.auto = TopButton(479, 64, "Auto off", function()
+  panel.start = TopButton(388, 86, "Start wave", function() ns.TD.Go() end, {"Start the next wave (Space)", "Hover over the wave text to see what's coming."})
+  panel.auto = TopButton(480, 64, "Auto off", function()
     local R = Run(); if not R then return end
     R.auto = not R.auto or nil
     panel.auto:SetLabel(R.auto and "Auto on" or "Auto off")
   end, {"Auto (A)", "Starts each wave as soon as the last one is cleared."})
-  panel.speed = TopButton(546, 34, "1x", function()
+  panel.speed = TopButton(550, 30, "1x", function()
     local R = Run(); if not R then return end
     R.speed = R.speed == 2 and 1 or 2
     panel.speed:SetLabel(R.speed .. "x")
   end, {"Speed (F)", "Normal or double speed."})
-  panel.menu = TopButton(583, 53, "Menu", function() TogglePause() end, {"Menu (Esc)", "Pause, or leave the run."})
+  panel.menu = TopButton(586, 50, "Menu", function() TogglePause() end, {"Menu (Esc)", "Pause, or leave the run."})
 
   -- the bottom panel: the build tray (tabs, cards, info card), or the selected tower
   local box = U.StonePanel(hud, 0, SH - PANEL_H, SW, PANEL_H)
@@ -7661,8 +7819,8 @@ function TD.Frame(dt)
   local nx = hud.goldX + 31 + hud.gold:Width() + hud.reward:Width() + 12
   if hud.nextX ~= nx then
     hud.nextX = nx
-    hud.next:SetWrap(392 - nx, "LEFT"); hud.next:SetPoint("TOPLEFT", hud.top, "TOPLEFT", nx, -10)
-    hud.nextHover:SetPoint("TOPLEFT", hud.top, "TOPLEFT", nx - 4, 0); hud.nextHover:SetWidth(396 - nx)
+    hud.next:SetWrap(382 - nx, "LEFT"); hud.next:SetPoint("TOPLEFT", hud.top, "TOPLEFT", nx, -10)
+    hud.nextHover:SetPoint("TOPLEFT", hud.top, "TOPLEFT", nx - 4, 0); hud.nextHover:SetWidth(386 - nx)
   end
   if toastT then toastT = toastT - dt; if toastT <= 0 then toastT = nil; hud.toast:Hide() end end
   -- the panel follows the gold (prices go red and back)

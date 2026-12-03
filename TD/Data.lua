@@ -36,7 +36,7 @@ TD.MAPS = {
     hall = {x = 17.7, y = 8.0},
     roads = {{{-0.6, 1.4}, {17.6, 1.4}, {17.6, 4.7}, {2.4, 4.7}, {2.4, 8.0}, {16.2, 8.0}}},
     flyFrom = {{-0.6, 9.5}, {10, -0.6}}},
-  fronts = {hpMul = 0.68, name = "Two Fronts", tiles = "winter", desc = "Two roads from either side join halfway to your hall.",
+  fronts = {hpMul = 0.68, name = "Two Fronts", tiles = "winter", desc = "Two roads from either side join halfway to your portal.",
     hall = {x = 10.3, y = 9.6},
     roads = {{{-0.6, 2.0}, {5.6, 2.0}, {5.6, 5.5}, {10.3, 5.5}, {10.3, 8.2}},
              {{20.6, 2.0}, {15.0, 2.0}, {15.0, 5.5}, {10.3, 5.5}, {10.3, 8.2}}},
@@ -58,7 +58,7 @@ TD.MAPS = {
 TD.MAP_ORDER = {"long", "fronts", "cross", "siege"}
 
 -- towers stand clear of the roads, of each other and of the hall
-TD.PLACE = {road = 1.0, apart = 1.3, hall = 1.7, left = 0.6, right = 19.4, top = 0.6, bottom = 10.6}
+TD.PLACE = {road = 1.0, apart = 1.3, hall = 1.7, left = 0.6, right = 19.4, top = 0.6, bottom = 10.0}
 
 ---------------------------------------------------------------------------
 -- foes. Each kind has a human and an orc look; a run's waves are one side.

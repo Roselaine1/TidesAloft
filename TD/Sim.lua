@@ -467,12 +467,59 @@ function TD.TowerAt(R, x, y)
   return best
 end
 
+-- scenery: patches of trees (or rocks, on the wasteland) in the ground away from the roads and the
+-- portal. Nothing is built on them. Cells keyed j * 20 + i (tile i, j); worked out once per map.
+TD.SCENERY_KIND = {summer = "tree", winter = "tree", swamp = "tree", wasteland = "rock"}
+function TD.Scenery(map)
+  local M = TD.MAPS[map]
+  if not M then return {} end
+  if M._scenery then return M._scenery end
+  local Rr = {roads = {}}
+  for i, pts in ipairs(M.roads) do Rr.roads[i] = BuildRoad(pts) end
+  local ok = {}
+  for j = 0, 11 do
+    for i = 0, 19 do
+      local cx, cy = i + 0.5, j + 0.5
+      local _, _, d = TD.NearestRoad(Rr, cx, cy)
+      if d >= 2.0 and Dist2(cx, cy, M.hall.x, M.hall.y) >= 3.2 ^ 2 then ok[j * 20 + i] = true end
+    end
+  end
+  local seed = 0
+  for c in map:gmatch(".") do seed = (seed * 31 + c:byte()) % 9973 end
+  local cells = {}
+  -- 2x2 clumps (some 3x2) seeded by a fixed hash, so a map always looks the same
+  for j = 0, 10 do
+    for i = 0, 18 do
+      local h = (i * 92821 + j * 68917 + seed * 131) % 1009
+      if h % 3 == 0 and ok[j * 20 + i] and ok[j * 20 + i + 1] and ok[(j + 1) * 20 + i] and ok[(j + 1) * 20 + i + 1] then
+        for dj = 0, 1 do for di = 0, 1 do cells[(j + dj) * 20 + i + di] = true end end
+        if h % 3 == 0 and i < 18 and ok[j * 20 + i + 2] and ok[(j + 1) * 20 + i + 2] then
+          cells[j * 20 + i + 2], cells[(j + 1) * 20 + i + 2] = true, true
+        end
+      end
+    end
+  end
+  M._scenery = cells
+  return cells
+end
+-- is a tower at (x, y) standing on scenery (its footprint is about a tile)?
+function TD.OnScenery(map, x, y)
+  local S = TD.Scenery(map)
+  for j = floor(y - 0.45), floor(y + 0.45) do
+    for i = floor(x - 0.45), floor(x + 0.45) do
+      if S[j * 20 + i] then return true end
+    end
+  end
+  return false
+end
+
 function TD.CanPlace(R, x, y, line)
   local P = TD.PLACE
   if x < P.left or x > P.right or y < P.top or y > P.bottom then return false, "Too close to the edge." end
+  if TD.OnScenery(R.map, x, y) then return false, (TD.SCENERY_KIND[R.M.tiles] == "rock" and "Rocks" or "Trees") .. " in the way." end
   local _, _, road = TD.NearestRoad(R, x, y)
   if road < P.road then return false, "Not on the road." end
-  if Dist2(x, y, R.hall.x, R.hall.y) < P.hall ^ 2 then return false, "Too close to the hall." end
+  if Dist2(x, y, R.hall.x, R.hall.y) < P.hall ^ 2 then return false, "Too close to the portal." end
   for _, tw in ipairs(R.towers) do
     if Dist2(tw.x, tw.y, x, y) < P.apart ^ 2 then return false, "Too close to another tower." end
   end

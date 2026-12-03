@@ -150,8 +150,8 @@ Coming next: a balance pass across all six tiers, heroes and talents.
 
 ## Hold the Line (tower defense)
 
-Choose **Hold the Line** on the main menu (key **T**), pick a map and a difficulty, and hold your hall
-for sixty waves. Every run starts fresh; the setup screen remembers your best wave on each map.
+Choose **Hold the Line** on the main menu (key **T**), pick a map and a difficulty, and hold the
+Dark Portal for sixty waves. Every run starts fresh; the setup screen remembers your best wave on each map.
 
 - **Maps:**
   - **The Long Road** (one winding lane, the easiest)
@@ -159,9 +159,12 @@ for sixty waves. Every run starts fresh; the setup screen remembers your best wa
   - **Crossroads** (three lanes that cross)
   - **Siege** (four short lanes from every side)
 
-  Ground foes split over the lanes; **flyers ignore the roads and fly straight at your hall**, so keep
-  something that hits flyers near it.
-- **24 towers**, all there from the start. Pick one from the build bar and click the grass beside a road.
+  Ground foes split over the lanes; **flyers ignore the roads and fly straight at the portal** (the
+  faint blue dots), so keep something that hits flyers near it. A pulsing ring marks where each lane
+  and each flight comes in, and arrows in the lane's colour show the way it runs. Patches of trees
+  (rocks on the wasteland) fill the ground away from the roads; nothing is built on them. Critters
+  wander the open ground.
+- **24 towers**, all there from the start, in six tabs. Pick one from the build tray and click the ground beside a road.
 - **Four upgrade paths per tower, five tiers each.** One path can go all the way to tier 5 and one
   other to tier 2; the other two then lock. Each tier changes what the tower does: a Mage can be a
   frost mage (Blizzard), a fire mage (Flamestrike), a polymorpher, or an arcane mage whose chain
