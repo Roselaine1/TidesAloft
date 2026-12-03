@@ -559,15 +559,27 @@ end
 
 -- an idle unit of the same side standing in the way steps aside
 local function Nudge(b, mover)
-  if b.order or b.stepping or b.k.building or b.owner ~= mover.owner then return end
+  if b.stepping or b.k.building or b.owner ~= mover.owner or b.hidden then return end
+  local o = b.order
+  if o then
+    -- a busy unit steps aside only when it isn't getting anywhere itself
+    -- (held up in the same alley), and not while it chops or fights in reach
+    if o.nudge or o.chop or IsMoving(b) or ((b.blocks or 0) < 2 and (b.stuck or 0) < 2) or (mover.blocks or 0) < 2 then return end
+    -- woodcutters crowding the same trees sort themselves out by picking new ones
+    if o.type == "harvest" and mover.order and mover.order.type == "harvest" then return end
+    if o.type == "attack" and o.target and not o.target.dead and Dist(b, o.target) <= Stat(b, "range") + 1 then return end
+  end
   local s = USize(b)
-  local nx = mover.path and mover.path[2]
-  for r = 1, 3 do
+  -- off the mover's way altogether, not just off its next tile
+  local onWay = {}
+  for _, p in ipairs(mover.path or {}) do onWay[p[2] * G.w + p[1]] = true end
+  for r = 1, 4 do
     for dy = -r, r do for dx = -r, r do
       if max(abs(dx), abs(dy)) == r then
         local x, y = b.tx + dx, b.ty + dy
-        if CanBeAt(b, x, y) and not (nx and nx[1] == x and nx[2] == y) then
-          b.order = {type = "move", tx = x, ty = y, nudge = true}
+        if CanBeAt(b, x, y) and not onWay[y * G.w + x] then
+          -- carry on with its own order afterwards
+          b.order = {type = "move", tx = x, ty = y, nudge = true, next = o}
           b.path = {{x, y}}
           return
         end
@@ -749,8 +761,12 @@ function ns.FindPath(layer, sx, sy, gx0, gy0, gx1, gy1, r, limit, self)
       local u = uo and uo[m + 1]
       if u and u ~= self then
         if IsMoving(u) then extra = extra + 1
-        elseif not goal(x, y) then return false
-        else extra = extra + 4 end
+        elseif goal(x, y) then extra = extra + 4
+        -- one of ours standing in the way can be asked to step aside (two
+        -- workers face to face in an alley between buildings otherwise wait
+        -- for each other for good); costly, so open ground comes first
+        elseif self and u.owner == self.owner and not u.k.building then extra = extra + 8
+        else return false end
       end
     end end
     return true
@@ -846,6 +862,20 @@ local function Step(e, dt)
       return true
     else
       local ok, blocker = CanBeAt(e, p[1], p[2])
+      if not ok and blocker and blocker.owner == e.owner and not blocker.stepping and not blocker.k.building
+         and not blocker.hidden and s == 1 and USize(blocker) == 1 and blocker.k.layer == e.k.layer then
+        -- two of ours head to head (in an alley between buildings, say), each
+        -- wanting the other's tile: they pass each other
+        local bp = blocker.path and blocker.path[1]
+        if bp and bp[1] == e.tx and bp[2] == e.ty then
+          local ex, ey = e.tx, e.ty
+          Claim(e, blocker.tx, blocker.ty)
+          Claim(blocker, ex, ey)
+          e.stepping, blocker.stepping = true, true
+          e.blockT, blocker.blockT = 0, 0
+          return false
+        end
+      end
       if not ok then
         -- wait for a moving unit; ask an idle friend to step aside; then re-route
         if blocker then Nudge(blocker, e) end
@@ -872,11 +902,13 @@ local function Step(e, dt)
   Face(e, dx, dy)
   e.moving = true
   if stepLen >= d then
+    -- (a unit already standing at its tile's centre hasn't stepped anywhere:
+    -- keep its count of hold-ups)
+    if d > 0.001 or e.stepping then e.blocks = 0 end
     e.x, e.y = cx, cy
     e.stepping = nil
     local p = e.path and e.path[1]
     if p and p[1] == e.tx and p[2] == e.ty then tremove(e.path, 1) end
-    e.blocks = 0
     -- keep walking with what's left of this tick's stride, straight into the
     -- next tile if it's free (otherwise a unit loses most of a tick at every
     -- tile and the walk visibly hitches, as Warcraft II's doesn't)
@@ -1863,23 +1895,70 @@ function ns.FindBuildSpot(kind, cx, cy, rmin, rmax, owner)
     if best then return best.tx, best.ty end
     return nil
   end
+  -- sites already promised to a builder on its way count as taken, gap and
+  -- all (otherwise two buildings picked a moment apart end up wall to wall
+  -- and can shut a gold mine off from its hall)
+  local planned = {}
+  for _, u in pairs(G.units) do
+    local o = u.order
+    if not u.dead and o and o.type == "build" and o.tx and T[o.kind] and not T[o.kind].platform then
+      local ps = T[o.kind].size or 1
+      planned[#planned + 1] = {o.tx, o.ty, o.tx + ps - 1, o.ty + ps - 1}
+    end
+  end
+  -- the ring of tiles round the footprint: if what can be walked on there
+  -- comes in more than one piece, the building would close a way through
+  -- (between a forest and a gold mine, say) - Stratagus's AiCheckSurrounding
+  local function closesWay(tx, ty)
+    local ring = {}
+    for x = tx - 1, tx + s do ring[#ring + 1] = {x, ty - 1} end
+    for y = ty, ty + s do ring[#ring + 1] = {tx + s, y} end
+    for x = tx + s - 1, tx - 1, -1 do ring[#ring + 1] = {x, ty + s} end
+    for y = ty + s - 1, ty, -1 do ring[#ring + 1] = {tx - 1, y} end
+    local free = {}
+    for i, q in ipairs(ring) do
+      local x, y = q[1], q[2]
+      local t = InBounds(x, y) and G.terr[idx(x, y)]
+      free[i] = (t == "L" or t == "C") and not G.occ[idx(x, y)]
+    end
+    local runs = 0
+    for i = 1, #ring do
+      if not free[i] and free[i == 1 and #ring or i - 1] then runs = runs + 1 end
+    end
+    return runs > 1
+  end
+  local mines = {}
+  for _, u in pairs(G.units) do if not u.dead and u.k.mine then mines[#mines + 1] = u end end
+  local function nearMine(tx, ty)
+    for _, m in ipairs(mines) do
+      local ms = USize(m)
+      if tx - 6 <= m.tx + ms - 1 and tx + s + 5 >= m.tx and ty - 6 <= m.ty + ms - 1 and ty + s + 5 >= m.ty then return true end
+    end
+  end
+  for pass = 1, 2 do
   for r = rmin, rmax do
     for dy = -r, r do for dx = -r, r do
       if max(abs(dx), abs(dy)) == r then
         local tx, ty = cx + dx, cy + dy
         if ns.CanPlace(kind, tx, ty) then
           local ok = true
-          if not k.shorebuilding then
+          -- (with nowhere better, a squeeze is allowed, but never by a gold mine)
+          if not k.shorebuilding and (pass == 1 or nearMine(tx, ty)) and closesWay(tx, ty) then ok = false end
+          if ok and not k.shorebuilding then
             for yy = ty - 1, ty + s do
               for xx = tx - 1, tx + s do
                 if InBounds(xx, yy) and G.occ[idx(xx, yy)] then ok = false end
               end
+            end
+            for _, q in ipairs(planned) do
+              if ok and tx - 1 <= q[3] and tx + s >= q[1] and ty - 1 <= q[4] and ty + s >= q[2] then ok = false end
             end
           end
           if ok then return tx, ty end
         end
       end
     end end
+  end
   end
 end
 
@@ -2600,7 +2679,9 @@ local function UpdateUnit(e, dt)
   local t = o.type
   if t == "move" then
     -- destination taken by a unit that is standing still: stopping next to it is arriving
-    local near = (e.blocks or 0) > 0 and e.tx and max(abs(e.tx - o.tx), abs(e.ty - o.ty)) <= 1 + (e.blocks or 0)
+    -- (a step aside goes to the very tile it was given, and its own hold-ups
+    -- still count once it's back on its order)
+    local near = not o.nudge and (e.blocks or 0) > 0 and e.tx and max(abs(e.tx - o.tx), abs(e.ty - o.ty)) <= 1 + (e.blocks or 0)
     if near and (o.lined or 0) < 10 and (e.k.size or 1) == 1 then
       -- as in Warcraft II, a group sent to one spot lines up shoulder to
       -- shoulder across it: take the next free tile along the row (or
@@ -2614,14 +2695,22 @@ local function UpdateUnit(e, dt)
     end
     if near then e.path = nil; e.blocks = 0; e.order = o.next
     elseif GoTo(e, dt, o.tx, o.ty, o.tx, o.ty, 0) then e.order = o.next
-    elseif (not e.path or #e.path == 0) and (e.stuck or 0) > 2 then e.order = nil end
-    if e.path and #e.path == 0 and not e.pathComplete and not e.greedy then e.order = nil end
+    elseif (not e.path or #e.path == 0) and (e.stuck or 0) > 2 then e.order = o.nudge and o.next or nil end
+    if e.path and #e.path == 0 and not e.pathComplete and not e.greedy then e.order = o.nudge and o.next or nil end
   elseif t == "attack" then
     Attack(e, o.target, dt)
     if o.auto and o.homeX and abs(e.x - o.homeX) + abs(e.y - o.homeY) > 14 then e.order = nil end
-    if (e.stuck or 0) > 5 then e.order = nil end
+    if (e.stuck or 0) > 5 then e.order = nil
+    elseif (e.blocks or 0) > 40 then
+      -- crowded out of reach of the target (each re-route clears "stuck"):
+      -- give it up and carry on with what we were doing before
+      e.order, e.blocks, e.path = o.next, 0, nil
+      e.gaveUp, e.gaveUpT = o.target, G.time
+    end
   elseif t == "attackmove" then
     local tgt = (e.scanT or 0) <= 0 and AutoTarget(e) or nil
+    -- (not straight back at the one it just gave up on)
+    if tgt and tgt == e.gaveUp and G.time - (e.gaveUpT or 0) < 15 then tgt = nil end
     e.scanT = (e.scanT or 0) <= 0 and 0.5 or (e.scanT - dt)
     local near = (e.blocks or 0) > 0 and e.tx and max(abs(e.tx - o.tx), abs(e.ty - o.ty)) <= 2 + (e.blocks or 0)
     if tgt then e.order = {type="attack", target=tgt, next=o}
