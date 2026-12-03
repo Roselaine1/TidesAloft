@@ -4629,26 +4629,61 @@ local function MeterRow(parent, i)
   return r
 end
 
+-- the meter is a drop-down: a small "Damage" header (click it, or M) opens the breakdown under it
+local ToggleMeter
+local METER_SHUT_W = 118
+local function MeterArrow(open)
+  -- a small triangle: down when shut (it opens downward), up when open
+  for k, t in ipairs(meter.arrow) do
+    local w = open and (1 + 2 * (k - 1)) or (7 - 2 * (k - 1))
+    t:SetSize(w, 1)
+    t:ClearAllPoints(); t:SetPoint("TOP", meter.head, "TOPRIGHT", -9, -(8 + k))
+  end
+end
+local function LayoutMeter()
+  local open = meter.open
+  meter.title:SetText(open and "Damage a second" or "Damage")
+  for _, r in ipairs(meter.rows) do if not open then r:Hide() end end
+  if open then meter.foot:Show() else meter.foot:Hide(); meter.empty:Hide() end
+  local w = open and METER_W or METER_SHUT_W
+  meter:SetWidth(w); meter.head:SetWidth(w)
+  meter:ClearAllPoints(); meter:SetPoint("TOPLEFT", meter.stage, "TOPLEFT", SW - w - 4, -32)
+  if not open then meter:SetHeight(20) end
+  MeterArrow(open)
+end
+
 local function BuildMeter(stage)
   meter = CreateFrame("Frame", nil, stage)
-  meter:SetPoint("TOPLEFT", stage, "TOPLEFT", SW - METER_W - 4, -32)
-  meter:SetSize(METER_W, 40)
+  meter.stage = stage
+  meter:SetSize(METER_SHUT_W, 20)
   meter:SetFrameLevel(stage:GetFrameLevel() + 11)
   meter.bg = meter:CreateTexture(nil, "BACKGROUND")
-  meter.bg:SetAllPoints(); meter.bg:SetColorTexture(0, 0, 0, 0.55)
+  meter.bg:SetAllPoints(); meter.bg:SetColorTexture(0, 0, 0, 0.6)
   meter.edge = meter:CreateTexture(nil, "BORDER")
   meter.edge:SetPoint("TOPLEFT", meter, "TOPLEFT", 0, 0); meter.edge:SetPoint("TOPRIGHT", meter, "TOPRIGHT", 0, 0)
   meter.edge:SetHeight(1); meter.edge:SetColorTexture(0.97, 0.89, 0.13, 0.6)
-  meter.title = NewText(meter, "game"); meter.title:SetPoint("TOPLEFT", meter, "TOPLEFT", 6, -5)
-  meter.title:SetColors(METER_GOLD); meter.title:SetText("Damage a second")
-  meter.total = NewText(meter, "game"); meter.total:SetWrap(80, "RIGHT"); meter.total:SetPoint("TOPRIGHT", meter, "TOPRIGHT", -6, -5)
-  meter.total:SetColors(METER_GOLD)
+  meter.head = CreateFrame("Button", nil, meter)
+  meter.head:SetPoint("TOPLEFT", meter, "TOPLEFT", 0, 0); meter.head:SetSize(METER_SHUT_W, 20)
+  meter.head:SetScript("OnClick", function() ns.PlayUI("click"); ToggleMeter() end)
+  meter.title = NewText(meter.head, "game"); meter.title:SetPoint("TOPLEFT", meter.head, "TOPLEFT", 6, -4)
+  meter.title:SetColors(METER_GOLD)
+  meter.total = NewText(meter.head, "game"); meter.total:SetWrap(60, "RIGHT"); meter.total:SetPoint("TOPRIGHT", meter.head, "TOPRIGHT", -18, -4)
+  meter.total:SetColors(METER_WHITE)
+  meter.arrow = {}
+  for k = 1, 4 do
+    local t = meter.head:CreateTexture(nil, "OVERLAY"); t:SetColorTexture(0.97, 0.89, 0.13, 1)
+    meter.arrow[k] = t
+  end
+  Hover(meter.head, function()
+    return "Damage meter (M)", nil, meter.open and "Click to close it." or "Click to see your damage a second by source: weapons, spells, your hero, items and talents."
+  end)
   meter.rows = {}
   for i = 1, METER_ROWS do meter.rows[i] = MeterRow(meter, i) end
   meter.foot = NewText(meter, "small"); meter.foot:SetColors(METER_DIM)
   meter.empty = NewText(meter, "small"); meter.empty:SetColors(METER_DIM)
-  meter.empty:SetPoint("TOPLEFT", meter, "TOPLEFT", 6, -24); meter.empty:SetText("No damage yet.  (M hides this)")
-  meter:SetShown(not DB().survMeterOff)
+  meter.empty:SetPoint("TOPLEFT", meter, "TOPLEFT", 6, -24); meter.empty:SetText("No damage yet.")
+  meter.open = DB().survMeterOpen and true or false
+  LayoutMeter()
 end
 
 local meterAcc = 1
@@ -4657,6 +4692,13 @@ local function DrawMeter(R, dt, force)
   meterAcc = meterAcc + (dt or 0)
   if meterAcc < 0.5 and not force then return end
   meterAcc = 0
+  if not meter.open then
+    -- shut: just the total
+    local all = 0
+    for _, m in pairs(R.meter or {}) do if m.total > 0 then all = all + S.MeterDPS(R, m) end end
+    meter.total:SetText(ShortNum(all))
+    return
+  end
   local M = R.meter or {}
   -- group the sources by section, busiest first; the section line carries its own total
   local cats, all, allDps, crits, hits = {}, 0, 0, 0, 0
@@ -4724,17 +4766,18 @@ local function DrawMeter(R, dt, force)
   end
   local n = #lines
   if n == 0 then meter.empty:Show() else meter.empty:Hide() end
+  meter.foot:Show()
   local h = 24 + max(1, n) * METER_ROW + 16
   meter.foot:SetPoint("TOPLEFT", meter, "TOPLEFT", 6, -(h - 13))
-  meter.foot:SetText(n == 0 and "" or ("Total %s  ·  crits %d%%  ·  M hides"):format(ShortNum(all), hits > 0 and floor(crits / hits * 100 + 0.5) or 0))
+  meter.foot:SetText(n == 0 and "" or ("Total %s, crits %d%%"):format(ShortNum(all), hits > 0 and floor(crits / hits * 100 + 0.5) or 0))
   meter:SetHeight(h)
 end
 
-local function ToggleMeter()
-  local on = not meter:IsShown()
-  meter:SetShown(on)
-  DB().survMeterOff = not on or nil
-  if on and S.run then DrawMeter(S.run, 0, true) end
+ToggleMeter = function()
+  meter.open = not meter.open
+  DB().survMeterOpen = meter.open or nil
+  LayoutMeter()
+  if S.run then DrawMeter(S.run, 0, true) end
 end
 
 local function BuildLevelUp(stage)
@@ -5226,7 +5269,7 @@ local function DrawWorld(R)
   Finish(field.crit)
   -- crit numbers rise from the foe, gold; a blow that took half a foe's health or more gets a bigger "!"
   local ni, nums = 0, field.nums
-  local placed = {}
+  local placed, rects = {}, {}
   for i = 1, #R.fx do
     local f = R.fx[i]
     -- crits that land together on one spot (a sweep through a packed crowd) show one number, not a pile
@@ -5237,26 +5280,37 @@ local function DrawWorld(R)
       end
       if not crowded then placed[#placed + 1] = f end
     end
-    if f.kind == "crit" and not crowded and ni < #nums then
-      ni = ni + 1
-      local t = nums[ni]
+    if f.kind == "crit" and not crowded and not f.noNum and ni < #nums then
+      local t = nums[ni + 1]
       if t.fx ~= f then
         t.fx = f
         local font = f.big and "large" or "game"
         if t:GetFont() ~= font then t:SetFont(font) end
         t:SetText(ShortNum(f.n) .. (f.big and "!" or ""))
         -- a sweep that crits a packed crowd: stagger the numbers so they don't print over each other
-        t.jx, t.jy = ((ni * 7 + f.n) % 5 - 2) * 7, (ni % 3) * 6
+        t.jx, t.jy = (((ni + 1) * 7 + f.n) % 5 - 2) * 7, ((ni + 1) % 3) * 6
       end
       local k = f.t / f.life
       local rise = (k < 0.12 and k / 0.12 * 14 or 14 + 12 * (k - 0.12) / 0.88)
-      local x, y = f.x * 32 - camX - t:Width() / 2 + (t.jx or 0), f.y * 32 - camY - rise - (t.jy or 0)
-      if t.nx ~= floor(x) or t.ny ~= floor(y) then
-        t.nx, t.ny = floor(x), floor(y)
-        t:SetPoint("TOPLEFT", field, "TOPLEFT", t.nx, -t.ny)
+      local w, h = t:Width(), t:Height()
+      local x, y = f.x * 32 - camX - w / 2 + (t.jx or 0), f.y * 32 - camY - rise - (t.jy or 0)
+      -- a number that would print over one already up is left out (its burst still shows)
+      local clash = false
+      for _, q in ipairs(rects) do
+        if x < q[3] + 2 and x + w + 2 > q[1] and y < q[4] + 1 and y + h + 1 > q[2] then clash = true; break end
       end
-      t.f:SetAlpha(k > 0.6 and (1 - k) / 0.4 or 1)
-      t:Show()
+      if clash then
+        f.noNum, t.fx = true, nil
+      else
+        ni = ni + 1
+        rects[#rects + 1] = {x, y, x + w, y + h}
+        if t.nx ~= floor(x) or t.ny ~= floor(y) then
+          t.nx, t.ny = floor(x), floor(y)
+          t:SetPoint("TOPLEFT", field, "TOPLEFT", t.nx, -t.ny)
+        end
+        t.f:SetAlpha(k > 0.6 and (1 - k) / 0.4 or 1)
+        t:Show()
+      end
     end
   end
   for i = ni + 1, #nums do if nums[i].fx then nums[i].fx = nil; nums[i]:Hide() end end
@@ -6452,7 +6506,8 @@ local TD = ns.TD
 if not TD then return end
 local floor, min, max, sqrt = math.floor, math.min, math.max, math.sqrt
 local SW, SH = 640, 480
-local TOP, FIELD_H = 28, 356          -- the field sits between the top bar and the bottom panel
+local TOP, PANEL_H = 28, 112
+local FIELD_H = SH - TOP - PANEL_H    -- the field sits between the top bar and the bottom panel
 local YELLOW, GREY, WHITE, GREEN, RED = {0.97, 0.89, 0.13}, {0.62, 0.62, 0.62}, {1, 1, 1}, {0.47, 1, 0.47}, {1, 0.35, 0.3}
 -- ground and road tiles for each tile set
 local TILES = {
@@ -6469,6 +6524,21 @@ local setup, scr, field, hud, panel, ended, pauseO
 local sel        -- the selected tower
 local placing    -- the tower you're about to build: a ghost follows the cursor until you click
 local lastMap, lastDiff = "long", 1
+local tab = 1         -- the build tray's open tab
+local hoverLine       -- the tower card under the cursor (the info card shows it)
+local hoverPath       -- the upgrade path under the cursor (the field shows its reach)
+-- the build tray's tabs (keys 1-6)
+local TABS = {
+  {name = "Ranged",  ids = {"archer", "axe", "guard", "ballista"}},
+  {name = "Siege",   ids = {"cannon", "catapult", "demolition", "sappers"}},
+  {name = "Melee",   ids = {"barracks", "knight", "ogre"}},
+  {name = "Magic",   ids = {"mage", "ogremage", "deathknight", "temple"}},
+  {name = "Air",     ids = {"dragon", "gryphon", "inventor", "zeppelin"}},
+  {name = "Support", ids = {"church", "altar", "blacksmith", "lumbermill", "goldmine"}},
+}
+local function TabOf(id)
+  for i, t in ipairs(TABS) do for _, x in ipairs(t.ids) do if x == id then return i end end end
+end
 local toastT
 
 local function Run() return TD.run end
@@ -6639,19 +6709,39 @@ local function DrawWorld(R)
     local s = sel.st or sel.own
     if s.range and s.range > 0 and s.range < 20 then Circle(sel.x, sel.y, s.range, YELLOW, 0.6) end
     Circle(sel.x, sel.y + 0.25, 0.75, YELLOW, 0.9)
+    -- pointing at an upgrade that changes the reach: a second ring where it would reach
+    if hoverPath and sel.tiers[hoverPath] < 5 then
+      local pv = TD.PreviewStats(R, sel, hoverPath)
+      if pv.range and s.range and math.abs(pv.range - s.range) > 0.01 and pv.range < 20 then Circle(sel.x, sel.y, pv.range, WHITE, 0.5) end
+    end
   end
   -- the tower you're placing: green where it can stand, red where it can't
   local gx, gy, gok
+  local verdict = field.verdict
   if placing then
     gx, gy = CursorSpot()
     if gx then
-      gok = TD.CanPlace(R, gx, gy, placing)
+      local why
+      gok, why = TD.CanPlace(R, gx, gy, placing)
+      -- beside the ghost: what it is and what it costs, or why it can't go here
+      local cost = TD.BuildCost(R, placing, gx, gy)
+      local short = R.gold < cost
+      verdict.text:SetColors((gok and not short) and GREEN or RED)
+      verdict.text:SetText(TD.TOWERS[placing].name .. ": " .. cost .. "\n" ..
+        ((not gok) and (why or "Can't build here") or (short and ("Need " .. (cost - R.gold) .. " more gold") or "Click to build, right-click cancels")))
+      local w, h = verdict.text:Width() + 8, verdict.text:Height() + 6
+      local px = gx * 32 + 22
+      if px + w > SW - 4 then px = gx * 32 - 22 - w end
+      local py = max(2, min(FIELD_H - h - 2, gy * 32 - h - 8))
+      verdict:ClearAllPoints(); verdict:SetPoint("TOPLEFT", field, "TOPLEFT", floor(px), -floor(py)); verdict:SetSize(w, h)
+      verdict:Show()
       local c = gok and {0.3, 1, 0.3} or {1, 0.25, 0.2}
       local r = TD.TOWERS[placing].base.range or 0
       if r > 0 then Circle(gx, gy, r, c, 0.55) end
       Circle(gx, gy + 0.25, 0.75, c, 0.9)
     end
   end
+  if not gx and verdict:IsShown() then verdict:Hide() end
   for i = 1, #R.pools do
     local p = R.pools[i]
     Circle(p.x, p.y, p.r, {0.5, 0.15, 0.6}, p.forever and 0.4 or 0.45 * min(1, (p.life - p.t) / 0.5), true)
@@ -6797,6 +6887,30 @@ local function TierTip(tw, p)
   return ("%s %d: %s"):format(pa.name, k, ti.name), nil, body
 end
 
+-- the top bar's line on the next wave: what it is, in a few words ("Next: 7 Dragons · Fast")
+local function NextSummary(R)
+  local n = R.wave + 1
+  if R.wave >= TD.LAST_WAVE and not R.endless then return "The last wave" end
+  local groups, traits = TD.Wave(n, R.diff, R.map)
+  local parts = {}
+  for _, g in ipairs(groups) do
+    if #parts < 2 then
+      if g.boss then parts[#parts + 1] = g.boss.name
+      else
+        local _, u = UFile(TD.FOES[g.kind][R.foeRace])
+        parts[#parts + 1] = g.count .. " " .. (u and u.name or g.kind) .. (g.count > 1 and "s" or "")
+      end
+    end
+  end
+  local tr = {}
+  for _, id in ipairs(TD.TRAIT_ORDER) do if traits[id] then tr[#tr + 1] = TD.TRAITS[id].name end end
+  local waiting = not TD.WaveRunning(R)
+  local head = (waiting and "Next" or "Then") .. " (" .. n .. "): "
+  local txt = head .. table.concat(parts, ", ") .. (#tr > 0 and (" - " .. table.concat(tr, ", ")) or "")
+  if #txt > 40 then txt = head .. parts[1] .. (#parts > 1 and " +" or "") .. (#tr > 0 and (" - " .. tr[1]) or "") end
+  return txt
+end
+
 local function WaveTip()
   local R = Run()
   if not R then return end
@@ -6818,58 +6932,177 @@ local function WaveTip()
   return "Wave " .. n, nil, body
 end
 
+-- what a tower does, in short lines (from its stats: the base for the tray, the live ones for a tower)
+local function HitsText(s) return s.air == "only" and "flyers only" or (s.air and "ground and flyers" or "ground only") end
+local function StatLines(s, short)
+  local out = {}
+  if s.kind ~= "none" and (s.baseDmg or 0) > 0 then
+    local dmg = floor((s.realDmg or ((s.baseDmg or 0) + (s.dmg or 0))) + 0.5)
+    local rate = s.realRate or s.baseRate or 1
+    local fires = rate >= 1 and ("%.1f a second"):format(rate) or ("every %.1f s"):format(1 / rate)
+    if short then
+      -- the tower card is narrow: two lines
+      out[#out + 1] = ("Damage %d%s, %s"):format(dmg, s.splash and " splash" or "", rate >= 1 and ("%.1f/s"):format(rate) or fires)
+      out[#out + 1] = ("Reach %.1f, %s"):format(s.range or 0, s.air == "only" and "flyers only" or (s.air and "flyers too" or "ground only"))
+      return out
+    end
+    out[#out + 1] = ("Damage %d%s"):format(dmg, s.splash and " splash" or (s.kind == "pierce" and ", pierces" or ""))
+    out[#out + 1] = "Fires " .. fires
+    out[#out + 1] = ("Reach %.1f, hits %s"):format(s.range or 0, HitsText(s))
+  elseif (s.range or 0) > 0 then
+    out[#out + 1] = ("Reach %.1f tiles"):format(s.range)
+  end
+  return out
+end
+local function Short(n)
+  n = floor(n or 0)
+  if n >= 10000 then return ("%.0fk"):format(n / 1000) end
+  if n >= 1000 then return ("%.1fk"):format(n / 1000) end
+  return tostring(n)
+end
+
+-- the info card beside the tray: the tower under the cursor, or the one you're placing
+local function RefreshInfo(R)
+  local id = hoverLine or placing
+  local info = panel.info
+  if not id then
+    info.title:SetText("Build")
+    info.body:SetPoint("TOPLEFT", info, "TOPLEFT", 5, -20)
+    info.body:SetColors(GREY)
+    info.body:SetText("Pick a tower, then click the field to build it. Shift-click builds several. 1-6 switch tabs; right-click or Esc cancels.")
+    return
+  end
+  local d = TD.TOWERS[id]
+  info.title:SetText(d.name)
+  info.body:SetPoint("TOPLEFT", info, "TOPLEFT", 5, -(4 + info.title:Height() + 3))
+  local lines = {d.role}
+  for _, l in ipairs(StatLines(d.base)) do lines[#lines + 1] = l end
+  local names = {}
+  for _, pa in ipairs(d.paths) do names[#names + 1] = pa.name end
+  local paths = "Paths: " .. table.concat(names, ", ")
+  if placing == id and not hoverLine then lines[#lines + 1] = "~<Click the field to build it~>" end
+  info.body:SetColors(WHITE)
+  info.body:SetText(table.concat(lines, "\n") .. "\n" .. paths)
+  -- too tall for the card: the paths go first, then the role
+  local room = 96 - (4 + info.title:Height() + 3)
+  if info.body:Height() > room then info.body:SetText(table.concat(lines, "\n")) end
+  if info.body:Height() > room then table.remove(lines, 1); info.body:SetText(table.concat(lines, "\n")) end
+end
+
+-- one tower card in the tray
+local function FillCard(R, c, id, w)
+  local d = TD.TOWERS[id]
+  local cost = TD.BuildCost(R, id)
+  local short = R.gold < cost
+  c.line = id
+  c:SetWidth(w)
+  U.SetSlot(c.icon, d.icon)
+  c.price:SetWrap(w - 40)
+  c.price:SetFont(short and "small" or "game")
+  c.price:SetColors(short and RED or YELLOW)
+  c.price:SetText(short and (cost .. "\nneed " .. (cost - R.gold)) or tostring(cost))
+  c.name:SetWrap(w - 6); c.name:SetText(d.name)
+  c.role:SetWrap(w - 6); c.role:SetText(d.role)
+  c.role:SetPoint("TOPLEFT", c, "TOPLEFT", 3, -(32 + c.name:Height() + 2))
+  local on = (id == placing) or (id == hoverLine)
+  c:SetEdge(on and YELLOW or nil)
+  c:SetAlpha(short and 0.6 or 1)
+  c:Show()
+end
+
 local function RefreshPanel()
   local R = Run()
   if not R then return end
   local tw = sel
-  for _, b in ipairs(panel.build) do b:Hide() end
-  for _, c in ipairs(panel.cols) do c:Hide() end
-  for _, k in ipairs({"icon", "sell", "target"}) do panel[k]:Hide() end
-  panel.name:SetText("")
   if not tw then
-    for i, id in ipairs(TD.TOWER_ORDER) do
-      local b = panel.build[i]
-      local d = TD.TOWERS[id]
-      local cost = TD.BuildCost(R, id)
-      b.line = id
-      U.SetSlot(b, d.icon)
-      b.price:SetText(tostring(cost))
-      b.price:SetColors(R.gold >= cost and YELLOW or RED)
-      b:SetBorder(id == placing and YELLOW or nil)
-      b:Show()
+    panel.tower:Hide(); panel.tray:Show()
+    for i, t in ipairs(panel.tabs) do t:SetOn(i == tab) end
+    local ids = TABS[tab].ids
+    local w = floor((446 - 4 * (#ids - 1)) / #ids)
+    for i, c in ipairs(panel.cards) do
+      if ids[i] then
+        c:ClearAllPoints(); c:SetPoint("TOPLEFT", panel.tray, "TOPLEFT", 6 + (i - 1) * (w + 4), -24)
+        FillCard(R, c, ids[i], w)
+      else c.line = nil; c:Hide() end
     end
+    RefreshInfo(R)
     return
   end
+  panel.tray:Hide(); panel.tower:Show()
   local d = TD.TOWERS[tw.line]
-  panel.icon:Show(); U.SetSlot(panel.icon, d.icon)
-  panel.name:SetText(d.name)
-  panel.sell:SetLabel("~!Sell " .. TD.SellValue(R, tw)); panel.sell:Show()
+  local s = tw.st or tw.own
+  local L = panel.left
+  U.SetSlot(L.icon, d.icon)
+  L.name:SetFont("game"); L.name:SetText(d.name)
+  if L.name:Height() > 20 then L.name:SetFont("small") end
+  local got = {}
+  for p, pa in ipairs(d.paths) do if tw.tiers[p] > 0 then got[#got + 1] = pa.name .. " " .. tw.tiers[p] end end
+  L.sub:SetText(#got > 0 and table.concat(got, ", ") or "No upgrades yet")
+  if L.sub:Height() > 10 then
+    local best, bp = 0, 1
+    for p = 1, 4 do if tw.tiers[p] > best then best, bp = tw.tiers[p], p end end
+    L.sub:SetText(d.paths[bp].name .. " " .. best)
+  end
+  L.sub:SetPoint("TOPLEFT", L, "TOPLEFT", 44, -(5 + L.name:Height() + 1))
+  local lines = StatLines(s, true)
+  if #lines == 0 then lines[1] = d.role end
+  if s.detect then lines[#lines + 1] = "Sees invisible foes" end
+  L.stats:SetText(table.concat(lines, "\n"))
+  local sy = max(36, 5 + L.name:Height() + 1 + L.sub:Height() + 3)
+  L.stats:SetPoint("TOPLEFT", L, "TOPLEFT", 5, -sy)
+  L.record:SetText(("Dealt %s, %d kills"):format(Short(tw.dealt), tw.kills or 0))
+  L.record:SetPoint("TOPLEFT", L, "TOPLEFT", 5, -max(70, sy + L.stats:Height() + 2))
+  panel.sell:SetLabel("Sell " .. TD.SellValue(R, tw))
   if (tw.own.kind or "none") ~= "none" or (tw.own.drones or 0) > 0 then
     panel.target:SetLabel(TD.TARGET_NAMES[tw.target]); panel.target:Show()
-  end
+  else panel.target:Hide() end
+  -- the other two paths' names, for a locked card's reason
+  local chosen = {}
+  for p, pa in ipairs(d.paths) do if tw.tiers[p] > 0 then chosen[#chosen + 1] = pa.name end end
   for p, c in ipairs(panel.cols) do
     local pa = d.paths[p]
-    c.name:SetText(pa.name)
-    for k = 1, 5 do
-      local pip = c.pips[k]
-      if k <= tw.tiers[p] then pip:SetColorTexture(0.97, 0.89, 0.13, 1) else pip:SetColorTexture(0.15, 0.15, 0.15, 1) end
-    end
-    local k = tw.tiers[p] + 1
+    local have = tw.tiers[p]
+    local k = have + 1
     local can, why = TD.CanUpgrade(tw, p)
+    local capped = why and why:find("tier 2")
+    local locked = not can and k <= 5 and not capped
+    c.name:SetText(pa.name)
+    for i = 1, 5 do
+      local pip = c.pips[i]
+      if i <= have then pip:SetColorTexture(0.97, 0.89, 0.13, 1)
+      elseif locked or (capped and i > 2) or (have >= 2 and i > 2 and not can and capped) then pip:SetColorTexture(0.1, 0.1, 0.1, 1)
+      else pip:SetColorTexture(0.3, 0.3, 0.3, 1) end
+    end
+    c.has:SetText(have > 0 and (have .. " of 5: " .. pa.tiers[have].name) or (locked and "Locked" or "Not started"))
+    if c.has:Height() > 10 then c.has:SetText(have .. " of 5") end   -- one line: the box sits right under it
     c.next:SetFont("game")
     if k > 5 then
-      c.next:SetColors(GREEN); c.next:SetText(pa.tiers[5].name); c.buy:Hide()
-    elseif not can then
-      c.next:SetColors(GREY); c.next:SetText(why:find("tier 2") and "Locked at tier 2" or "Locked"); c.buy:Hide()
+      c.next:SetColors(GREEN); c.next:SetText("All five bought")
+      c.what:SetText(pa.tiers[5].text)
+      c.buy:Hide()
+    elseif locked then
+      c.next:SetColors(GREY); c.next:SetText(pa.tiers[k].name)
+      c.what:SetText("Locked: you picked " .. table.concat(chosen, " and "))
+      c.buy:Hide()
+    elseif capped then
+      c.next:SetColors(GREY); c.next:SetText("Stops here")
+      c.what:SetText("Another path is past tier 2, so this one can't go further.")
+      c.buy:Hide()
     else
       local cost = TD.UpgradeCost(R, tw, p)
       c.next:SetColors(WHITE); c.next:SetText(pa.tiers[k].name)
-      c.buy:SetLabel("[" .. p .. "] " .. cost)
-      c.buy:SetDisabled(R.gold < cost)
+      c.what:SetText(pa.tiers[k].text)
+      local shortBy = cost - R.gold
+      c.buy:SetLabel(shortBy > 0 and (cost .. " (need " .. shortBy .. ")") or ("Buy " .. cost))
+      c.buy:SetDisabled(shortBy > 0)
       c.buy:Show()
     end
-    -- a name too long for the column drops to the small font
-    if c.next:Width() > 78 or c.next:Height() > 31 then c.next:SetFont("small") end
+    -- a long tier name drops to the small font; the effect sits under it
+    if c.next:Width() > 100 or c.next:Height() > 20 then c.next:SetFont("small") end
+    -- a long effect takes the title's room: the title drops to the small font
+    if c.next:GetFont() == "game" and 35 + c.next:Height() + 2 + c.what:Height() > 81 then c.next:SetFont("small") end
+    c.what:SetPoint("TOPLEFT", c, "TOPLEFT", 6, -(35 + c.next:Height() + 2))
+    c:SetAlpha((locked or capped) and 0.65 or 1)
     c:Show()
   end
 end
@@ -7088,92 +7321,186 @@ local function BuildPlay()
   field.swing = U.NewPool(actors, "OVERLAY", -3)
   field.bars = U.NewPool(actors, "OVERLAY", 2)
   field.barsFg = U.NewPool(actors, "OVERLAY", 4)
+  -- the label beside the tower you're placing
+  local verdict = CreateFrame("Frame", nil, field)
+  verdict:SetFrameLevel(field:GetFrameLevel() + 6)
+  verdict.bg = verdict:CreateTexture(nil, "BACKGROUND"); verdict.bg:SetAllPoints(verdict); verdict.bg:SetColorTexture(0.05, 0.05, 0.05, 0.85)
+  verdict.text = NewText(verdict, "small"); verdict.text:SetPoint("TOPLEFT", verdict, "TOPLEFT", 4, -3)
+  verdict:Hide()
+  field.verdict = verdict
   field:EnableMouse(true)
   field:SetScript("OnMouseDown", function(_, button)
     local x, y = CursorSpot()
     if x then FieldClick(x, y, button or "LeftButton", IsShiftKeyDown and IsShiftKeyDown()) end
   end)
 
-  -- the top bar
+  -- the top bar: the wave, lives, gold (and what the wave will pay), what's next, and the run's buttons
   hud = CreateFrame("Frame", nil, stage)
   hud:SetAllPoints(stage)
   hud:SetFrameLevel(stage:GetFrameLevel() + 10)
   hud.top = U.StonePanel(hud, 0, 0, SW, TOP)
-  hud.wave = Label(hud.top, "game", 10, 7, ""); hud.wave:SetColors(YELLOW)
-  hud.lives = Label(hud.top, "game", 130, 7, "")
+  hud.wave = Label(hud.top, "game", 8, 5, ""); hud.wave:SetColors(YELLOW)
+  hud.waveBg = U.Line(hud.top, 8, 21, 66, 2, 0.1, 0.1, 0.1, "ARTWORK")
+  hud.waveBar = U.Line(hud.top, 8, 21, 1, 2, 0.85, 0.7, 0.23, "OVERLAY")
+  hud.lives = Label(hud.top, "game", 86, 8, "")
   hud.goldIcon = hud.top:CreateTexture(nil, "ARTWORK")
-  hud.goldIcon:SetSize(14, 14); hud.goldIcon:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 220, -7)
-  hud.gold = Label(hud.top, "game", 238, 7, ""); hud.gold:SetColors(YELLOW)
-  hud.next = NewText(hud.top, "game"); hud.next:SetWrap(320, "LEFT"); hud.next:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 312, -7)
+  hud.goldIcon:SetSize(14, 14); hud.goldIcon:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 140, -7)
+  hud.gold = Label(hud.top, "game", 157, 8, ""); hud.gold:SetColors(YELLOW)
+  hud.reward = NewText(hud.top, "small"); hud.reward:SetColors(GREEN)
+  hud.next = NewText(hud.top, "small"); hud.next:SetWrap(150, "LEFT")
   hud.nextHover = CreateFrame("Frame", nil, hud.top)
-  hud.nextHover:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 308, 0); hud.nextHover:SetSize(328, 28)
+  hud.nextHover:SetSize(156, 28)
   hud.nextHover.tipRight = true
   U.Hover(hud.nextHover, function() local t, c, b = WaveTip(); return t, c, b, true end)
   hud.toast = NewText(hud, "large"); hud.toast:SetWrap(SW, "CENTER"); hud.toast:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, -150)
   hud.toast:Hide()
-
-  -- the bottom panel: the build bar, or the selected tower's four paths
-  panel = U.StonePanel(hud, 0, SH - 96, SW, 96)
-  panel.build = {}
-  local K = 0.8
-  for i = 1, #TD.TOWER_ORDER do
-    local col, row = (i - 1) % 12, floor((i - 1) / 12)
-    local b = IconSlot(panel, (8 + col * 40) / K, (8 + row * 44) / K, true)
-    b:SetScale(K)
-    U.SlotBorder(b)
-    b.price = NewText(b, "small", "OVERLAY"); b.price:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-    b.fn = function() StartPlacing(b.line) end
-    b:SetScript("OnClick", b.fn)
-    U.Hover(b, function(self) if self.line then return TowerTip(self.line) end end)
-    b:Hide()
-    panel.build[i] = b
+  panel = {}
+  -- add to a frame's script, keeping what it already did
+  local function Chain(f, ev, fn)
+    local old = f:GetScript(ev)
+    f:SetScript(ev, function(...) if old then old(...) end fn(...) end)
   end
-  panel.icon = IconSlot(panel, 8, 8); panel.icon:Hide()
-  U.Hover(panel.icon, function() if sel then return StatsTip(sel) end end)
-  panel.name = NewText(panel, "game"); panel.name:SetWrap(126, "LEFT"); panel.name:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -52)
-  panel.name:SetColors(YELLOW)
-  panel.sell = WButton(panel, "thin-small", "~!Sell", DoSell, "S")
-  panel.sell:SetPoint("TOPLEFT", panel, "TOPLEFT", 58, -8)
-  panel.target = WButton(panel, "thin-small", "First", function()
+  local function TopButton(x, w, label, fn, tip)
+    local b = WButton(hud.top, "thin-small", label, fn)
+    b:SetSize(w, 20); b:SetPoint("TOPLEFT", hud.top, "TOPLEFT", x, -4)
+    if tip then
+      U.Hover(b, function() return tip[1], nil, tip[2], true end)
+      Chain(b, "OnLeave", function(self) self.hover = nil; self:Skin() end)
+    end
+    return b
+  end
+  panel.start = TopButton(396, 80, "Start wave", function() ns.TD.Go() end, {"Start the next wave (Space)", "Hover over the wave text to see what's coming."})
+  panel.auto = TopButton(479, 64, "Auto off", function()
+    local R = Run(); if not R then return end
+    R.auto = not R.auto or nil
+    panel.auto:SetLabel(R.auto and "Auto on" or "Auto off")
+  end, {"Auto (A)", "Starts each wave as soon as the last one is cleared."})
+  panel.speed = TopButton(546, 34, "1x", function()
+    local R = Run(); if not R then return end
+    R.speed = R.speed == 2 and 1 or 2
+    panel.speed:SetLabel(R.speed .. "x")
+  end, {"Speed (F)", "Normal or double speed."})
+  panel.menu = TopButton(583, 53, "Menu", function() TogglePause() end, {"Menu (Esc)", "Pause, or leave the run."})
+
+  -- the bottom panel: the build tray (tabs, cards, info card), or the selected tower
+  local box = U.StonePanel(hud, 0, SH - PANEL_H, SW, PANEL_H)
+  panel.box = box
+  local function Frame(parent, x, y, w, h)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y); f:SetSize(w, h)
+    return f
+  end
+  -- a dark card with a thin edge (gold when it's the one you're on)
+  local function Card(f, a)
+    f.bg = f:CreateTexture(nil, "BACKGROUND"); f.bg:SetAllPoints(f); f.bg:SetColorTexture(0.06, 0.06, 0.06, a or 0.7)
+    f.edges = {}
+    for i, pt in ipairs({{"TOPLEFT", "TOPRIGHT", 0, 1}, {"BOTTOMLEFT", "BOTTOMRIGHT", 0, 1}, {"TOPLEFT", "BOTTOMLEFT", 1, 0}, {"TOPRIGHT", "BOTTOMRIGHT", 1, 0}}) do
+      local e = f:CreateTexture(nil, "BORDER")
+      e:SetPoint(pt[1], f, pt[1]); e:SetPoint(pt[2], f, pt[2])
+      if pt[3] == 1 then e:SetWidth(1) else e:SetHeight(1) end
+      f.edges[i] = e
+    end
+    function f:SetEdge(c)
+      for _, e in ipairs(self.edges) do
+        if c then e:SetColorTexture(c[1], c[2], c[3], 1) else e:SetColorTexture(0.35, 0.35, 0.35, 1) end
+      end
+    end
+    f:SetEdge(nil)
+    return f
+  end
+  panel.Card = Card
+
+  -- the tray
+  local tray = Frame(box, 0, 0, SW, PANEL_H)
+  panel.tray = tray
+  panel.tabs = {}
+  for i, t in ipairs(TABS) do
+    local b = Card(CreateFrame("Button", nil, tray), 0.8)
+    b:SetPoint("TOPLEFT", tray, "TOPLEFT", 6 + (i - 1) * 73, -4); b:SetSize(70, 16)
+    b.label = NewText(b, "small"); b.label:SetWrap(66, "CENTER"); b.label:SetPoint("TOP", b, "TOP", 0, -4)
+    b.label:SetText(t.name .. "  " .. i)
+    function b:SetOn(on)
+      self.on = on
+      self.bg:SetColorTexture(on and 0.55 or 0.06, on and 0.45 or 0.06, on and 0.08 or 0.06, on and 1 or 0.8)
+      self:SetEdge(on and YELLOW or nil)
+      self.label:SetColors(on and WHITE or YELLOW)
+    end
+    b.fn = function() tab = i; hoverLine = nil; RefreshPanel() end
+    b:SetScript("OnClick", function() ns.PlayUI("click"); b.fn() end)
+    panel.tabs[i] = b
+  end
+  panel.cards = {}
+  for i = 1, 5 do
+    local c = Card(CreateFrame("Button", nil, tray))
+    c:SetSize(100, 84)
+    local K = 0.7
+    c.icon = IconSlot(c, 3 / K, 3 / K); c.icon:SetScale(K); c.icon:Show()
+    c.price = NewText(c, "game"); c.price:SetPoint("TOPLEFT", c, "TOPLEFT", 37, -6)
+    c.name = NewText(c, "small"); c.name:SetPoint("TOPLEFT", c, "TOPLEFT", 3, -32); c.name:SetColors(YELLOW)
+    c.role = NewText(c, "small"); c.role:SetColors(GREY)
+    c.fn = function() StartPlacing(c.line) end
+    c:SetScript("OnClick", c.fn)
+    c:SetScript("OnEnter", function() hoverLine = c.line; RefreshPanel() end)
+    c:SetScript("OnLeave", function() if hoverLine == c.line then hoverLine = nil end; RefreshPanel() end)
+    c:Hide()
+    panel.cards[i] = c
+  end
+  panel.build = panel.cards   -- (older name, kept for keys and tests)
+  local info = Card(Frame(tray, 456, 6, 178, 100))
+  info.title = NewText(info, "game"); info.title:SetWrap(170, "LEFT"); info.title:SetPoint("TOPLEFT", info, "TOPLEFT", 5, -4)
+  info.title:SetColors(YELLOW)
+  info.body = NewText(info, "small"); info.body:SetWrap(168, "LEFT"); info.body:SetPoint("TOPLEFT", info, "TOPLEFT", 5, -20)
+  panel.info = info
+
+  -- the selected tower: who it is, then its four paths
+  local tower = Frame(box, 0, 0, SW, PANEL_H)
+  panel.tower = tower
+  tower:Hide()
+  local L = Card(Frame(tower, 4, 4, 160, 104))
+  panel.left = L
+  local K = 0.8
+  L.icon = IconSlot(L, 4 / K, 4 / K); L.icon:SetScale(K); L.icon:Show()
+  panel.icon = L.icon
+  U.Hover(L.icon, function() if sel then return StatsTip(sel) end end)
+  L.name = NewText(L, "game"); L.name:SetWrap(112, "LEFT"); L.name:SetPoint("TOPLEFT", L, "TOPLEFT", 44, -5); L.name:SetColors(YELLOW)
+  panel.name = L.name
+  L.sub = NewText(L, "small"); L.sub:SetWrap(112, "LEFT"); L.sub:SetColors(GREY)
+  L.stats = NewText(L, "small"); L.stats:SetWrap(152, "LEFT"); L.stats:SetPoint("TOPLEFT", L, "TOPLEFT", 5, -38)
+  L.record = NewText(L, "small"); L.record:SetWrap(152, "LEFT"); L.record:SetPoint("TOPLEFT", L, "TOPLEFT", 5, -70)
+  L.record:SetColors(GREEN)
+  panel.sell = WButton(L, "thin-small", "Sell", DoSell, "S")
+  panel.sell:SetSize(74, 18); panel.sell:SetPoint("TOPLEFT", L, "TOPLEFT", 82, -83)
+  U.Hover(panel.sell, function() return "Sell (S)", nil, "Get back three quarters of what you spent on it." end)
+  panel.target = WButton(L, "thin-small", "First", function()
     if sel then TD.CycleTarget(sel); ns.PlayUI("click"); RefreshPanel() end
   end)
-  panel.target:SetPoint("TOPLEFT", panel, "TOPLEFT", 58, -30)
+  panel.target:SetSize(74, 18); panel.target:SetPoint("TOPLEFT", L, "TOPLEFT", 4, -83)
   U.Hover(panel.target, function() return "Aim (Tab)", nil, "What this tower shoots at first: First, Last, Strongest, Fastest or Flyers." end)
   panel.cols = {}
   for p = 1, 4 do
-    local x = 142 + (p - 1) * 89
-    local c = CreateFrame("Frame", nil, panel)
-    c:SetPoint("TOPLEFT", panel, "TOPLEFT", x, 0); c:SetSize(87, 96)
-    U.Line(c, -2, 6, 1, 84, 0.2, 0.2, 0.2, "ARTWORK")
-    c.name = NewText(c, "small"); c.name:SetWrap(84, "LEFT"); c.name:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -7)
-    c.name:SetColors(YELLOW)
+    local c = Card(Frame(tower, 168 + (p - 1) * 117, 4, 113, 104))
+    c.name = NewText(c, "small"); c.name:SetWrap(90, "LEFT"); c.name:SetPoint("TOPLEFT", c, "TOPLEFT", 5, -4); c.name:SetColors(YELLOW)
+    c.key = NewText(c, "small"); c.key:SetWrap(16, "RIGHT"); c.key:SetPoint("TOPRIGHT", c, "TOPRIGHT", -4, -4); c.key:SetColors(GREY)
+    c.key:SetText(tostring(p))
     c.pips = {}
-    for k = 1, 5 do c.pips[k] = U.Line(c, 2 + (k - 1) * 16, 24, 14, 6, 0.15, 0.15, 0.15, "ARTWORK") end
-    c.next = NewText(c, "game"); c.next:SetWrap(84, "LEFT"); c.next:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -34)
+    for k = 1, 5 do c.pips[k] = U.Line(c, 5 + (k - 1) * 21, 14, 19, 4, 0.3, 0.3, 0.3, "ARTWORK") end
+    c.has = NewText(c, "small"); c.has:SetWrap(104, "LEFT"); c.has:SetPoint("TOPLEFT", c, "TOPLEFT", 5, -21); c.has:SetColors(GREY)
+    c.box = U.Line(c, 3, 32, 107, 49, 0.02, 0.02, 0.02, "BORDER"); c.box:SetAlpha(0.85)
+    c.next = NewText(c, "game"); c.next:SetWrap(101, "LEFT"); c.next:SetPoint("TOPLEFT", c, "TOPLEFT", 6, -35)
+    c.what = NewText(c, "small"); c.what:SetWrap(101, "LEFT"); c.what:SetColors(WHITE)
     c.buy = WButton(c, "thin-small", "", function() DoUpgrade(p) end)
-    c.buy:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -72)
+    c.buy:SetSize(105, 18); c.buy:SetPoint("TOPLEFT", c, "TOPLEFT", 4, -83)
+    -- pointing at a path shows its next tier in full, and the field shows the reach it would give
+    local function enter(self) hoverPath = p; if sel then return TierTip(sel, p) end end
+    local function leave(self) if hoverPath == p then hoverPath = nil end; U.HideTip() end
     c.hover = CreateFrame("Frame", nil, c); c.hover:SetAllPoints(c)
-    U.Hover(c.hover, function() if sel then return TierTip(sel, p) end end)
-    U.Hover(c.buy, function() if sel then return TierTip(sel, p) end end)
+    U.Hover(c.hover, enter); c.hover:SetScript("OnLeave", leave)
+    U.Hover(c.buy, enter)
+    c.buy:SetScript("OnLeave", function(self) leave(self); self.hover = nil; self:Skin() end)
+    c.buy:SetFrameLevel(c.hover:GetFrameLevel() + 2)   -- above the card's hover area, so it gets the click
     c:Hide()
     panel.cols[p] = c
   end
-  panel.start = WButton(panel, "thin-medium", "Start Wave", function() ns.TD.Go() end)
-  panel.start:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -4)
-  panel.auto = WButton(panel, "thin-medium", "Auto: off (A)", function()
-    local R = Run(); if not R then return end
-    R.auto = not R.auto or nil
-    panel.auto:SetLabel(R.auto and "Auto: on (A)" or "Auto: off (A)")
-  end)
-  panel.auto:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -27)
-  panel.speed = WButton(panel, "thin-medium", "Speed 1x (F)", function()
-    local R = Run(); if not R then return end
-    R.speed = R.speed == 2 and 1 or 2
-    panel.speed:SetLabel("Speed " .. R.speed .. "x (F)")
-  end)
-  panel.speed:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -50)
-  panel.menu = WButton(panel, "thin-medium", "Menu (Esc)", function() TogglePause() end)
-  panel.menu:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -73)
 
   -- the end of a run
   ended = U.Overlay(stage, 440, 236)
@@ -7246,11 +7573,12 @@ SetupRunScreen = function()
   end
   ns.uiRaceOverride = TD.run.foeRace == "orc" and "human" or "orc"
   ended:Hide(); pauseO:Hide(); hud.toast:Hide()
-  hud.top:Skin(); panel:Skin(); ended.panel:Skin(); pauseO.panel:Skin()
+  hud.top:Skin(); panel.box:Skin(); ended.panel:Skin(); pauseO.panel:Skin()
   for _, b in ipairs({panel.sell, panel.target, panel.start, panel.auto, panel.speed, panel.menu,
                       ended.endless, ended.again, ended.menu, pauseO.resume, pauseO.quit}) do b:Skin() end
   for _, c in ipairs(panel.cols) do c.buy:Skin() end
-  panel.speed:SetLabel("Speed 1x (F)"); panel.auto:SetLabel("Auto: off (A)")
+  panel.speed:SetLabel("1x"); panel.auto:SetLabel("Auto off")
+  hoverLine, hoverPath = nil, nil
   hud.goldSet = nil
   DrawGround(TD.run)
   U.TipTo(scr.stage)
@@ -7281,7 +7609,7 @@ function TD.Resume()
     TD.run = R
     lastMap, lastDiff = R.map, R.diff
     SetupRunScreen()
-    if R.auto then panel.auto:SetLabel("Auto: on (A)") end
+    if R.auto then panel.auto:SetLabel("Auto on") end
   else
     ns.uiRaceOverride = R.foeRace == "orc" and "human" or "orc"
     ns.ShowScreen("td")
@@ -7308,12 +7636,34 @@ function TD.Frame(dt)
   DrawWorld(R)
   if not hud.goldSet then hud.goldSet = PaintFrame(hud.goldIcon, "ui/gold,wood,oil,mana", 0) or hud.goldIcon:SetColorTexture(1, 0.85, 0, 1) or true end
   hud.wave:SetText(R.endless and ("Wave " .. R.wave) or ("Wave %d / %d"):format(R.wave, TD.LAST_WAVE))
+  hud.waveBar:SetWidth(max(1, 66 * min(1, R.wave / TD.LAST_WAVE)))
   hud.lives:SetText("Lives " .. R.lives)
   hud.lives:SetColors(R.lives <= 5 and RED or WHITE)
   hud.gold:SetText(tostring(R.gold))
-  local waiting = #R.queue == 0 and not R.alive[R.wave]
-  hud.next:SetColors(waiting and GREEN or GREY)
-  hud.next:SetText((waiting and "Ready: wave " or "Next: wave ") .. (R.wave + 1) .. " (hover to see it)")
+  -- lay the readouts out left to right by their widths
+  local x = 8 + max(hud.wave:Width(), 66) + 12
+  if hud.livesX ~= x then hud.livesX = x; hud.lives:SetPoint("TOPLEFT", hud.top, "TOPLEFT", x, -8) end
+  x = x + hud.lives:Width() + 12
+  if hud.goldX ~= x then
+    hud.goldX = x
+    hud.goldIcon:SetPoint("TOPLEFT", hud.top, "TOPLEFT", x, -7)
+    hud.gold:SetPoint("TOPLEFT", hud.top, "TOPLEFT", x + 17, -8)
+  end
+  hud.reward:SetPoint("TOPLEFT", hud.top, "TOPLEFT", x + 17 + hud.gold:Width() + 14, -10)
+  hud.reward:SetText("+" .. TD.WaveReward(R, (TD.WaveRunning(R) and R.wave or R.wave + 1)))
+  local waiting = not TD.WaveRunning(R)
+  if hud.nextFor ~= R.wave .. (waiting and "w" or "r") then
+    hud.nextFor = R.wave .. (waiting and "w" or "r")
+    hud.next:SetColors(waiting and GREEN or GREY)
+    hud.next:SetText(NextSummary(R))
+  end
+  -- the next-wave line takes the room between the gold and the buttons
+  local nx = hud.goldX + 31 + hud.gold:Width() + hud.reward:Width() + 12
+  if hud.nextX ~= nx then
+    hud.nextX = nx
+    hud.next:SetWrap(392 - nx, "LEFT"); hud.next:SetPoint("TOPLEFT", hud.top, "TOPLEFT", nx, -10)
+    hud.nextHover:SetPoint("TOPLEFT", hud.top, "TOPLEFT", nx - 4, 0); hud.nextHover:SetWidth(396 - nx)
+  end
   if toastT then toastT = toastT - dt; if toastT <= 0 then toastT = nil; hud.toast:Hide() end end
   -- the panel follows the gold (prices go red and back)
   panelAcc = panelAcc + dt
@@ -7361,9 +7711,8 @@ function TD.Key(key, down)
     local p = tonumber(key)
     if p and p >= 1 and p <= 4 then DoUpgrade(p); return true end
   else
-    local n = key == "0" and 10 or tonumber(key)
-    local b = n and panel.build[n]
-    if b and b:IsShown() then b.fn(); return true end
+    local n = tonumber(key)
+    if n and panel.tabs[n] then panel.tabs[n].fn(); return true end
   end
   return key ~= "F11"
 end

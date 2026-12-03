@@ -123,7 +123,7 @@ The heroes tab splits them into **Alliance** and **Horde**. Everyone but Danath 
 
 Abilities aim where you're walking with the keys, or at the mouse cursor. Hover over any skill, passive or your Space readout during a run, any item on the results screen, or any item in town, to see what it does.
 
-**Crits** flash gold: a star bursts on the foe, it lights up, and the damage rises over it (bigger, with a "!", for a blow that takes half its health or more). **The damage meter** (top right; **M** hides or shows it) lists your damage a second over the last 10 seconds, split into sections (weapons and skills, spells, your hero's ability and passive, legendary items, talents), with each source's share of the run's damage. Hover over a row for its total, hits, crit rate and biggest hit.
+**Crits** flash gold: a star bursts on the foe, it lights up, and the damage rises over it (bigger, with a "!", for a blow that takes half its health or more). **The damage meter** is a small *Damage* header at the top right showing your damage a second; click it (or press **M**) to drop it open. Open, it lists your damage a second over the last 10 seconds, split into sections (weapons and skills, spells, your hero's ability and passive, legendary items, talents), with each source's share of the run's damage. Hover over a row for its total, hits, crit rate and biggest hit.
 
 **Skills**: besides each hero's weapon, level-ups offer Sword, Throwing Axes, Arrows, Fireball, Death Coil, Whirlwind, Gryphon Hammer, Dragon Breath, Ballista Bolt, Runes, Flame Shield, Polymorph, Goblin Sappers, Holy Light and Slow (plus Chain Lightning and Blizzard once unlocked). Passives now include Keen Eye (crits), Piercing Shots and Tome of Knowledge.
 
@@ -187,10 +187,11 @@ for sixty waves. Every run starts fresh; the setup screen remembers your best wa
 | Space | start the next wave |
 | A | auto: start each wave when the last is cleared |
 | F | double speed |
-| 1-0 | pick a tower to build (no tower selected) |
+| 1-6 | switch the build tray's tab: Ranged, Siege, Melee, Magic, Air, Support (no tower selected) |
+| Click a card | pick that tower; its card on the right says what it does, and the field shows its reach and whether the spot is free |
 | Click the grass | build it there (Shift-click to keep building) |
 | Click a tower | select it |
-| 1-4 | buy the next tier on that path (tower selected) |
+| 1-4 | buy the next tier on that path (tower selected); each path card shows what you have, what's next and what it costs, and pointing at one shows the reach it would give |
 | S | sell (75% back) |
 | Tab | what it aims at |
 | Right-click / Esc | stop placing, let go, then pause |

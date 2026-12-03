@@ -403,6 +403,25 @@ local function Fold(R, tw)
 end
 TD.Stats = Fold
 
+-- a tower's stats as they'd be with one more tier on path p (for the upgrade preview); changes nothing
+function TD.PreviewStats(R, tw, p)
+  local t = {tw.tiers[1], tw.tiers[2], tw.tiers[3], tw.tiers[4]}
+  if t[p] >= 5 then return Fold(R, {line = tw.line, tiers = t, x = tw.x, y = tw.y, own = tw.own}) end
+  t[p] = t[p] + 1
+  local copy = {line = tw.line, tiers = t, x = tw.x, y = tw.y}
+  OwnStats(copy)
+  return Fold(R, copy)
+end
+
+-- the gold the next wave pays when it's cleared: the wave's prize, the towers' gold, interest on what you hold
+function TD.WaveReward(R, n)
+  n = n or (R.wave + 1)
+  local G = R.G or {}
+  local g = TD.ClearGold(min(n, TD.LAST_WAVE)) + (G.goldWave or 0)
+  if G.interest then g = g + min(G.interest.cap, R.gold * G.interest.pct) end
+  return floor(g + 0.5)
+end
+
 -- one path may reach tier 5 and one other tier 2; the rest lock
 function TD.CanUpgrade(tw, p)
   local t = tw.tiers
