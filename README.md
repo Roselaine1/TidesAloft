@@ -145,49 +145,52 @@ Abilities aim where you're walking with the keys, or at the mouse cursor. Hover 
 
 Coming next: a balance pass across all six tiers, heroes and talents.
 
-## Hold the Line (tower defense, new)
+## Hold the Line (tower defense)
 
-Choose **Hold the Line** on the main menu (key **T**). Waves walk a lap round the block and into your
-hall; build towers anywhere on the grass beside the road and keep them out. Every run starts fresh.
+Choose **Hold the Line** on the main menu (key **T**), pick a map and a difficulty, and hold your hall
+for sixty waves. Every run starts fresh; the setup screen remembers your best wave on each map.
 
-- **Start:** 100 gold, 20 lives, two of the four basic towers (Elven Archer, Troll Axethrower,
-  Watch Tower, Footman Barracks). A foe that reaches the hall costs a life; a boss costs five.
-- **Every fifth wave** you choose one new kind of tower from three. Before the first flyers
-  (wave 13) one of the three always hits flyers if nothing you have does.
-- **Towers:**
-  - Elven Archer
-  - Troll Axethrower
-  - Watch Tower (becomes a Guard or Cannon Tower)
-  - Footman Barracks
-  - Gnomish Inventor
-  - Ballista
-  - Catapult
-  - Knight
-  - Ogre
-  - Mage
-  - Death Knight
-  - Gryphon Aviary
+- **Maps:**
+  - **The Long Road** (one winding lane, the easiest)
+  - **Two Fronts** (two lanes that join)
+  - **Crossroads** (three lanes that cross)
+  - **Siege** (four short lanes from every side)
 
-  Each has up to four levels. Hover a build button to see what a tower does.
-- **Bosses** come every ten waves: Grom Hellscream, Zul'jin, Teron Gorefiend, Cho'gall, Deathwing,
-  then Uther and Turalyon together at wave 60.
-- **Difficulty:** Normal, Hard or Nightmare. The setup screen shows your best wave for each.
+  Ground foes split over the lanes; **flyers ignore the roads and fly straight at your hall**, so keep
+  something that hits flyers near it.
+- **24 towers**, all there from the start. Pick one from the build bar and click the grass beside a road.
+- **Four upgrade paths per tower, five tiers each.** One path can go all the way to tier 5 and one
+  other to tier 2; the other two then lock. Each tier changes what the tower does: a Mage can be a
+  frost mage (Blizzard), a fire mage (Flamestrike), a polymorpher, or an arcane mage whose chain
+  lightning jumps to eight foes and whose light lets nearby towers see invisible foes.
+- **Support towers** (Church, Altar of Storms, Blacksmith, Lumber Mill, Ogre Mage) strengthen the towers
+  around them. Two of the same aura don't stack; different ones do. **Economy towers and paths**
+  (Gold Mine, Prospectors, Supply Drop and others) pay gold each wave.
+- **Wave traits:**
+  - from wave 4: swarm
+  - from wave 6: fast
+  - from wave 8: armored
+  - from wave 16: healers
+  - from wave 18: splitters
+  - from wave 23: invisible (only towers that see invisible can hit them)
+  - from wave 28: shielded
+  - from wave 33: regenerating
+
+  Hard brings them 5 waves sooner, Nightmare 10. Hover the next-wave text at the top to see what's coming.
+- **Bosses** every ten waves; beat wave 60 and you can play on into **endless**.
 
 | Key | Does |
 |---|---|
-| Click a build button, or 1–0 | pick a tower to place; it follows the cursor (green where it fits) |
-| Click the grass | put it there (Shift-click to keep building) |
-| Right-click | stop placing, or let go of a tower |
-| Click a tower | select it |
-| U | upgrade |
-| S | sell (75% back) |
-| Tab | what the tower aims at |
-| Space | call the next wave early (a gold for each second left) |
+| Space | start the next wave |
+| A | auto: start each wave when the last is cleared |
 | F | double speed |
-| Esc | let go, then pause |
-
-Coming next: the goblin's slot machine and tower items, twelve more towers, and wave traits
-(armored, healers, invisible…) with an endless mode after wave 60.
+| 1-0 | pick a tower to build (no tower selected) |
+| Click the grass | build it there (Shift-click to keep building) |
+| Click a tower | select it |
+| 1-4 | buy the next tier on that path (tower selected) |
+| S | sell (75% back) |
+| Tab | what it aims at |
+| Right-click / Esc | stop placing, let go, then pause |
 
 ## What's in the game
 

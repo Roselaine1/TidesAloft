@@ -6130,8 +6130,9 @@ end
 end)()
 
 ---------------------------------------------------------------------------
--- Hold the Line: the tower defense screens (setup, the field, picks, results).
--- Drawn with Warcraft II's own sprites and UI art from the player's files.
+-- Hold the Line: the tower defense screens (setup, the field, the build bar,
+-- the four-path upgrade panel, results). Drawn with Warcraft II's own sprites
+-- and UI art from the player's files.
 ---------------------------------------------------------------------------
 ; (function()
 local TD = ns.TD
@@ -6140,33 +6141,46 @@ local floor, min, max, sqrt = math.floor, math.min, math.max, math.sqrt
 local SW, SH = 640, 480
 local TOP, FIELD_H = 28, 356          -- the field sits between the top bar and the bottom panel
 local YELLOW, GREY, WHITE, GREEN, RED = {0.97, 0.89, 0.13}, {0.62, 0.62, 0.62}, {1, 1, 1}, {0.47, 1, 0.47}, {1, 0.35, 0.3}
-local GRASS = {356, 357, 358, 359}
-local DIRT = {345, 346, 347, 336}
+-- ground and road tiles for each tile set
+local TILES = {
+  summer = {g = {356, 357, 358, 359}, r = {345, 346, 347, 336}},
+  winter = {g = {356, 357, 358, 359}, r = {331, 332, 333, 341}},
+  wasteland = {g = {356, 357, 358, 359}, r = {180, 181, 190, 336}},
+  swamp = {g = {356, 357, 358, 359}, r = {336, 340, 180, 181}},
+}
+-- who flies or walks for a tower's drones
+local DRONE_UNIT = {barracks = "unit-archer", gryphon = "unit-gryphon-rider", dragon = "unit-dragon", inventor = "unit-balloon"}
 local U   -- Survivors' shared drawing helpers (ns.SURVUI), filled at build time
 
-local setup, scr, field, hud, panel, cards, ended, pauseO
+local setup, scr, field, hud, panel, ended, pauseO
 local sel        -- the selected tower
-local placing    -- the line you're about to build: a ghost follows the cursor until you click
-local hoverLine  -- the line whose build button the cursor is over
-local lastDiff = 1
+local placing    -- the tower you're about to build: a ghost follows the cursor until you click
+local lastMap, lastDiff = "long", 1
 local toastT
 
 local function Run() return TD.run end
-local function Best() local d = DB(); d.td = d.td or {best = {}}; d.td.best = d.td.best or {}; return d.td.best end
+-- best wave per map and difficulty (release 1 kept one number per difficulty: start over)
+local function Best()
+  local d = DB()
+  d.td = d.td or {}
+  local b = d.td.best
+  if type(b) ~= "table" or b[1] ~= nil then b = {}; d.td.best = b end
+  return b
+end
+local function BestOf(map, diff) local b = Best()[map]; return b and b[diff] end
 
 -- a unit or building's sprite (buildings have one per tileset)
-local function UFile(name)
+local function UFile(name, tiles)
   local u = R.units[name or ""]
-  return u and (u.file or (u.files and u.files.summer)), u
+  return u and (u.file or (u.files and (u.files[tiles or "summer"] or u.files.summer))), u
 end
-
-local function LineFor(R, tw) return TD.TowerStats(tw) end
 local function AirText(air) return air == "only" and "Flyers only" or (air and "Hits flyers" or "Ground only") end
 
 ---------------------------------------------------------------------------
 -- drawing
 ---------------------------------------------------------------------------
 local alpha = 1
+local tilesNow = "summer"
 local function IX(e) local o = e.ox or e.x; return o + (e.x - o) * alpha end
 local function IY(e) local o = e.oy or e.y; return o + (e.y - o) * alpha end
 
@@ -6180,7 +6194,7 @@ end
 
 -- one unit or building: walking, swinging or standing, facing its way
 local function DrawUnit(unitName, x, y, o)
-  local file, u = UFile(unitName)
+  local file, u = UFile(unitName, tilesNow)
   local sp = Sprite(file)
   local t, m = U.Use(field.units), U.Use(field.masks)
   local px, py = x * 32, y * 32
@@ -6205,9 +6219,11 @@ local function DrawUnit(unitName, x, y, o)
   if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); m:SetDrawLayer("ARTWORK", sub + 1); t.sub = sub end
   local c = o.color
   if m.vc ~= c then m:SetVertexColor(c[1], c[2], c[3]); m.vc = c end
-  local fl = o.flash and "f" or ""
+  local fl = o.flash and "f" or (o.ghostly and "g" or "")
   if t.fl ~= fl then
-    if fl == "f" then t:SetVertexColor(1, 0.45, 0.45) else t:SetVertexColor(1, 1, 1) end
+    if fl == "f" then t:SetVertexColor(1, 0.45, 0.45); t:SetAlpha(1)
+    elseif fl == "g" then t:SetVertexColor(0.8, 0.8, 1); t:SetAlpha(0.45)
+    else t:SetVertexColor(1, 1, 1); t:SetAlpha(1) end
     t.fl = fl
   end
 end
@@ -6245,7 +6261,7 @@ local function Bar(px, py, w, frac, r, g, b)
   fg:ClearAllPoints(); fg:SetPoint("TOPLEFT", field, "TOPLEFT", floor(px - w / 2), -floor(py) - 1); fg.px = nil
 end
 
--- a circle on the ground: a tower's reach, or a pool of death and decay
+-- a circle on the ground: a tower's reach, a pool, a trap
 local function Circle(x, y, r, c, a, filled)
   local t = U.Use(field.warn)
   if t.path ~= U.TELEGRAPH then t:SetTexture(U.TELEGRAPH, nil, nil, "LINEAR"); t.path = U.TELEGRAPH end
@@ -6255,24 +6271,26 @@ local function Circle(x, y, r, c, a, filled)
   Place(t, x * 32, y * 32)
 end
 
-local function DrawGround()
-  local ts = assets.tilesets.summer
+local function DrawGround(R)
+  tilesNow = R.M.tiles
+  local ts = assets.tilesets[tilesNow] or assets.tilesets.summer
+  local set = TILES[tilesNow] or TILES.summer
   local n = 0
   for j = 0, 11 do
     for i = 0, 19 do
       n = n + 1
       local t = field.tiles[n]
-      local cx, cy = i + 0.5, j + 0.5
-      local _, dist = TD.NearestRoad(cx, cy)
+      local _, _, dist = TD.NearestRoad(R, i + 0.5, j + 0.5)
       local h = (i * 92821 + j * 68917 + i * j * 31) % 1009
-      local g = dist < 0.75 and DIRT[h % #DIRT + 1] or GRASS[floor(h / 7) % #GRASS + 1]
+      local road = dist < 0.75
+      local g = road and set.r[h % #set.r + 1] or set.g[floor(h / 7) % #set.g + 1]
       if ts then
         if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
         local col, row = g % 16, floor(g / 16)
-        -- half a texel in from the edges, or the water beside the dirt in the sheet bleeds in
+        -- half a texel in from the edges, so neighbours in the sheet don't bleed in
         t:SetTexCoord((col * 32 + 0.5) / ts.tw, ((col + 1) * 32 - 0.5) / ts.tw, (row * 32 + 0.5) / ts.th, ((row + 1) * 32 - 0.5) / ts.th)
       else
-        if dist < 0.75 then t:SetColorTexture(0.42, 0.3, 0.16, 1) else t:SetColorTexture(0.12, 0.3, 0.1, 1) end
+        if road then t:SetColorTexture(0.42, 0.3, 0.16, 1) else t:SetColorTexture(0.12, 0.3, 0.1, 1) end
       end
     end
   end
@@ -6287,35 +6305,54 @@ local function CursorSpot()
   return px / 32, py / 32
 end
 
+local TRAP_COLOR = {mine = {0.35, 0.25, 0.1}, charge = {1, 0.55, 0.1}, rune = {0.7, 0.3, 1}, stake = {0.55, 0.4, 0.2}}
+
 local function DrawWorld(R)
   alpha = max(0, min(1, (R.acc or 0) / TD.STEP))
-  if R.pending or R.over or R.paused then alpha = 1 end
+  if R.over or R.paused then alpha = 1 end
   local us, them = ns.COLORS[1], ns.COLORS[0]
-  -- the hall you defend
-  DrawUnit(R.foeRace == "orc" and "unit-town-hall" or "unit-great-hall", TD.HALL.x, TD.HALL.y, {color = us, scale = 0.75})
-  -- the reach of the selected tower, or of the one you're about to build
-  local tw = sel
-  if tw then
-    local s = TD.TowerStats(tw)
-    if s.kind ~= "blockers" then Circle(tw.x, tw.y, s.range, {0.97, 0.89, 0.13}, 0.6) end
-    Circle(tw.x, tw.y + 0.25, 0.75, {0.97, 0.89, 0.13}, 0.9)
+  -- the flyers' lines in, faint
+  for _, src in ipairs(R.M.flyFrom) do
+    local dx, dy = R.hall.x - src[1], R.hall.y - src[2]
+    local len = sqrt(dx * dx + dy * dy)
+    for k = 1, floor(len / 0.8) - 1 do
+      local x, y = src[1] + dx / len * k * 0.8, src[2] + dy / len * k * 0.8
+      if x > 0 and y > 0 and x < 20 and y < 11.2 then Circle(x, y, 0.08, {0.8, 0.9, 1}, 0.35, true) end
+    end
+  end
+  DrawUnit(R.foeRace == "orc" and "unit-town-hall" or "unit-great-hall", R.hall.x, R.hall.y, {color = us, scale = 0.75})
+  -- the reach of the selected tower
+  if sel then
+    local s = sel.st or sel.own
+    if s.range and s.range > 0 and s.range < 20 then Circle(sel.x, sel.y, s.range, YELLOW, 0.6) end
+    Circle(sel.x, sel.y + 0.25, 0.75, YELLOW, 0.9)
   end
   -- the tower you're placing: green where it can stand, red where it can't
-  local gx, gy = nil, nil
+  local gx, gy, gok
   if placing then
     gx, gy = CursorSpot()
     if gx then
-      local ok = TD.CanPlace(R, gx, gy, placing)
-      local c = ok and {0.3, 1, 0.3} or {1, 0.25, 0.2}
-      local d = TD.LINES[placing]
-      if d.kind ~= "blockers" then Circle(gx, gy, d.levels[1].range, c, 0.55) end
+      gok = TD.CanPlace(R, gx, gy, placing)
+      local c = gok and {0.3, 1, 0.3} or {1, 0.25, 0.2}
+      local r = TD.TOWERS[placing].base.range or 0
+      if r > 0 then Circle(gx, gy, r, c, 0.55) end
       Circle(gx, gy + 0.25, 0.75, c, 0.9)
-      field.ghostOk = ok
     end
   end
   for i = 1, #R.pools do
     local p = R.pools[i]
-    Circle(p.x, p.y, p.r, {0.5, 0.15, 0.6}, 0.45 * min(1, (p.life - p.t) / 0.5), true)
+    Circle(p.x, p.y, p.r, {0.5, 0.15, 0.6}, p.forever and 0.4 or 0.45 * min(1, (p.life - p.t) / 0.5), true)
+  end
+  for i = 1, #R.objs do
+    local o = R.objs[i]
+    if o.kind == "patch" then
+      local c = (o.dps or 0) == 0 and {0.6, 0.5, 0.3} or {1, 0.4, 0.05}
+      Circle(o.x, o.y, o.r, c, 0.35 * min(1, ((o.life or 3) - o.t) / 0.5), true)
+    else
+      local c = TRAP_COLOR[o.kind] or TRAP_COLOR.mine
+      local r = o.kind == "stake" and o.r or 0.28
+      Circle(o.x, o.y, r, c, o.t < 0 and 0.3 or 0.85, o.kind ~= "stake")
+    end
   end
   U.Finish(field.warn)
   for i = 1, #R.corpses do
@@ -6323,25 +6360,34 @@ local function DrawWorld(R)
     DrawUnit(e.unit, e.x, e.y, {color = them, dead = true, animT = e.animT, dir = e.dir, scale = e.size})
   end
   for _, t in ipairs(R.towers) do
-    local s = TD.TowerStats(t)
-    local _, u = UFile(s.unit)
+    local s = t.own
+    local _, u = UFile(s.unit, tilesNow)
     DrawUnit(s.unit, t.x, t.y, {color = us, dir = t.dir, atkT = t.atkT, scale = (u and u.building) and 0.75 or 1})
+    -- its drones circle it
+    local du = (s.drones or 0) > 0 and DRONE_UNIT[t.line]
+    if du then
+      for k = 1, s.drones do
+        local ang = R.t * 0.8 + k * 2 * math.pi / s.drones
+        DrawUnit(du, t.x + math.cos(ang) * 1.2, t.y + math.sin(ang) * 0.9, {color = us, dir = floor((ang / (math.pi / 4)) + 4.5) % 8,
+          moving = true, animT = R.t, top = true, scale = 0.8})
+      end
+    end
   end
   for i = 1, #R.allies do
     local a = R.allies[i]
     if not a.dead then
-      DrawUnit(a.unit, a.x, a.y - 0.2, {color = us, dir = a.engaged and ((a.dir) % 8) or a.dir, atkT = a.engaged and a.atkT or nil})
+      DrawUnit(a.unit, a.x, a.y - 0.2, {color = us, dir = a.dir, atkT = a.engaged and a.atkT or nil, moving = a.moving, animT = a.animT})
     end
   end
   for i = 1, #R.foes do
     local e = R.foes[i]
     DrawUnit(e.unit, IX(e), IY(e), {color = them, dir = e.dir, moving = e.moving, animT = e.animT, flash = e.flash,
-      atkT = e.heldBy and e.atkT or nil, scale = e.size, top = e.flying})
+      atkT = e.heldBy and e.atkT or nil, scale = e.size, top = e.flying, ghostly = e.invisible})
   end
   U.Finish(field.units); U.Finish(field.masks)
   if gx then
-    local unit = TD.LINES[placing].levels[1].unit
-    local file, u = UFile(unit)
+    local unit = TD.TOWERS[placing].unit
+    local file, u = UFile(unit, tilesNow)
     local t = U.Use(field.ghost)
     local sp = Sprite(file)
     if sp then
@@ -6350,7 +6396,7 @@ local function DrawWorld(R)
       if t.w ~= sp.fw * k then t:SetSize(sp.fw * k, sp.fh * k); t.w = sp.fw * k end
     end
     t:SetAlpha(0.6)
-    if field.ghostOk then t:SetVertexColor(0.7, 1, 0.7) else t:SetVertexColor(1, 0.5, 0.5) end
+    if gok then t:SetVertexColor(0.7, 1, 0.7) else t:SetVertexColor(1, 0.5, 0.5) end
     Place(t, gx * 32, gy * 32)
   end
   U.Finish(field.ghost)
@@ -6361,12 +6407,18 @@ local function DrawWorld(R)
   for i = 1, #R.fx do
     local f = R.fx[i]
     if f.kind == "boom" then DrawMissile(f.missile, f.x, f.y, 0, 1, f.t)
-    elseif f.kind == "swing" then
+    elseif f.kind == "bolt" then DrawMissile("missile-lightning", (f.x + f.x2) / 2, (f.y + f.y2) / 2, f.x2 - f.x, f.y2 - f.y, f.t)
+    elseif f.kind == "breath" then
+      DrawMissile(f.missile or "missile-dragon-breath", f.x + math.cos(f.ang) * f.r * 0.5, f.y + math.sin(f.ang) * f.r * 0.5,
+        math.cos(f.ang), math.sin(f.ang), f.t)
+    elseif f.kind == "swing" or f.kind == "wave" then
       local t = U.Use(field.swing)
-      local path = U.SWING .. (f.cell or 1)
+      local cell = f.kind == "wave" and 5 or (f.cell or 1)
+      local path = U.SWING .. cell
       if t.path ~= path then t:SetTexture(path, nil, nil, "LINEAR"); t.path = path end
       local k = min(1, f.t / f.life)
-      t:SetSize(64 * f.r, 64 * f.r)
+      local size = 64 * f.r * (f.kind == "wave" and (0.35 + 0.65 * k) or 1)
+      t:SetSize(size, size)
       if t.SetRotation then t:SetRotation(-(f.ang or 0)) end
       t:SetVertexColor(1, 1, 1); t:SetAlpha(0.8 * (1 - k))
       Place(t, f.x * 32, f.y * 32)
@@ -6386,137 +6438,146 @@ local function DrawWorld(R)
 end
 
 ---------------------------------------------------------------------------
--- the bottom panel: build buttons, a tower's card, or the next wave
+-- tooltips and the bottom panel
 ---------------------------------------------------------------------------
-local function LineTip(id)
-  local d = TD.LINES[id]
-  local l1 = d.levels[1]
-  local body = d.role .. "\n~<Cost " .. l1.cost .. "~>   damage " .. l1.dmg .. ", " .. l1.rate .. " a second, reach " .. l1.range
-  if d.kind == "blockers" then body = d.role .. "\n~<Cost " .. l1.cost .. "~>   " .. l1.men .. " footmen, " .. l1.manHp .. " health each" end
-  body = body .. "\n" .. AirText(d.air)
-  return d.name, nil, body
+local function TowerTip(id)
+  local d = TD.TOWERS[id]
+  local b = d.base
+  local lines = {d.role}
+  if b.kind ~= "none" and b.baseDmg then
+    lines[#lines + 1] = ("Damage %d, %.2g a second, reach %.1f"):format(b.baseDmg, b.baseRate or 1, b.range or 0)
+  end
+  local R = Run()
+  lines[#lines + 1] = "~<Cost " .. (R and TD.BuildCost(R, id) or d.cost) .. "~>"
+  local names = {}
+  for _, pa in ipairs(d.paths) do names[#names + 1] = pa.name end
+  lines[#lines + 1] = "Paths: " .. table.concat(names, ", ")
+  return d.name, nil, table.concat(lines, "\n")
 end
 
-local function WaveText(n)
-  if n > TD.LAST_WAVE then return "" end
+local function StatsTip(tw)
+  local s = tw.st or tw.own
+  local d = TD.TOWERS[tw.line]
+  local lines = {}
+  if s.kind ~= "none" then
+    lines[#lines + 1] = ("Damage %d, %.2g a second, reach %.1f"):format(floor(s.realDmg or s.baseDmg or 0), s.realRate or 1, s.range or 0)
+    lines[#lines + 1] = AirText(s.air) .. (s.detect and ", sees invisible" or "")
+  end
+  for p, pa in ipairs(d.paths) do
+    for k = 1, tw.tiers[p] do lines[#lines + 1] = "~<" .. pa.tiers[k].name .. ":~> " .. pa.tiers[k].text end
+  end
+  lines[#lines + 1] = ("Kills %d, damage dealt %d"):format(tw.kills or 0, floor(tw.dealt or 0))
+  return d.name, nil, table.concat(lines, "\n")
+end
+
+local function TierTip(tw, p)
+  local R = Run()
+  local d = TD.TOWERS[tw.line]
+  local pa = d.paths[p]
+  local k = tw.tiers[p] + 1
+  if k > 5 then return pa.name .. ": done", GREEN, "All five tiers bought." end
+  local ti = pa.tiers[k]
+  local can, why = TD.CanUpgrade(tw, p)
+  local body = ti.text .. "\n~<Cost " .. TD.UpgradeCost(R, tw, p) .. "~>"
+  if not can then body = body .. "\n" .. why end
+  if k < 5 then body = body .. "\nLeads to: " .. pa.tiers[5].name end
+  return ("%s %d: %s"):format(pa.name, k, ti.name), nil, body
+end
+
+local function WaveTip()
+  local R = Run()
+  if not R then return end
+  local n = R.wave + 1
+  if R.wave >= TD.LAST_WAVE and not R.endless then return "The last wave", nil, "Hold until the road is clear." end
+  local groups, traits = TD.Wave(n, R.diff, R.map)
   local parts = {}
-  for _, g in ipairs(TD.Wave(n, Run() and Run().diff or 1)) do
+  for _, g in ipairs(groups) do
     if g.boss then parts[#parts + 1] = "~<" .. g.boss.name .. "~>"
     else
-      local f = TD.FOES[g.kind]
-      local _, u = UFile(f[Run() and Run().foeRace or "orc"])
-      local nm = (u and u.name or g.kind) .. ((g.count > 1) and "s" or "")
-      parts[#parts + 1] = g.count .. " " .. nm .. (g.flying and " (flying)" or "")
+      local _, u = UFile(TD.FOES[g.kind][R.foeRace])
+      parts[#parts + 1] = g.count .. " " .. (u and u.name or g.kind) .. (g.count > 1 and "s" or "") .. (g.flying and " (flying)" or "")
     end
   end
-  return table.concat(parts, ", ")
+  local body = table.concat(parts, ", ")
+  for _, id in ipairs(TD.TRAIT_ORDER) do
+    if traits[id] then body = body .. "\n~<" .. TD.TRAITS[id].name .. ":~> " .. TD.TRAITS[id].desc end
+  end
+  return "Wave " .. n, nil, body
 end
 
 local function RefreshPanel()
   local R = Run()
   if not R then return end
-  for _, b in ipairs(panel.build) do b:Hide() end
-  for _, k in ipairs({"up", "up2", "sell", "target"}) do panel[k]:Hide() end
-  panel.icon:Hide(); panel.name:SetText(""); panel.info:SetText(""); panel.note:SetText("")
   local tw = sel
-  -- beside a tower's buttons the text keeps to the left
-  local w = tw and 282 or 420
-  panel.name:SetWrap(w, "LEFT"); panel.info:SetWrap(w, "LEFT"); panel.note:SetWrap(w, "LEFT")
+  for _, b in ipairs(panel.build) do b:Hide() end
+  for _, c in ipairs(panel.cols) do c:Hide() end
+  for _, k in ipairs({"icon", "sell", "target"}) do panel[k]:Hide() end
+  panel.name:SetText("")
   if not tw then
-    -- the build bar: every tower you have; click one, then click where it goes
-    local n = 0
-    for _, id in ipairs(TD.LINE_ORDER) do
-      if R.owned[id] then
-        n = n + 1
-        local b = panel.build[n]
-        local d = TD.LINES[id]
-        b.line = id
-        U.SetSlot(b, d.icon)
-        b.price:SetText(tostring(d.levels[1].cost))
-        b.price:SetColors(R.gold >= d.levels[1].cost and YELLOW or RED)
-        b.key:SetText(n <= 10 and tostring(n % 10) or "")
-        b:SetBorder(id == placing and YELLOW or nil)
-        b:Show()
-      end
+    for i, id in ipairs(TD.TOWER_ORDER) do
+      local b = panel.build[i]
+      local d = TD.TOWERS[id]
+      local cost = TD.BuildCost(R, id)
+      b.line = id
+      U.SetSlot(b, d.icon)
+      b.price:SetText(tostring(cost))
+      b.price:SetColors(R.gold >= cost and YELLOW or RED)
+      b:SetBorder(id == placing and YELLOW or nil)
+      b:Show()
     end
-    -- under a single row of buttons, the next wave (or what you're placing)
-    if n <= 8 then
-      panel.name:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -52)
-      panel.info:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -68)
-      if placing then
-        panel.name:SetText("Placing: " .. TD.LINES[placing].name)
-        panel.info:SetText("Click the grass beside the road. Shift-click to build more. Right-click or Esc cancels.")
-      else
-        panel.name:SetText(R.wave < TD.LAST_WAVE and ("Next: wave " .. (R.wave + 1)) or "The last wave")
-        panel.info:SetText(R.wave < TD.LAST_WAVE and WaveText(R.wave + 1) or "Hold until the road is clear.")
-      end
-    end
-  else
-    panel.name:SetPoint("TOPLEFT", panel, "TOPLEFT", 66, -8)
-    panel.info:SetPoint("TOPLEFT", panel, "TOPLEFT", 66, -26)
-    local s = TD.TowerStats(tw)
-    panel.icon:Show(); U.SetSlot(panel.icon, (tw.branch and TD.LINES[tw.line].branch[tw.branch].icon) or TD.LINES[tw.line].icon)
-    panel.name:SetText(s.name .. "  ~<level " .. tw.level .. " of " .. TD.MaxLevel(tw) .. "~>")
-    local lines
-    if s.kind == "blockers" then
-      lines = s.men .. " footmen, " .. s.manHp .. " health, " .. s.dmg .. " damage"
-    else
-      lines = "Damage " .. s.dmg .. ", " .. s.rate .. " a second, reach " .. s.range
-      if s.splash then lines = lines .. ", splash " .. s.splash end
-      if s.slow then lines = lines .. ", slows " .. floor(s.slow * 100) .. "%" end
-    end
-    panel.info:SetText(lines .. "\n" .. AirText(s.air))
-    if TD.NeedsBranch(tw) then
-      local i = 0
-      for bid, b in pairs(TD.LINES[tw.line].branch) do
-        i = i + 1
-        local btn = i == 1 and panel.up or panel.up2
-        btn.branch = bid
-        btn.hotkey = b.name:sub(1, 1):upper()
-        btn:SetLabel("~!" .. b.name:gsub(" Tower", "") .. " " .. b.levels[1].cost)
-        btn:SetDisabled(R.gold < b.levels[1].cost)
-        btn:Show()
-      end
-    elseif tw.level < TD.MaxLevel(tw) then
-      local c = TD.UpgradeCost(tw)
-      panel.up.branch, panel.up.hotkey = nil, "U"
-      panel.up:SetLabel("~!Upgrade " .. c)
-      panel.up:SetDisabled(R.gold < c)
-      panel.up:Show()
-    else
-      panel.note:SetText("Fully upgraded")
-    end
-    panel.sell:SetLabel("~!Sell for " .. floor(tw.spent * TD.SELL))
-    panel.sell:Show()
-    if s.kind ~= "blockers" and s.kind ~= "decay" then
-      panel.target:SetLabel(TD.TARGET_NAMES[tw.target] .. " (Tab)")
-      panel.target:Show()
-    end
-    local y = 4
-    for _, b in ipairs({panel.up, panel.up2, panel.target, panel.sell}) do
-      if b:IsShown() then b:ClearAllPoints(); b:SetPoint("TOPLEFT", panel, "TOPLEFT", 356, -y); y = y + 23 end
-    end
+    return
   end
-end
-
-local function Select(tw)
-  if sel ~= tw then ns.PlayUI("click") end
-  sel = tw
-  if tw then placing = nil end
-  hoverLine = nil
-  U.HideTip()
-  RefreshPanel()
+  local d = TD.TOWERS[tw.line]
+  panel.icon:Show(); U.SetSlot(panel.icon, d.icon)
+  panel.name:SetText(d.name)
+  panel.sell:SetLabel("~!Sell " .. TD.SellValue(R, tw)); panel.sell:Show()
+  if (tw.own.kind or "none") ~= "none" or (tw.own.drones or 0) > 0 then
+    panel.target:SetLabel(TD.TARGET_NAMES[tw.target]); panel.target:Show()
+  end
+  for p, c in ipairs(panel.cols) do
+    local pa = d.paths[p]
+    c.name:SetText(pa.name)
+    for k = 1, 5 do
+      local pip = c.pips[k]
+      if k <= tw.tiers[p] then pip:SetColorTexture(0.97, 0.89, 0.13, 1) else pip:SetColorTexture(0.15, 0.15, 0.15, 1) end
+    end
+    local k = tw.tiers[p] + 1
+    local can, why = TD.CanUpgrade(tw, p)
+    c.next:SetFont("game")
+    if k > 5 then
+      c.next:SetColors(GREEN); c.next:SetText(pa.tiers[5].name); c.buy:Hide()
+    elseif not can then
+      c.next:SetColors(GREY); c.next:SetText(why:find("tier 2") and "Locked at tier 2" or "Locked"); c.buy:Hide()
+    else
+      local cost = TD.UpgradeCost(R, tw, p)
+      c.next:SetColors(WHITE); c.next:SetText(pa.tiers[k].name)
+      c.buy:SetLabel("[" .. p .. "] " .. cost)
+      c.buy:SetDisabled(R.gold < cost)
+      c.buy:Show()
+    end
+    -- a name too long for the column drops to the small font
+    if c.next:Width() > 78 or c.next:Height() > 31 then c.next:SetFont("small") end
+    c:Show()
+  end
 end
 
 local function Toast(text, color, secs)
   hud.toast:SetColors(color or YELLOW); hud.toast:SetText(text); hud.toast:Show(); toastT = secs or 2
 end
 
+local function Select(tw)
+  if sel ~= tw then ns.PlayUI("click") end
+  sel = tw
+  if tw then placing = nil end
+  U.HideTip()
+  RefreshPanel()
+end
+
 -- pick a tower from the build bar; the next click on the field puts it down
 local function StartPlacing(id)
   local R = Run()
-  if not R or not id or not R.owned[id] then return end
-  if R.gold < TD.LINES[id].levels[1].cost then Toast("Not enough gold.", RED, 1.2); return end
+  if not R or not id then return end
+  if R.gold < TD.BuildCost(R, id) then Toast("Not enough gold.", RED, 1.2); return end
   sel = nil
   placing = id
   ns.PlayUI("click")
@@ -6526,7 +6587,7 @@ end
 -- a click on the field at (x, y) in tiles
 local function FieldClick(x, y, button, shift)
   local R = Run()
-  if not R or R.over or R.pending or R.paused then return end
+  if not R or R.over or R.paused then return end
   if button == "RightButton" then
     if placing then placing = nil; RefreshPanel() else Select(nil) end
     return
@@ -6535,7 +6596,7 @@ local function FieldClick(x, y, button, shift)
     local tw, err = TD.Build(R, x, y, placing)
     if tw then
       ns.PlayUI("click")
-      if not shift or R.gold < TD.LINES[placing].levels[1].cost then placing = nil end
+      if not shift or R.gold < TD.BuildCost(R, placing) then placing = nil end
       RefreshPanel()
     elseif err then Toast(err, RED, 1.2) end
     return
@@ -6543,59 +6604,39 @@ local function FieldClick(x, y, button, shift)
   Select(TD.TowerAt(R, x, y))
 end
 
-local function DoUpgrade(btn)
+local function DoUpgrade(p)
   local R = Run()
-  local tw = R and sel
-  if not tw then return end
-  local ok, err = TD.Upgrade(R, tw, btn and btn.branch)
-  if ok then ns.PlayUI("click"); RefreshPanel() elseif err then Toast(err, RED, 1.2) end
+  if not (R and sel) then return end
+  local ok, err = TD.Upgrade(R, sel, p)
+  if ok then ns.PlayUI("click"); U.HideTip(); RefreshPanel() elseif err then Toast(err, RED, 1.2) end
 end
 
 local function DoSell()
   local R = Run()
-  local tw = R and sel
-  if not tw then return end
-  TD.Sell(R, tw)
+  if not (R and sel) then return end
+  TD.Sell(R, sel)
   sel = nil
   ns.PlayUI("click")
   RefreshPanel()
 end
 
 ---------------------------------------------------------------------------
--- the pick cards, the results, the pause
+-- the end, the pause
 ---------------------------------------------------------------------------
-local function ShowCards(R)
-  for i, c in ipairs(cards.cards) do
-    local id = R.pending[i]
-    if id then
-      if id == "gold" then
-        U.SetSlot(c.icon, "icon-gold-mine")
-        c.name:SetText("A purse of gold")
-        c.role:SetText("Every tower is yours already. Take " .. floor(50 * R.wave / 5) .. " gold.")
-        c.air:SetText("")
-      else
-        local d = TD.LINES[id]
-        U.SetSlot(c.icon, d.icon)
-        c.name:SetText(d.name)
-        c.role:SetText(d.role)
-        c.air:SetText(AirText(d.air) .. "\nFrom " .. d.levels[1].cost .. " gold")
-      end
-      c:Show()
-    else c:Hide() end
-  end
-  cards:Show()
-end
-
 local function ShowEnd(R)
-  local best = Best()
-  local reached = R.over == "victory" and TD.LAST_WAVE or (R.cleared or 0)
-  local was = best[R.diff] or 0
-  best[R.diff] = max(was, reached)
+  local b = Best()
+  b[R.map] = b[R.map] or {}
+  local reached = R.cleared or 0
+  local was = b[R.map][R.diff] or 0
+  b[R.map][R.diff] = max(was, reached)
   ended.title:SetText(R.over == "victory" and "Victory!" or "The hall has fallen")
   ended.stats[1][1]:SetText(tostring(reached)); ended.stats[1][2]:SetText("waves held")
   ended.stats[2][1]:SetText(tostring(R.kills)); ended.stats[2][2]:SetText("foes slain")
-  ended.stats[3][1]:SetText(tostring(max(reached, was))); ended.stats[3][2]:SetText("best on " .. TD.DIFF[R.diff].name)
+  ended.stats[3][1]:SetText(tostring(max(reached, was))); ended.stats[3][2]:SetText("best here")
+  ended.where:SetText(R.M.name .. ", " .. TD.DIFF[R.diff].name)
   ended.news:SetText(reached > was and was > 0 and "A new best!" or "")
+  if R.over == "victory" then ended.endless:Show() else ended.endless:Hide() end
+  hud.toast:Hide(); toastT = nil
   ended:Show()
   if ns.PlaySoundGroup then ns.PlaySoundGroup(R.over == "victory" and "basic human voices victory" or "basic human voices defeat", false, 0.5) end
 end
@@ -6603,7 +6644,7 @@ end
 local function Leave()
   TD.run = nil
   ns.uiRaceOverride = nil   -- the menus go back to your own side's stone
-  ended:Hide(); cards:Hide(); pauseO:Hide()
+  ended:Hide(); pauseO:Hide()
   ns.ShowScreen("tdSetup")
 end
 
@@ -6621,45 +6662,80 @@ end
 local function BuildSetup()
   setup = Screen(menu, "ui/Menu_background_without_title")
   screens.tdSetup = setup
-  setup.title = Label(setup.stage, "large", 320, 34, "Hold the Line", "CENTER")
+  setup.title = Label(setup.stage, "large", 320, 22, "Hold the Line", "CENTER")
   setup.title:SetColors(YELLOW)
-  setup.sub = NewText(setup.stage, "game"); setup.sub:SetWrap(520, "CENTER")
-  setup.sub:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 60, -62)
-  setup.sub:SetText("Waves walk a lap round the block and into your hall. Build towers beside the road, upgrade them, and every fifth wave choose a new kind of tower. Hold for sixty waves.")
-  setup.diff = lastDiff
-  setup.cards = {}
-  local blurb = {"The waves as they come.", "Half as tough again by wave 20.", "More than twice as tough by wave 20."}
-  for i, d in ipairs(TD.DIFF) do
+  setup.sub = NewText(setup.stage, "game"); setup.sub:SetWrap(560, "CENTER")
+  setup.sub:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 40, -46)
+  setup.sub:SetText("Build towers beside the roads and upgrade each along four paths. Hold sixty waves.")
+  setup.map, setup.diff = lastMap, lastDiff
+  setup.maps = {}
+  for i, id in ipairs(TD.MAP_ORDER) do
+    local M = TD.MAPS[id]
     local c = CreateFrame("Button", nil, setup.stage)
-    c:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 40 + (i - 1) * 190, -130)
-    c:SetSize(170, 150)
-    c.bg = U.StonePanel(c, 0, 0, 170, 150, true, 0.75)
-    c.name = NewText(c.bg, "large"); c.name:SetWrap(170, "CENTER"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 0, -16)
-    c.name:SetColors(YELLOW); c.name:SetText(d.name)
-    c.blurb = NewText(c.bg, "game"); c.blurb:SetWrap(150, "CENTER"); c.blurb:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 10, -50)
-    c.blurb:SetText(blurb[i])
-    c.best = NewText(c.bg, "game"); c.best:SetWrap(150, "CENTER"); c.best:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 10, -108)
-    c.key = NewText(c.bg, "small"); c.key:SetWrap(170, "CENTER"); c.key:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 0, -134)
+    c:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 14 + (i - 1) * 154, -76)
+    c:SetSize(148, 176)
+    c.bg = U.StonePanel(c, 0, 0, 148, 176, true, 0.75)
+    c.name = NewText(c.bg, "game"); c.name:SetWrap(136, "CENTER"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -8)
+    c.name:SetColors(YELLOW); c.name:SetText(M.name)
+    -- a little picture of the roads
+    local W, H = 124, 68
+    U.Line(c.bg, 12, 28, W, H, 0.1, 0.16, 0.08, "ARTWORK")
+    for _, pts in ipairs(M.roads) do
+      for k = 1, #pts - 1 do
+        local a, b = pts[k], pts[k + 1]
+        local len = sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+        for s = 0, len, 0.35 do
+          local x = a[1] + (b[1] - a[1]) * s / len
+          local y = a[2] + (b[2] - a[2]) * s / len
+          if x >= 0 and y >= 0 and x <= 20 and y <= 11 then
+            U.Line(c.bg, 12 + floor(x / 20 * (W - 3)), 28 + floor(y / 11 * (H - 3)), 3, 3, 0.62, 0.45, 0.24, "ARTWORK", 1)
+          end
+        end
+      end
+    end
+    U.Line(c.bg, 12 + floor(M.hall.x / 20 * W) - 4, 28 + floor(M.hall.y / 11 * H) - 4, 8, 8, 0.97, 0.89, 0.13, "ARTWORK", 2)
+    c.lanes = NewText(c.bg, "small"); c.lanes:SetWrap(136, "CENTER"); c.lanes:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -102)
+    c.lanes:SetText(#M.roads == 1 and "One lane" or (#M.roads .. " lanes"))
+    c.desc = NewText(c.bg, "small"); c.desc:SetWrap(132, "CENTER"); c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -114)
+    c.desc:SetText(M.desc); c.desc:SetColors(GREY)
+    c.best = NewText(c.bg, "small"); c.best:SetWrap(136, "CENTER"); c.best:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -150)
+    c.key = NewText(c.bg, "small"); c.key:SetWrap(148, "CENTER"); c.key:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 0, -164)
     c.key:SetText("[" .. i .. "]")
-    c.fn = function() setup.diff = i; lastDiff = i; ns.PlayUI("click"); setup:Refresh() end
+    c.fn = function() setup.map = id; lastMap = id; ns.PlayUI("click"); setup:Refresh() end
     c:SetScript("OnClick", c.fn)
-    setup.cards[i] = c
+    setup.maps[i] = c
   end
-  setup.go = WButton(setup.stage, "large", "~!Start", function() ns.TD.Start(setup.diff) end, "S")
-  setup.go:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 208, -320)
+  setup.diffs = {}
+  for i, d in ipairs(TD.DIFF) do
+    local b = WButton(setup.stage, "medium", d.name, function() setup.diff = i; lastDiff = i; ns.PlayUI("click"); setup:Refresh() end)
+    b:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 52 + (i - 1) * 182, -266)
+    setup.diffs[i] = b
+  end
+  setup.diffText = NewText(setup.stage, "game"); setup.diffText:SetWrap(560, "CENTER")
+  setup.diffText:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 40, -300)
+  setup.go = WButton(setup.stage, "large", "~!Start", function() ns.TD.Start(setup.map, setup.diff) end, "S")
+  setup.go:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 208, -340)
   setup.back = WButton(setup.stage, "large", "~!Back", function() ns.ShowScreen("main") end, "B")
-  setup.back:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 208, -356)
+  setup.back:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 208, -376)
+  setup.keys = NewText(setup.stage, "small"); setup.keys:SetWrap(560, "CENTER")
+  setup.keys:SetPoint("TOPLEFT", setup.stage, "TOPLEFT", 40, -416)
+  setup.keys:SetText("1-4 choose a map, D changes difficulty, Enter starts")
   function setup:Refresh()
     self:SetBackground("ui/Menu_background_without_title")
-    local best = Best()
-    for i, c in ipairs(self.cards) do
-      c.bg:Trim(i == self.diff)
-      c.bg.dim = i == self.diff and 1 or 0.6
-      c.bg:Skin()
-      local b = best[i]
-      c.best:SetColors((b or 0) > 0 and GREEN or GREY)
-      c.best:SetText(not b and "Not tried yet" or (b >= TD.LAST_WAVE and "Held all sixty!" or ("Best: " .. b .. (b == 1 and " wave" or " waves"))))
+    for i, c in ipairs(self.maps) do
+      local id = TD.MAP_ORDER[i]
+      local on = id == self.map
+      c.bg:Trim(on); c.bg.dim = on and 1 or 0.6; c.bg:Skin()
+      local parts = {}
+      for k = 1, 3 do local b = BestOf(id, k); parts[k] = b and tostring(b) or "-" end
+      c.best:SetColors(BestOf(id, 1) and GREEN or GREY)
+      c.best:SetText("Best " .. table.concat(parts, " / "))
     end
+    for i, b in ipairs(self.diffs) do
+      b:SetLabel(i == self.diff and ("> " .. TD.DIFF[i].name .. " <") or TD.DIFF[i].name)
+      b:Skin()
+    end
+    self.diffText:SetText(TD.DIFF[self.diff].blurb)
     self.go:Skin(); self.back:Skin()
   end
 end
@@ -6706,92 +6782,84 @@ local function BuildPlay()
   hud:SetAllPoints(stage)
   hud:SetFrameLevel(stage:GetFrameLevel() + 10)
   hud.top = U.StonePanel(hud, 0, 0, SW, TOP)
-  hud.wave = Label(hud.top, "game", 10, 7, "")
-  hud.wave:SetColors(YELLOW)
-  hud.timer = Label(hud.top, "game", 150, 7, "")
-  hud.lives = Label(hud.top, "game", 380, 7, "")
+  hud.wave = Label(hud.top, "game", 10, 7, ""); hud.wave:SetColors(YELLOW)
+  hud.lives = Label(hud.top, "game", 130, 7, "")
   hud.goldIcon = hud.top:CreateTexture(nil, "ARTWORK")
-  hud.goldIcon:SetSize(14, 14); hud.goldIcon:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 520, -7)
-  hud.gold = Label(hud.top, "game", 538, 7, "")
-  hud.gold:SetColors(YELLOW)
+  hud.goldIcon:SetSize(14, 14); hud.goldIcon:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 220, -7)
+  hud.gold = Label(hud.top, "game", 238, 7, ""); hud.gold:SetColors(YELLOW)
+  hud.next = NewText(hud.top, "game"); hud.next:SetWrap(320, "LEFT"); hud.next:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 312, -7)
+  hud.nextHover = CreateFrame("Frame", nil, hud.top)
+  hud.nextHover:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 308, 0); hud.nextHover:SetSize(328, 28)
+  hud.nextHover.tipRight = true
+  U.Hover(hud.nextHover, function() local t, c, b = WaveTip(); return t, c, b, true end)
   hud.toast = NewText(hud, "large"); hud.toast:SetWrap(SW, "CENTER"); hud.toast:SetPoint("TOPLEFT", hud, "TOPLEFT", 0, -150)
   hud.toast:Hide()
 
-  -- the bottom panel
+  -- the bottom panel: the build bar, or the selected tower's four paths
   panel = U.StonePanel(hud, 0, SH - 96, SW, 96)
   panel.build = {}
-  for i = 1, 12 do
-    local col, row = (i - 1) % 8, floor((i - 1) / 8)
-    local b = IconSlot(panel, 10 + col * 56, 6 + row * 46, true)
-    b.price = NewText(b, "small", "OVERLAY"); b.price:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
-    b.key = NewText(b, "small", "OVERLAY"); b.key:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
-    b.key:SetColors(WHITE)
+  local K = 0.8
+  for i = 1, #TD.TOWER_ORDER do
+    local col, row = (i - 1) % 12, floor((i - 1) / 12)
+    local b = IconSlot(panel, (8 + col * 40) / K, (8 + row * 44) / K, true)
+    b:SetScale(K)
     U.SlotBorder(b)
+    b.price = NewText(b, "small", "OVERLAY"); b.price:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
     b.fn = function() StartPlacing(b.line) end
     b:SetScript("OnClick", b.fn)
-    U.Hover(b, function(self)
-      hoverLine = self.line
-      if self.line then return LineTip(self.line) end
-    end)
-    local leave = b:GetScript("OnLeave")
-    b:SetScript("OnLeave", function(self) hoverLine = nil; if leave then leave(self) end end)
+    U.Hover(b, function(self) if self.line then return TowerTip(self.line) end end)
     b:Hide()
     panel.build[i] = b
   end
-  panel.icon = IconSlot(panel, 10, 8); panel.icon:Hide()
-  panel.name = NewText(panel, "game"); panel.name:SetWrap(420, "LEFT"); panel.name:SetPoint("TOPLEFT", panel, "TOPLEFT", 66, -8)
+  panel.icon = IconSlot(panel, 8, 8); panel.icon:Hide()
+  U.Hover(panel.icon, function() if sel then return StatsTip(sel) end end)
+  panel.name = NewText(panel, "game"); panel.name:SetWrap(126, "LEFT"); panel.name:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -52)
   panel.name:SetColors(YELLOW)
-  panel.info = NewText(panel, "game"); panel.info:SetWrap(420, "LEFT"); panel.info:SetPoint("TOPLEFT", panel, "TOPLEFT", 66, -26)
-  panel.note = NewText(panel, "small"); panel.note:SetWrap(420, "LEFT"); panel.note:SetPoint("TOPLEFT", panel, "TOPLEFT", 66, -80)
-  panel.note:SetColors(GREY)
-  -- the selected tower's buttons, and the run's
-  panel.up = WButton(panel, "thin-medium", "~!Upgrade", function(b) DoUpgrade(b) end, "U")
-  panel.up:SetPoint("TOPLEFT", panel, "TOPLEFT", 334, -64)
-  panel.up2 = WButton(panel, "thin-medium", "", function(b) DoUpgrade(b) end)
-  panel.up2:SetPoint("TOPLEFT", panel, "TOPLEFT", 200, -64)
-  panel.sell = WButton(panel, "thin-medium", "~!Sell", DoSell, "S")
-  panel.sell:SetPoint("TOPLEFT", panel, "TOPLEFT", 66, -64)
-  panel.target = WButton(panel, "thin-medium", "First (Tab)", function()
-    local tw = sel
-    if tw then TD.CycleTarget(tw); ns.PlayUI("click"); RefreshPanel() end
+  panel.sell = WButton(panel, "thin-small", "~!Sell", DoSell, "S")
+  panel.sell:SetPoint("TOPLEFT", panel, "TOPLEFT", 58, -8)
+  panel.target = WButton(panel, "thin-small", "First", function()
+    if sel then TD.CycleTarget(sel); ns.PlayUI("click"); RefreshPanel() end
   end)
-  panel.target:SetPoint("TOPLEFT", panel, "TOPLEFT", 334, -6)
-  panel.up2.tipless = true
-  panel.call = WButton(panel, "thin-medium", "Call Wave (Space)", function() ns.TD.Call() end)
-  panel.call:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -8)
+  panel.target:SetPoint("TOPLEFT", panel, "TOPLEFT", 58, -30)
+  U.Hover(panel.target, function() return "Aim (Tab)", nil, "What this tower shoots at first: First, Last, Strongest, Fastest or Flyers." end)
+  panel.cols = {}
+  for p = 1, 4 do
+    local x = 142 + (p - 1) * 89
+    local c = CreateFrame("Frame", nil, panel)
+    c:SetPoint("TOPLEFT", panel, "TOPLEFT", x, 0); c:SetSize(87, 96)
+    U.Line(c, -2, 6, 1, 84, 0.2, 0.2, 0.2, "ARTWORK")
+    c.name = NewText(c, "small"); c.name:SetWrap(84, "LEFT"); c.name:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -7)
+    c.name:SetColors(YELLOW)
+    c.pips = {}
+    for k = 1, 5 do c.pips[k] = U.Line(c, 2 + (k - 1) * 16, 24, 14, 6, 0.15, 0.15, 0.15, "ARTWORK") end
+    c.next = NewText(c, "game"); c.next:SetWrap(84, "LEFT"); c.next:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -34)
+    c.buy = WButton(c, "thin-small", "", function() DoUpgrade(p) end)
+    c.buy:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -72)
+    c.hover = CreateFrame("Frame", nil, c); c.hover:SetAllPoints(c)
+    U.Hover(c.hover, function() if sel then return TierTip(sel, p) end end)
+    U.Hover(c.buy, function() if sel then return TierTip(sel, p) end end)
+    c:Hide()
+    panel.cols[p] = c
+  end
+  panel.start = WButton(panel, "thin-medium", "Start Wave", function() ns.TD.Go() end)
+  panel.start:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -4)
+  panel.auto = WButton(panel, "thin-medium", "Auto: off (A)", function()
+    local R = Run(); if not R then return end
+    R.auto = not R.auto or nil
+    panel.auto:SetLabel(R.auto and "Auto: on (A)" or "Auto: off (A)")
+  end)
+  panel.auto:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -27)
   panel.speed = WButton(panel, "thin-medium", "Speed 1x (F)", function()
     local R = Run(); if not R then return end
     R.speed = R.speed == 2 and 1 or 2
     panel.speed:SetLabel("Speed " .. R.speed .. "x (F)")
   end)
-  panel.speed:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -38)
+  panel.speed:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -50)
   panel.menu = WButton(panel, "thin-medium", "Menu (Esc)", function() TogglePause() end)
-  panel.menu:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -68)
-
-  -- the pick: three new towers to choose from
-  cards = U.Overlay(stage, 560, 260)
-  cards.title:SetText("Choose a new tower")
-  cards.cards = {}
-  for i = 1, 3 do
-    local c = CreateFrame("Button", nil, cards.panel)
-    c:SetPoint("TOPLEFT", cards.panel, "TOPLEFT", 14 + (i - 1) * 180, -48)
-    c:SetSize(172, 200)
-    c.bg = U.StonePanel(c, 0, 0, 172, 200, true, 0.8)
-    c.icon = IconSlot(c.bg, 63, 12); c.icon:Show()
-    c.name = NewText(c.bg, "game"); c.name:SetWrap(160, "CENTER"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -58)
-    c.name:SetColors(YELLOW)
-    c.role = NewText(c.bg, "game"); c.role:SetWrap(156, "CENTER"); c.role:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -80)
-    c.air = NewText(c.bg, "small"); c.air:SetWrap(160, "CENTER"); c.air:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -150)
-    c.air:SetColors(GREY)
-    c.key = NewText(c.bg, "game"); c.key:SetWrap(172, "CENTER"); c.key:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 0, -178)
-    c.key:SetText("[" .. i .. "]")
-    c.fn = function() ns.TD.Pick(i) end
-    c:SetScript("OnClick", c.fn)
-    cards.cards[i] = c
-  end
+  panel.menu:SetPoint("TOPLEFT", panel, "TOPLEFT", 502, -73)
 
   -- the end of a run
-  ended = U.Overlay(stage, 440, 220)
+  ended = U.Overlay(stage, 440, 236)
   ended.stats = {}
   for i = 1, 3 do
     local x = 74 + (i - 1) * 146
@@ -6799,13 +6867,20 @@ local function BuildPlay()
     local c = Label(ended.panel, "small", x, 78, "", "CENTER")
     ended.stats[i] = {v, c}
   end
+  ended.where = NewText(ended.panel, "game"); ended.where:SetWrap(420, "CENTER")
+  ended.where:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 10, -98)
   ended.news = NewText(ended.panel, "game"); ended.news:SetWrap(420, "CENTER")
-  ended.news:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 10, -110)
+  ended.news:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 10, -118)
   ended.news:SetColors(GREEN)
-  ended.again = WButton(ended.panel, "medium", "~!Play Again", function() ns.TD.Start(Run() and Run().diff or lastDiff) end, "P")
-  ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 46, -170)
+  ended.endless = WButton(ended.panel, "medium", "Play on: ~!Endless", function()
+    local R = Run(); if not R then return end
+    TD.Continue(R); ended:Hide()
+  end, "E")
+  ended.endless:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 138, -146)
+  ended.again = WButton(ended.panel, "medium", "~!Play Again", function() local R = Run(); ns.TD.Start(R and R.map or lastMap, R and R.diff or lastDiff) end, "P")
+  ended.again:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 46, -190)
   ended.menu = WButton(ended.panel, "medium", "~!Menu", Leave, "M")
-  ended.menu:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 230, -170)
+  ended.menu:SetPoint("TOPLEFT", ended.panel, "TOPLEFT", 230, -190)
 
   pauseO = U.Overlay(stage, 300, 150)
   pauseO.title:SetText("Paused")
@@ -6824,52 +6899,47 @@ end
 ---------------------------------------------------------------------------
 -- the run
 ---------------------------------------------------------------------------
-function TD.Start(diff)
-  diff = diff or lastDiff
-  lastDiff = diff
-  TD.run = TD.NewRun(floor((GetTime and GetTime() or 0) * 1000) % 2147483647, diff)
-  sel, placing, hoverLine, toastT = nil, nil, nil, nil
+function TD.Start(map, diff)
+  map, diff = map or lastMap, diff or lastDiff
+  lastMap, lastDiff = map, diff
+  TD.run = TD.NewRun(floor((GetTime and GetTime() or 0) * 1000) % 2147483647, diff, map)
+  sel, placing, toastT = nil, nil, nil
   TD.OnBoss = function(_, b)
     Toast(b.name .. " comes!", RED, 2.5)
     if ns.PlaySoundGroup then ns.PlaySoundGroup("explosion", false, 0.2, nil, 2) end
   end
-  TD.OnLeak = function(R, e)
+  TD.OnLeak = function()
     if ns.PlaySoundGroup then ns.PlaySoundGroup("basic human voices dead", false, 0.3) end
   end
   TD.OnKill = function(_, e)
     if ns.PlaySoundGroup then ns.PlaySoundGroup(e.unit:find("skeleton") and "skeleton-dead" or "basic orc voices dead", false, 0.15) end
   end
-  TD.OnPick = function(R) U.HideTip(); ShowCards(R) end
-  TD.OnWave = function(_, n) if n > 1 and n % 10 ~= 0 then Toast("Wave " .. n, YELLOW, 1.2) end end
+  TD.OnWave = function(_, n, traits)
+    if n % 10 == 0 then return end
+    local names = {}
+    for _, id in ipairs(TD.TRAIT_ORDER) do if traits and traits[id] then names[#names + 1] = TD.TRAITS[id].name end end
+    Toast("Wave " .. n .. (#names > 0 and (": " .. table.concat(names, ", ")) or ""), YELLOW, 1.4)
+  end
   ns.uiRaceOverride = TD.run.foeRace == "orc" and "human" or "orc"
-  ended:Hide(); cards:Hide(); pauseO:Hide(); hud.toast:Hide()
-  hud.top:Skin(); panel:Skin(); cards.panel:Skin(); ended.panel:Skin(); pauseO.panel:Skin()
-  for _, c in ipairs(cards.cards) do c.bg:Skin() end
-  for _, b in ipairs({panel.up, panel.up2, panel.sell, panel.target, panel.call, panel.speed, panel.menu,
-                      ended.again, ended.menu, pauseO.resume, pauseO.quit}) do b:Skin() end
-  panel.speed:SetLabel("Speed 1x (F)")
+  ended:Hide(); pauseO:Hide(); hud.toast:Hide()
+  hud.top:Skin(); panel:Skin(); ended.panel:Skin(); pauseO.panel:Skin()
+  for _, b in ipairs({panel.sell, panel.target, panel.start, panel.auto, panel.speed, panel.menu,
+                      ended.endless, ended.again, ended.menu, pauseO.resume, pauseO.quit}) do b:Skin() end
+  for _, c in ipairs(panel.cols) do c.buy:Skin() end
+  panel.speed:SetLabel("Speed 1x (F)"); panel.auto:SetLabel("Auto: off (A)")
   hud.goldSet = nil
-  DrawGround()
+  DrawGround(TD.run)
   U.TipTo(scr.stage)
   ns.ShowScreen("td")
   RefreshPanel()
   if ns.StartPlaylist then ns.StartPlaylist(ns.uiRaceOverride) end
 end
 
-function TD.Call()
+-- Start Wave
+function TD.Go()
   local R = Run()
-  if not R or R.over or R.pending then return end
-  local ok, bonus = TD.CallWave(R)
-  if ok and bonus and bonus > 0 then Toast("+" .. bonus .. " gold for calling early", YELLOW, 1.2) end
-  RefreshPanel()
-end
-
--- choose a pick card (the sim's TD.Choose does the choosing)
-function TD.Pick(i)
-  local R = Run()
-  if not R or not R.pending then return end
-  ns.PlayUI("click")
-  if TD.Choose(R, i) then cards:Hide(); RefreshPanel() end
+  if not R or R.over then return end
+  if TD.StartWave(R) then ns.PlayUI("click") end
 end
 
 local panelAcc = 0
@@ -6881,11 +6951,13 @@ function TD.Frame(dt)
   if R.over and not wasOver and not ended:IsShown() then ShowEnd(R) end
   DrawWorld(R)
   if not hud.goldSet then hud.goldSet = PaintFrame(hud.goldIcon, "ui/gold,wood,oil,mana", 0) or hud.goldIcon:SetColorTexture(1, 0.85, 0, 1) or true end
-  hud.wave:SetText(("Wave %d / %d"):format(R.wave, TD.LAST_WAVE))
-  hud.timer:SetText(R.wave >= TD.LAST_WAVE and "" or ("Next wave in " .. U.Clock(max(0, R.timer + 0.99))))
+  hud.wave:SetText(R.endless and ("Wave " .. R.wave) or ("Wave %d / %d"):format(R.wave, TD.LAST_WAVE))
   hud.lives:SetText("Lives " .. R.lives)
   hud.lives:SetColors(R.lives <= 5 and RED or WHITE)
   hud.gold:SetText(tostring(R.gold))
+  local waiting = #R.queue == 0 and not R.alive[R.wave]
+  hud.next:SetColors(waiting and GREEN or GREY)
+  hud.next:SetText((waiting and "Ready: wave " or "Next: wave ") .. (R.wave + 1) .. " (hover to see it)")
   if toastT then toastT = toastT - dt; if toastT <= 0 then toastT = nil; hud.toast:Hide() end end
   -- the panel follows the gold (prices go red and back)
   panelAcc = panelAcc + dt
@@ -6899,10 +6971,9 @@ function TD.Key(key, down)
   if setup and setup:IsShown() then
     if not down then return false end
     if key == "ESCAPE" then ns.ShowScreen("main"); return true end
-    if key == "1" or key == "2" or key == "3" then setup.cards[tonumber(key)].fn(); return true end
-    if key == "LEFT" or key == "RIGHT" then
-      setup.diff = (setup.diff + (key == "LEFT" and -2 or 0)) % 3 + 1; lastDiff = setup.diff; setup:Refresh(); return true
-    end
+    local n = tonumber(key)
+    if n and setup.maps[n] then setup.maps[n].fn(); return true end
+    if key == "D" then setup.diffs[setup.diff % 3 + 1].fn(); return true end
     if key == "ENTER" then setup.go.fn(); return true end
     for _, b in ipairs({setup.go, setup.back}) do if b.hotkey == key then b.fn(); return true end end
     return false
@@ -6912,12 +6983,8 @@ function TD.Key(key, down)
   local R = Run()
   if not R then return true end
   if ended:IsShown() then
-    for _, b in ipairs({ended.again, ended.menu}) do if b.hotkey == key then b.fn(); return true end end
+    for _, b in ipairs({ended.again, ended.menu, ended.endless}) do if b:IsShown() and b.hotkey == key then b.fn(); return true end end
     if key == "ESCAPE" or key == "ENTER" then Leave() end
-    return true
-  end
-  if R.pending then
-    if key == "1" or key == "2" or key == "3" then TD.Pick(tonumber(key)) end
     return true
   end
   if pauseO:IsShown() then
@@ -6929,14 +6996,14 @@ function TD.Key(key, down)
     if placing then placing = nil; RefreshPanel() elseif sel then Select(nil) else TogglePause(true) end
     return true
   end
-  if key == "SPACE" then TD.Call(); return true end
+  if key == "SPACE" then TD.Go(); return true end
   if key == "F" then panel.speed.fn(); return true end
-  local tw = sel
-  if tw then
+  if key == "A" then panel.auto.fn(); return true end
+  if sel then
     if key == "TAB" and panel.target:IsShown() then panel.target.fn(); return true end
-    for _, b in ipairs({panel.up, panel.up2, panel.sell}) do
-      if b:IsShown() and b.hotkey == key and not b.disabled then b.fn(); return true end
-    end
+    if key == "S" then DoSell(); return true end
+    local p = tonumber(key)
+    if p and p >= 1 and p <= 4 then DoUpgrade(p); return true end
   else
     local n = key == "0" and 10 or tonumber(key)
     local b = n and panel.build[n]
@@ -6951,9 +7018,9 @@ function ns.BuildTD()
   BuildSetup()
   BuildPlay()
   ns.Debug.td = function()
-    return {setup = setup, screen = scr, hud = hud, panel = panel, cards = cards, ended = ended, pause = pauseO, field = field,
+    return {setup = setup, screen = scr, hud = hud, panel = panel, ended = ended, pause = pauseO, field = field,
       select = Select, sel = function() return sel end, placing = function() return placing end,
-      click = FieldClick, place = StartPlacing}
+      click = FieldClick, place = StartPlacing, refresh = RefreshPanel}
   end
 end
 end)()
