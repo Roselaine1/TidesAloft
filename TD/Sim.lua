@@ -241,7 +241,7 @@ function TD.Damage(R, e, dmg, src, o)
     if vs.undead and e.undead then dmg = dmg * (1 + vs.undead) end
     if vs.living and e.living then dmg = dmg * (1 + vs.living) end
   end
-  local taken = 1 + ((e.markT or 0) > 0 and e.mark or 0) + (e.curse or 0)
+  local taken = 1 + ((e.markT or 0) > 0 and e.mark or 0) + (e.curse or 0) + (e.poly and 0.5 or 0)
   dmg = dmg * taken
   if e.shielded and (e.shieldT or 0) > 0 and not o.ignoreShield then dmg = dmg * 0.5 end
   if not o.dot then
@@ -704,7 +704,7 @@ local function HitShot(R, sh)
       for _ = 1, s.frag do
         local f = Acquire(R, sh.tx, sh.ty, s, "first", 2.5)
         if f then
-          local fr = Shoot(R, tw, s, f, sh.tx, sh.ty + 0.3, {mul = 0.25, bounce = 0})
+          local fr = Shoot(R, tw, s, f, sh.tx, sh.ty + 0.3, {mul = 0.15, bounce = 0})
           fr.kind, fr.isFrag = "shot", true
         end
       end
@@ -887,9 +887,9 @@ local function Periodic(R, tw, s, p)
     for _, e in ipairs(Targets(R, tw.x, tw.y, s, 30, "strongest")) do
       if not e.boss and not e.poly and n < p.n then
         n = n + 1
-        e.poly, e.polyBounty = true, p.bounty or 1
-        -- a slow critter with a third of its health; it still costs a life if it gets through
-        e.hp = max(1, e.hp / 3); e.maxhp = max(e.hp, e.maxhp / 3)
+        -- a slow, frail critter for a few seconds (no traits), then itself again
+        e.poly, e.polyBounty, e.polyT = true, p.bounty or 1, p.t or 5
+        e.polySave = {unit = e.unit, splitter = e.splitter, healer = e.healer, regen = e.regen, shielded = e.shielded}
         e.unit = "unit-critter"
         e.splitter, e.healer, e.regen, e.shielded = nil, nil, nil, nil
       end
@@ -1014,6 +1014,14 @@ local function Step(R, dt)
       if (e.freezeT or 0) > 0 then e.freezeT = e.freezeT - dt end
       if (e.slowT or 0) > 0 then e.slowT = e.slowT - dt end
       if (e.markT or 0) > 0 then e.markT = e.markT - dt end
+      if e.polyT then
+        e.polyT = e.polyT - dt
+        if e.polyT <= 0 then
+          local sv = e.polySave or {}
+          e.poly, e.polyT, e.polySave = nil, nil, nil
+          e.unit, e.splitter, e.healer, e.regen, e.shielded = sv.unit or e.unit, sv.splitter, sv.healer, sv.regen, sv.shielded
+        end
+      end
       if (e.revealT or 0) > 0 then e.revealT = e.revealT - dt end
       if (e.shieldT or 0) > 0 then e.shieldT = e.shieldT - dt end
       if e.flash then e.flash = e.flash - dt; if e.flash <= 0 then e.flash = nil end end

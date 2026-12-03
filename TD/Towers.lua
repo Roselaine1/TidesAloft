@@ -61,7 +61,7 @@ Tower("axe", {name = "Troll Axethrower", icon = "icon-axethrower", unit = "unit-
     }, {tier = 3, unit = "unit-berserker"}),
     P("Ricochet", {
       T("Ricochet", "Axes bounce to one more foe", {bounce = 1}),
-      T("Double Bounce", "Axes bounce twice", {bounce = 1}),
+      T("Double Bounce", "Axes bounce twice; +4 damage", {bounce = 1, dmg = 4}),
       T("Hunter's Throw", "Bounces seek the toughest foe", {bounceStrong = true}),
       T("Whirling Axes", "Axes bounce four times", {bounce = 2}),
       T("Whirling Death", "Axes come back, hitting all they pass", {boomerang = true}),
@@ -86,8 +86,8 @@ Tower("guard", {name = "Guard Tower", icon = "icon-human-guard-tower", unit = "u
   base = {kind = "shot", baseDmg = 12, baseRate = 0.9, range = 4.4, air = true, missile = "missile-arrow"},
   paths = {
     P("Sentry", {
-      T("High Post", "+0.5 reach", {range = 0.5}),
-      T("Higher Post", "+0.5 reach", {range = 0.5}),
+      T("High Post", "+0.5 reach and +3 damage", {range = 0.5, dmg = 3}),
+      T("Higher Post", "+0.5 reach and +4 damage", {range = 0.5, dmg = 4}),
       T("Watchfires", "Sees invisible", {detect = true}),
       T("Signal Fires", "+0.5 reach, +20% speed", {range = 0.5, rate = 0.2}),
       T("Watchtower Network", "Towers in its reach see what it sees", {aura = {A("detect", 1)}}),
@@ -133,8 +133,8 @@ Tower("cannon", {name = "Cannon Tower", icon = "icon-human-cannon-tower", unit =
       T("Barrage", "Every 3 s, 6 shells at the thickest crowd", {periodic = {E("barrage", {kind = "volley", every = 3, n = 6, splash = true})}}),
     }),
     P("Shrapnel", {
-      T("Shrapnel", "Shells burst into 3 fragments", {frag = 3}),
-      T("More Shrapnel", "5 fragments", {frag = 2}),
+      T("Shrapnel", "Shells burst into 2 fragments", {frag = 2}),
+      T("More Shrapnel", "3 fragments", {frag = 1}),
       T("Razor Shards", "Fragments go through a foe", {pierce = 1}),
       T("Skyward Shrapnel", "Can aim at flyers; fragments hit them", {air = true}),
       T("Flak", "Splash hurts flyers fully", {splashAir = true}),
@@ -263,8 +263,8 @@ Tower("knight", {name = "Knight", icon = "icon-knight", unit = "unit-knight", co
       T("Long Lance", "+0.3 reach", {range = 0.3}),
       T("Charge", "Every 6 s, charges for triple damage", {periodic = {E("charge", {kind = "dash", every = 6, mul = 3})}}),
       T("Trample", "The charge knocks back a tile", {periodic = {E("charge", {kind = "dash", every = 6, mul = 3, knock = 1})}}),
-      T("Warhorse", "Charges every 3 s", {periodic = {E("charge", {kind = "dash", every = 3, mul = 3, knock = 1})}}),
-      T("Cavalry", "The charge hits every foe in the lane near it", {periodic = {E("charge", {kind = "dash", every = 3, mul = 3, knock = 1, line = true})}}),
+      T("Warhorse", "Charges every 4 s", {periodic = {E("charge", {kind = "dash", every = 4, mul = 3, knock = 1})}}),
+      T("Cavalry", "The charge hits every foe in the lane near it", {periodic = {E("charge", {kind = "dash", every = 4, mul = 3, knock = 1, line = true})}}),
     }),
     P("Champion", {
       T("Training", "+15 damage", {dmg = 15}),
@@ -301,7 +301,7 @@ Tower("ogre", {name = "Ogre", icon = "icon-ogre", unit = "unit-ogre", cost = 90,
         {periodic = {E("bless", {kind = "burst", every = 20, aura = "speed", value = 1, t = 5})}}),
     }, {tier = 1, unit = "unit-ogre-mage"}),
     P("Two Heads", {
-      T("Two Heads", "Hits two foes at once", {heads = 2}),
+      T("Two Heads", "Hits two foes at once; +10 damage", {heads = 2, dmg = 10}),
       T("Three Fists", "Three foes", {heads = 1}),
       T("Quick Fists", "+30% attack speed", {rate = 0.3}),
       T("Crippling Blows", "Hits slow 20%", {slow = {pct = 0.2, t = 1.5}}),
@@ -331,9 +331,9 @@ Tower("demolition", {name = "Dwarven Demolition Squad", icon = "icon-dwarves", u
         {periodic = {E("huge", {kind = "bomb", every = 15, mul = 10, splash = 2})}}),
     }),
     P("Quick Fuse", {
-      T("Quick Fuse", "Charges come 25% faster", {trapEvery = -0.25}),
+      T("Quick Fuse", "Charges come 20% faster", {trapEvery = -0.2}),
       T("Bundles", "Lays two at a time, up to four", {trapN = 1, trapMax = 2}),
-      T("Quicker Fuse", "Charges come faster still", {trapEvery = -0.25}),
+      T("Quicker Fuse", "Charges come faster still", {trapEvery = -0.2}),
       T("Bigger Bundles", "Three at a time, up to six", {trapN = 1, trapMax = 2}),
       T("Chain Blast", "A blast sets off every charge near it", {trapChain = true}),
     }),
@@ -379,9 +379,9 @@ Tower("sappers", {name = "Goblin Sappers", icon = "icon-goblin-sappers", unit = 
       T("Goblin Ingenuity", "Mines hit bosses for 15% of their health", {trapBossPct = 0.15}),
     }),
     P("Shrapnel Mines", {
-      T("Shrapnel", "+0.5 blast size", {trapSplash = 0.5}),
+      T("Shrapnel", "+0.5 blast size and +8 damage", {trapSplash = 0.5, dmg = 8}),
       T("Caltrops", "Blasts slow 20%", {trapSlow = 0.2}),
-      T("Razor Shards", "+0.5 blast size", {trapSplash = 0.5}),
+      T("Razor Shards", "+0.5 blast size and +10 damage", {trapSplash = 0.5, dmg = 10}),
       T("Sky Mines", "Mines hit flyers", {trapAir = true}),
       T("Floating Death", "Triple damage", {trapMul = 4}),
     }),
@@ -391,11 +391,11 @@ Tower("mage", {name = "Mage", icon = "icon-mage", unit = "unit-mage", cost = 100
   base = {kind = "shot", baseDmg = 10, baseRate = 0.9, range = 3.6, air = true, missile = "missile-lightning"},
   paths = {
     P("Frost", {
-      T("Chill", "Hits slow 30%", {slow = {pct = 0.3, t = 2}}),
+      T("Chill", "Hits slow 30%; +4 damage", {slow = {pct = 0.3, t = 2}, dmg = 4}),
       T("Frostbite", "Hits slow 40%", {slow = {pct = 0.4, t = 2}}),
-      T("Freeze", "Every 5th bolt freezes its foe 0.5 s", {freeze = {every = 5, t = 0.5}}),
-      T("Deep Cold", "Slows last 4 s", {slow = {pct = 0.4, t = 4}}),
-      T("Blizzard", "Every 3 s, ice falls over its whole reach", {periodic = {E("blizzard", {kind = "nova", every = 3, mul = 0.6, slow = 0.5, air = true})}}),
+      T("Freeze", "Every 4th bolt freezes its foe 0.8 s", {freeze = {every = 4, t = 0.8}}),
+      T("Deep Cold", "Slows last 4 s; +6 damage", {slow = {pct = 0.4, t = 4}, dmg = 6}),
+      T("Blizzard", "Every 3 s, ice falls over its whole reach", {periodic = {E("blizzard", {kind = "nova", every = 3, mul = 1, slow = 0.5, air = true})}}),
     }),
     P("Fire", {
       T("Fireball", "Bolts become fireballs that splash", {kind = "splash", splash = 0.8, splashAir = true, missile = "missile-fireball", missileSpeed = 10}),
@@ -406,7 +406,7 @@ Tower("mage", {name = "Mage", icon = "icon-mage", unit = "unit-mage", cost = 100
         {periodic = {E("flame", {kind = "bomb", every = 4, mul = 4, splash = 1.5})}, patch = {r = 1.2, dps = 0.5, t = 3}}),
     }),
     P("Polymorph", {
-      T("Polymorph", "Every 12 s, a foe becomes a slow critter with 1/3 health (not bosses)", {periodic = {E("poly", {kind = "polymorph", every = 12, n = 1})}}),
+      T("Polymorph", "Every 12 s, a foe is a slow, frail critter for 5 s (not bosses)", {periodic = {E("poly", {kind = "polymorph", every = 12, n = 1})}}),
       T("Quicker Spell", "Every 10 s", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 1})}}),
       T("Twin Spell", "Two foes at once", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 2})}}),
       T("Fat Critters", "Critters pay double gold", {periodic = {E("poly", {kind = "polymorph", every = 10, n = 2, bounty = 2})}}),
@@ -433,7 +433,7 @@ Tower("ogremage", {name = "Ogre Mage", icon = "icon-ogre-mage", unit = "unit-ogr
         {periodic = {E("frenzy", {kind = "burst", every = 20, aura = "speed", value = 0.5, t = 6})}}),
     }),
     P("Runes", {
-      T("Runes", "A rune on the road every 6 s", {trapKind = "rune", trapMax = 1, trapMul = 2, trapSplash = 1, periodic = {E("runes", {kind = "place", every = 6})}}),
+      T("Runes", "A rune on the road every 6 s", {trapKind = "rune", trapMax = 1, trapMul = 3, trapSplash = 1, periodic = {E("runes", {kind = "place", every = 6})}}),
       T("Twin Runes", "Two at a time", {trapMax = 1, trapN = 1}),
       T("Stunning Runes", "Runes stun 1 s", {trapStun = 1}),
       T("Burning Runes", "Runes set foes burning", {trapBurn = 0.4}),
@@ -442,8 +442,8 @@ Tower("ogremage", {name = "Ogre Mage", icon = "icon-ogre-mage", unit = "unit-ogr
     P("Eye of Kilrogg", {
       T("Eye of Kilrogg", "Sees invisible; so do towers in reach", {detect = true, aura = {A("detect", 1)}}),
       T("Far Eye", "+0.8 reach", {range = 0.8}),
-      T("Watching Eyes", "Towers in reach +0.5 reach", {aura = {A("detect", 1), A("range", 0.5)}}),
-      T("Many Eyes", "Towers in reach +0.8 reach", {aura = {A("detect", 1), A("range", 0.8)}}),
+      T("Watching Eyes", "Towers in reach +0.2 reach", {aura = {A("detect", 1), A("range", 0.2)}}),
+      T("Many Eyes", "Towers in reach +0.3 reach", {aura = {A("detect", 1), A("range", 0.3)}}),
       T("All-Seeing", "Invisible foes are revealed everywhere", {revealAll = true}),
     }),
     P("Gul'dan's Pact", {
@@ -456,7 +456,7 @@ Tower("ogremage", {name = "Ogre Mage", icon = "icon-ogre-mage", unit = "unit-ogr
   }})
 
 Tower("deathknight", {name = "Death Knight", icon = "icon-death-knight", unit = "unit-death-knight", cost = 120, role = "Death and Decay: a pool that burns",
-  base = {kind = "pool", baseDmg = 12, baseRate = 0.33, range = 3.6, splash = 1.1, poolT = 3, air = false, missile = "missile-death-and-decay"},
+  base = {kind = "pool", baseDmg = 18, baseRate = 0.33, range = 3.6, splash = 1.1, poolT = 3, air = false, missile = "missile-death-and-decay"},
   paths = {
     P("Decay", {
       T("Rot", "+6 damage a second", {dmg = 6}),
@@ -499,9 +499,9 @@ Tower("dragon", {name = "Dragon Roost", icon = "icon-dragon-roost", unit = "unit
       T("Inferno", "Breath leaves the road burning", {patch = {r = 1.2, dps = 0.5, t = 3}}),
     }),
     P("Dragon", {
-      T("Whelp", "A dragon patrols and breathes on its own", {drones = 1, drone = {mul = 0.8, air = true, missile = "missile-fireball"}}),
+      T("Whelp", "A dragon patrols and breathes on its own", {drones = 1, drone = {mul = 1, air = true, missile = "missile-fireball"}}),
       T("Grown Dragon", "+8 damage", {dmg = 8}),
-      T("Sky Hunter", "Its dragons hit flyers twice as hard", {drone = {mul = 0.8, air = true, missile = "missile-fireball", airMul = 2}}),
+      T("Sky Hunter", "Its dragons hit flyers twice as hard", {drone = {mul = 1, air = true, missile = "missile-fireball", airMul = 2}}),
       T("Mate", "Two dragons", {drones = 1}),
       T("Deathwing's Brood", "Three dragons", {drones = 1}),
     }, {tier = 3, unit = "unit-dragon"}),
@@ -532,16 +532,16 @@ Tower("gryphon", {name = "Gryphon Aviary", icon = "icon-gryphon-aviary", unit = 
       T("Thunder Hammer", "Hammers chain lightning to 4 foes", {chain = 4}),
     }),
     P("Gryphon Rider", {
-      T("Rider", "A gryphon rider patrols and throws hammers", {drones = 1, drone = {mul = 0.7, air = true}}),
+      T("Rider", "A gryphon rider patrols and throws hammers", {drones = 1, drone = {mul = 0.85, air = true}}),
       T("Wingmate", "Two riders", {drones = 1}),
-      T("Keen Riders", "Riders see invisible", {drone = {mul = 0.7, air = true, detect = true}}),
-      T("Swift Wings", "Riders throw 50% faster", {drone = {mul = 0.7, air = true, detect = true, rate = 1.5}}),
+      T("Keen Riders", "Riders see invisible", {drone = {mul = 0.85, air = true, detect = true}}),
+      T("Swift Wings", "Riders throw 50% faster", {drone = {mul = 0.85, air = true, detect = true, rate = 1.5}}),
       T("Wildhammer Squadron", "Four riders", {drones = 2}),
     }, {tier = 3, unit = "unit-gryphon-rider"}),
     P("Sky Hunter", {
       T("Sky Hunter", "Triple damage to flyers", {airMul = 3}),
       T("Talons", "Four times to flyers", {airMul = 4}),
-      T("High Flight", "+0.8 reach", {range = 0.8}),
+      T("High Flight", "+0.8 reach and +8 damage", {range = 0.8, dmg = 8}),
       T("Dive", "Hits stun 0.5 s", {stun = {t = 0.5}}),
       T("Kurdran's Eyrie", "Hit foes take 50% more from everything", {mark = 0.5}),
     }),
@@ -606,11 +606,11 @@ Tower("zeppelin", {name = "Zeppelin Post", icon = "icon-zeppelin", unit = "unit-
       T("Target Painting", "Marks every foe in reach", {marks = 20}),
     }),
     P("Bombardier", {
-      T("Bombs", "Drops a bomb every 6 s", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1})}}),
+      T("Bombs", "Drops a bomb every 6 s", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 1.5, splash = 1})}}),
       T("Bigger Bombs", "+15 damage", {dmg = 15}),
-      T("Bomb Bay", "Two bombs", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1, n = 2})}}),
-      T("Firebombs", "Wider blasts", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1.5, n = 2})}}),
-      T("Carpet Bombing", "Eight bombs anywhere on the roads", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 2, splash = 1.5, n = 8, lanes = true})}}),
+      T("Bomb Bay", "Two bombs", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 1.5, splash = 1, n = 2})}}),
+      T("Firebombs", "Wider blasts", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 1.5, splash = 1.5, n = 2})}}),
+      T("Carpet Bombing", "Eight bombs anywhere on the roads", {periodic = {E("bombs", {kind = "bomb", every = 6, mul = 1.5, splash = 1.5, n = 8, lanes = true})}}),
     }),
     P("Supply Drop", {
       T("Supply Drop", "+20 gold each wave", {goldWave = 20}),
@@ -658,31 +658,31 @@ Tower("altar", {name = "Altar of Storms", icon = "icon-altar-of-storms", unit = 
   base = {kind = "none", baseDmg = 10, range = 3.5},
   paths = {
     P("Haste", {
-      T("Haste", "Towers in reach attack 5% faster", {aura = {A("speed", 0.05)}}),
-      T("Quickening", "10% faster", {aura = {A("speed", 0.1)}}),
-      T("Storm Haste", "15% faster", {aura = {A("speed", 0.15)}}),
+      T("Haste", "Towers in reach attack 8% faster", {aura = {A("speed", 0.08)}}),
+      T("Quickening", "15% faster", {aura = {A("speed", 0.15)}}),
+      T("Storm Haste", "20% faster", {aura = {A("speed", 0.2)}}),
       T("Wide Storm", "+0.6 reach", {range = 0.6}),
-      T("Unholy Frenzy", "30% faster", {aura = {A("speed", 0.3)}}),
+      T("Unholy Frenzy", "35% faster", {aura = {A("speed", 0.35)}}),
     }),
     P("Runic Power", {
-      T("Runic Power", "Splash in reach 10% wider", {aura = {A("splash", 0.1)}}),
-      T("Strong Runes", "20% wider", {aura = {A("splash", 0.2)}}),
-      T("Thunder Runes", "Splash in reach stuns 0.15 s", {aura = {A("splash", 0.2), A("splashStun", 0.15)}}),
+      T("Runic Power", "Splash in reach 15% wider", {aura = {A("splash", 0.15)}}),
+      T("Strong Runes", "30% wider", {aura = {A("splash", 0.3)}}),
+      T("Thunder Runes", "Splash in reach stuns 0.15 s", {aura = {A("splash", 0.3), A("splashStun", 0.15)}}),
       T("Wide Runes", "+0.6 reach", {range = 0.6}),
-      T("Storm Runes", "30% wider; stuns 0.25 s", {aura = {A("splash", 0.3), A("splashStun", 0.25)}}),
+      T("Storm Runes", "45% wider; stuns 0.25 s", {aura = {A("splash", 0.45), A("splashStun", 0.25)}}),
     }),
     P("Blood Pact", {
-      T("Blood Oath", "Towers in reach +5% damage", {aura = {A("damage", 0.05)}}),
-      T("Blood Oath II", "+8%", {aura = {A("damage", 0.08)}}),
-      T("Blood Oath III", "+10%", {aura = {A("damage", 0.1)}}),
+      T("Blood Oath", "Towers in reach +8% damage", {aura = {A("damage", 0.08)}}),
+      T("Blood Oath II", "+12%", {aura = {A("damage", 0.12)}}),
+      T("Blood Oath III", "+15%", {aura = {A("damage", 0.15)}}),
       T("Wide Oath", "+0.6 reach", {range = 0.6}),
       T("Blood Pact", "Every 30 s, +40% damage in reach for 10 s",
         {periodic = {E("pact", {kind = "burst", every = 30, aura = "damage", value = 0.4, t = 10})}}),
     }),
     P("Dark Ritual", {
-      T("Dark Ritual", "Kills in reach pay +1 gold", {bountyRange = 1}),
-      T("Dark Tithe", "+2", {bountyRange = 1}),
-      T("Dark Harvest", "+3", {bountyRange = 1}),
+      T("Dark Ritual", "Kills in reach pay +2 gold", {bountyRange = 2}),
+      T("Dark Tithe", "+3", {bountyRange = 1}),
+      T("Dark Harvest", "+4", {bountyRange = 1}),
       T("Wide Ritual", "+0.6 reach", {range = 0.6}),
       T("Gul'dan's Altar", "Every 100 kills in reach give a life", {lifeKills = 100}),
     }),
@@ -706,11 +706,11 @@ Tower("blacksmith", {name = "Blacksmith", icon = "icon-human-blacksmith", unit =
       T("Master Smith", "+25%", {aura = {A("damage", 0.25)}}),
     }),
     P("Forge", {
-      T("Forge", "Upgrades in reach cost 5% less", {aura = {A("discount", 0.05)}}),
-      T("Bellows", "10% less", {aura = {A("discount", 0.1)}}),
-      T("Anvils", "15% less", {aura = {A("discount", 0.15)}}),
-      T("Smithy", "20% less", {aura = {A("discount", 0.2)}}),
-      T("Guild", "30% less", {aura = {A("discount", 0.3)}}),
+      T("Forge", "Upgrades in reach cost 10% less", {aura = {A("discount", 0.1)}}),
+      T("Bellows", "15% less", {aura = {A("discount", 0.15)}}),
+      T("Anvils", "20% less", {aura = {A("discount", 0.2)}}),
+      T("Smithy", "25% less", {aura = {A("discount", 0.25)}}),
+      T("Guild", "35% less", {aura = {A("discount", 0.35)}}),
     }),
     P("Barding", {
       T("Barding", "Footmen and skeletons in reach +1 armor", {aura = {A("manArmor", 1)}}),
@@ -725,11 +725,11 @@ Tower("lumbermill", {name = "Lumber Mill", icon = "icon-elven-lumber-mill", unit
   base = {kind = "none", baseDmg = 10, range = 3.5},
   paths = {
     P("Longbows", {
-      T("Yew", "Towers in reach +0.3 reach", {aura = {A("range", 0.3)}}),
-      T("Better Yew", "+0.6", {aura = {A("range", 0.6)}}),
-      T("Ironwood", "+0.9", {aura = {A("range", 0.9)}}),
-      T("Heartwood", "+1.2", {aura = {A("range", 1.2)}}),
-      T("Elven Craft", "+2 reach", {aura = {A("range", 2)}}),
+      T("Yew", "Towers in reach +0.2 reach", {aura = {A("range", 0.2)}}),
+      T("Better Yew", "+0.4", {aura = {A("range", 0.4)}}),
+      T("Ironwood", "+0.6", {aura = {A("range", 0.6)}}),
+      T("Heartwood", "+0.8", {aura = {A("range", 0.8)}}),
+      T("Elven Craft", "+1.4 reach", {aura = {A("range", 1.4)}}),
     }),
     P("Logging", {
       T("Logging", "+20 gold each wave", {goldWave = 20}),
@@ -781,11 +781,11 @@ Tower("temple", {name = "Temple of the Damned", icon = "icon-temple-of-the-damne
       T("Bone Shield", "Bigger explosions that stun 1 s", {skelExplode = 0.5, skelStun = 0.5}),
     }),
     P("Cursed", {
-      T("Curse", "Foes in reach take 5% more", {curse = {mul = 0.05}}),
-      T("Deeper Curse", "10% more", {curse = {mul = 0.1}}),
-      T("Withering", "Foes in reach can't heal", {curse = {mul = 0.1, noHeal = true}}),
+      T("Curse", "Foes in reach take 2% more", {curse = {mul = 0.02}}),
+      T("Deeper Curse", "4% more", {curse = {mul = 0.04}}),
+      T("Withering", "Foes in reach can't heal", {curse = {mul = 0.04, noHeal = true}}),
       T("Wide Curse", "+0.6 reach", {range = 0.6}),
-      T("Curse of the Damned", "25% more, and no healing", {curse = {mul = 0.25, noHeal = true}}),
+      T("Curse of the Damned", "10% more, and no healing", {curse = {mul = 0.1, noHeal = true}}),
     }),
   }})
 
