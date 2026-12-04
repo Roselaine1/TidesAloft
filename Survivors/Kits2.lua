@@ -14,7 +14,7 @@ local function Near(ax, ay, bx, by, r) return (ax - bx) ^ 2 + (ay - by) ^ 2 <= r
 local function Area(R) return R.areaMul or 1 end
 
 local MINE = {}
-for i = 6, 15 do MINE[("x%02d"):format(i)] = true end
+for i = 6, 20 do MINE[("x%02d"):format(i)] = true end
 local function Mine(R) return MINE[R.heroKind] end
 local function P(R) return R.H.passive end
 
@@ -280,15 +280,20 @@ end
 ---------------------------------------------------------------------------
 -- the passives' words, and the hooks (each wraps whatever came before it)
 ---------------------------------------------------------------------------
+-- each hook wraps whatever came before it; for any other hero it goes straight through
 local function Wrap(name, fn)
   local prev = S[name]
-  S[name] = function(...) return fn(prev, ...) end
+  if name == "RosterStart" then S[name] = function(...) return fn(prev, ...) end; return end
+  S[name] = function(R, ...)
+    if not R.k2 then return prev(R, ...) end
+    return fn(prev, R, ...)
+  end
 end
 
 Wrap("RosterStart", function(prev, R)
   if prev then prev(R) end
   if not Mine(R) then return end
-  R.roster = true
+  R.roster, R.k2 = true, true
   R.hitBy = R.hitBy or {}
   if R.heroKind == "x10" then R.form, R.formT = "man", 12 end
 end)
@@ -1087,6 +1092,469 @@ E15.decor = function(R, ev, emit)
   end
 end
 
+---------------------------------------------------------------------------
+-- x16: a blast charged by standing still; circling globes; foes floated and helpless
+---------------------------------------------------------------------------
+K.s16.cd = function() return 0.3 end
+K.s16.info = function(l) return ("charge up to 3 s standing still: %d damage, up to x5.5; moving, firebolts of %d"):format(30 + 8 * (l - 1), 14 + 3 * (l - 1)) end
+K.s16.fire = function(R, l)
+  local h = R.hero
+  if not h.moving then return false end
+  local t = S.Nearest(R, h.x, h.y, 9)
+  if not t then return false end
+  local c = R.charge or 0
+  if c >= 0.5 then
+    R.charge = 0
+    Face(R, t)
+    S.ShootAt(R, t.x, t.y, 9, {dmg = Spell(R, (30 + 8 * (l - 1)) * (1 + 1.5 * c)), radius = 0.4, life = 1.4, splash = (1 + 0.5 * c) * Area(R), missile = "missile-big-fire"})
+    Sfx("fireball throw")
+  elseif R.t >= (R.boltAt or 0) then
+    R.boltAt = R.t + 1.2 - 0.05 * (l - 1)
+    Face(R, t)
+    for i = 1, 1 + (R.projBonus or 0) do
+      S.ShootAt(R, t.x + (i - 1) * 0.4, t.y, 11, {dmg = Spell(R, 14 + 3 * (l - 1)), radius = 0.3, life = 1, missile = "missile-small-fire"})
+    end
+  else return false end
+end
+local function GlobeSpot(R, k) local a = R.t * 2 + k * 2 * PI / 3; return R.hero.x + cos(a) * 1.2, R.hero.y + sin(a) * 1.2 end
+local function GlobeTick(R, dt)
+  R.globes = R.globes or 3
+  if R.globes < 3 then
+    R.globeT = (R.globeT or 10) - dt
+    if R.globeT <= 0 then R.globes, R.globeT = R.globes + 1, 10 end
+  end
+  R.globeBurn = (R.globeBurn or 0) - dt
+  if R.globeBurn > 0 then return end
+  R.globeBurn = 0.5
+  local d = Spell(R, (8 + R.level) * 0.5)
+  for k = 1, R.globes do
+    local x, y = GlobeSpot(R, k)
+    S.ForNear(R, x, y, 0.5, function(e) if not e.harmless then S.Hurt(R, e, d, "q16") end end)
+  end
+end
+AB.a16 = {cd = 18,
+  use = function(R)
+    local h = R.hero
+    local any = false
+    S.ForNear(R, h.x, h.y, 6 * Area(R), function(e) if not e.boss and not e.harmless then e.floatT = R.t + 3; any = true end end)
+    if not any then return false end
+    Fx(R, h.x, h.y, "missile-normal-spell", 0.6, 6)
+    Sfx("polymorph")
+    return true
+  end}
+
+---------------------------------------------------------------------------
+-- x17: a spin that heals by the foe; an elite's death mends you; every foe stunned
+---------------------------------------------------------------------------
+K.s17.cd = function(l) return 1.5 - 0.06 * (l - 1) end
+K.s17.info = function(l) return ("%d damage around you; 1%% health back per foe hit (up to 5)"):format(26 + 6 * (l - 1)) end
+K.s17.fire = function(R, l)
+  local h = R.hero
+  local n = 0
+  local d = Dmg(R, 26 + 6 * (l - 1))
+  S.ForNear(R, h.x, h.y, 1.8 * Area(R), function(e) if not e.harmless then n = n + 1; S.Hurt(R, e, d) end end)
+  if n == 0 then return false end
+  h.atkT = 0
+  S.Heal(R, h.maxhp * 0.01 * min(5, n))
+  Fx(R, h.x, h.y, "missile-whirlwind", 0.35, 1.8)
+  Sfx("sword")
+end
+AB.a17 = {cd = 20,
+  use = function(R)
+    local h = R.hero
+    S.ForNear(R, h.x, h.y, 12, function(e) if not e.harmless then e.stun = max(e.stun or 0, e.boss and 0.5 or 1.5) end end)
+    Fx(R, h.x, h.y, "missile-exorcism", 0.7, 6)
+    Sfx("holy vision")
+    return true
+  end}
+
+---------------------------------------------------------------------------
+-- x18: burning those who stay close; orbs from kills; a form that kills keep going
+---------------------------------------------------------------------------
+K.s18.cd = function() return 0.5 end
+K.s18.info = function(l) return ("%d damage a half-second to foes touching you, +25%% each time they stay (up to x3)"):format(8 + 2 * (l - 1)) end
+K.s18.fire = function(R, l)
+  local h = R.hero
+  local n = 0
+  local base = Dmg(R, 8 + 2 * (l - 1))
+  S.ForNear(R, h.x, h.y, 1.4 * Area(R), function(e)
+    if e.harmless then return end
+    if R.t - (e.burnSeen or -9) > 0.7 then e.burnN = 0 end
+    e.burnSeen, e.burnN = R.t, min(8, (e.burnN or 0) + 1)
+    n = n + 1
+    S.Hurt(R, e, base * (1 + 0.25 * e.burnN))
+  end)
+  if n == 0 then return false end
+end
+AB.a18 = {cd = 30,
+  use = function(R)
+    R.formLeft = 8
+    S.Recalc(R)
+    Fx(R, R.hero.x, R.hero.y, "missile-death-and-decay", 0.8, 1.5)
+    Sfx("bloodlust")
+    return true
+  end}
+
+---------------------------------------------------------------------------
+-- x19: the toughest foes set alight; flight; every burning foe heals
+---------------------------------------------------------------------------
+local function Burn(R, e, dps, secs, src)
+  e.burnT, e.burnDps, e.burnSrc = R.t + secs, max(e.burnDps and e.burnT and e.burnT > R.t and e.burnDps or 0, dps), src
+  if not e.burnListed then e.burnListed = true; R.burning = R.burning or {}; R.burning[#R.burning + 1] = e end
+end
+local function BurnTick(R, dt)
+  local B = R.burning
+  if not B then return end
+  R.burnTick = (R.burnTick or 0) - dt
+  local fire = R.burnTick <= 0
+  if fire then R.burnTick = 0.5 end
+  for i = #B, 1, -1 do
+    local e = B[i]
+    if e.dead or e.burnT <= R.t then e.burnListed = nil; table.remove(B, i)
+    elseif fire then S.Hurt(R, e, e.burnDps * 0.5, e.burnSrc) end
+  end
+end
+K.s19.cd = function(l) return 1.6 - 0.07 * (l - 1) end
+K.s19.info = function(l) return ("sets the %d toughest foes in reach alight: %d a second for 4 s"):format(3, 10 + 2.5 * (l - 1)) end
+K.s19.fire = function(R, l)
+  local h = R.hero
+  local list = {}
+  S.ForNear(R, h.x, h.y, 9, function(e) if not e.harmless then list[#list + 1] = e end end)
+  if #list == 0 then return false end
+  table.sort(list, function(a, b) return a.hp > b.hp end)
+  for i = 1, min(#list, 3 + (R.projBonus or 0)) do
+    local e = list[i]
+    Burn(R, e, Spell(R, 10 + 2.5 * (l - 1)), 4, R.src or "sk:s19")
+    Fx(R, e.x, e.y, "missile-small-fire", 0.4)
+  end
+  Face(R, list[1])
+  Sfx("fireball throw")
+end
+AB.a19 = {cd = 18,
+  use = function(R)
+    local h = R.hero
+    local n = 0
+    local d = Spell(R, 15 + 2 * R.level)
+    S.ForNear(R, h.x, h.y, 4 * Area(R), function(e) if not e.harmless then n = n + 1; Burn(R, e, d, 4, "ab:a19") end end)
+    local burning = 0
+    for _, e in ipairs(R.burning or {}) do if not e.dead and e.burnT > R.t then burning = burning + 1 end end
+    S.Heal(R, h.maxhp * min(0.3, 0.03 * burning))
+    Fx(R, h.x, h.y, "missile-big-fire", 0.7, 4)
+    Sfx("fireball hit")
+    return true
+  end}
+
+---------------------------------------------------------------------------
+-- x20: portals; cooldowns that run when alone; a flight that lands in a burst
+---------------------------------------------------------------------------
+K.s20.cd = function(l) return 4.5 - 0.2 * (l - 1) end
+K.s20.info = function(l) return ("a pair of portals for 4 s; foes stepping in come out far behind, hurt for %d"):format(25 + 6 * (l - 1)) end
+K.s20.fire = function(R, l)
+  local h = R.hero
+  local t = S.Nearest(R, h.x, h.y, 8)
+  if not t then return false end
+  local dx, dy = t.x - h.x, t.y - h.y
+  local d = max(0.01, sqrt(dx * dx + dy * dy))
+  local ux, uy = dx / d, dy / d
+  local ax, ay = Clamp(h.x + ux * min(d, 2.5)), Clamp(h.y + uy * min(d, 2.5))
+  R.portals = R.portals or {}
+  if #R.portals >= 2 then table.remove(R.portals, 1) end
+  R.portals[#R.portals + 1] = {ax = ax, ay = ay, bx = Clamp(ax + ux * 6), by = Clamp(ay + uy * 6), t = 4, r = 0.9 * Area(R),
+                               dmg = Spell(R, 25 + 6 * (l - 1)), sent = {}, src = R.src or "sk:s20"}
+  Sfx("polymorph")
+end
+local function PortalTick(R, dt)
+  local PT = R.portals
+  if not PT then return end
+  for i = #PT, 1, -1 do
+    local p = PT[i]
+    p.t = p.t - dt
+    if p.t <= 0 then table.remove(PT, i)
+    else
+      S.ForNear(R, p.ax, p.ay, p.r, function(e)
+        if p.sent[e] or e.boss or e.harmless or e.eventPiece then return end
+        p.sent[e] = true
+        e.x, e.y = p.bx + (random() - 0.5), p.by + (random() - 0.5)
+        S.Hurt(R, e, p.dmg, p.src)
+      end)
+    end
+  end
+end
+AB.a20 = {cd = 16,
+  use = function(R)
+    R.flyLeft = 4
+    S.Recalc(R)
+    Fx(R, R.hero.x, R.hero.y, "missile-normal-spell", 0.5)
+    Sfx("polymorph")
+    return true
+  end}
+
+-- their hooks
+Wrap("RosterRecalc", function(prev, R)
+  if prev then prev(R) end
+  if R.formLeft then R.speedMul, R.dmgMul, R.areaMul = R.speedMul * 1.3, R.dmgMul * 1.5, (R.areaMul or 1) * 1.3; R.hero.size = 1.35 end
+  if R.flyLeft then R.speedMul = R.speedMul * 1.6 end
+end)
+Wrap("RosterHurt", function(prev, R, e, dmg, src)
+  if prev then dmg = prev(R, e, dmg, src) end
+  if (e.floatT or 0) > R.t then dmg = dmg * 1.5 end
+  return dmg
+end)
+Wrap("KitKill", function(prev, R, e)
+  if prev then prev(R, e) end
+  if not Mine(R) then return end
+  local h, p = R.hero, P(R)
+  if p == "q17" and e.elite and Near(e.x, e.y, h.x, h.y, 4) then S.Heal(R, h.maxhp); Fx(R, h.x, h.y, "missile-heal-effect", 0.8, 1.5) end
+  if p == "q18" and random() < 0.12 then
+    R.orbs = R.orbs or {}
+    if #R.orbs < 8 then R.orbs[#R.orbs + 1] = {x = e.x, y = e.y, t = 10} end
+  end
+  if R.formLeft then R.formLeft = min(15, R.formLeft + 0.5) end
+  if (e.burnT or 0) > R.t and P(R) == "q19" then S.Heal(R, h.maxhp * 0.01) end
+end)
+Wrap("KitHold", function(prev, R, e, dt)
+  if prev and prev(R, e, dt) then return true end
+  return (e.floatT or 0) > R.t
+end)
+Wrap("KitCalm", function(prev, R, e)
+  if prev and prev(R, e) then return true end
+  return (e.floatT or 0) > R.t
+end)
+Wrap("KitHeroHurt", function(prev, R, dmg)
+  if prev then dmg = prev(R, dmg) end
+  if dmg <= 0 then return dmg end
+  local h, p = R.hero, P(R)
+  if R.flyLeft then return 0 end
+  if p == "q19" and R.attacker and not R.attacker.ranged and random() < 1 / 3 then return 0 end
+  if p == "q16" and (R.globes or 0) > 0 then
+    local k = R.globes
+    local x, y = GlobeSpot(R, k)
+    R.globes = k - 1
+    local d = Spell(R, 20 + 3 * R.level)
+    S.ForNear(R, x, y, 1.5 * Area(R), function(e) if not e.harmless then S.Hurt(R, e, d, "q16") end end)
+    Fx(R, x, y, "missile-small-fire", 0.5, 1.5)
+    return 0
+  end
+  return dmg
+end)
+Wrap("KitTick", function(prev, R, dt)
+  if prev then prev(R, dt) end
+  if not Mine(R) then return end
+  local h, p = R.hero, P(R)
+  if R.H.skill == "s16" then
+    if h.moving or h.dashT then R.stillFor = 0 else
+      R.stillFor = (R.stillFor or 0) + dt
+      if R.stillFor > 0.15 then R.charge = min(3, (R.charge or 0) + dt) end
+    end
+  end
+  if p == "q16" then GlobeTick(R, dt) end
+  BurnTick(R, dt)
+  PortalTick(R, dt)
+  if R.orbs then
+    for i = #R.orbs, 1, -1 do
+      local o = R.orbs[i]
+      o.t = o.t - dt
+      if Near(h.x, h.y, o.x, o.y, 0.8) then R.abilityCD = max(0, (R.abilityCD or 0) - 2); table.remove(R.orbs, i)
+      elseif o.t <= 0 then table.remove(R.orbs, i) end
+    end
+  end
+  if R.formLeft then
+    R.formLeft = R.formLeft - dt
+    if R.formLeft <= 0 then R.formLeft, h.size = nil, nil; S.Recalc(R) end
+  end
+  if R.flyLeft then
+    R.flyLeft = R.flyLeft - dt
+    if R.flyLeft <= 0 then
+      R.flyLeft = nil
+      S.Recalc(R)
+      local d = Spell(R, 40 + 5 * R.level)
+      S.ForNear(R, h.x, h.y, 3 * Area(R), function(e) if not e.harmless then S.Hurt(R, e, d, "ab:a20") end end)
+      Fx(R, h.x, h.y, "missile-normal-spell", 0.6, 3)
+    end
+  end
+  if p == "q20" and not S.Nearest(R, h.x, h.y, 6) then
+    for id in pairs(R.cds) do R.cds[id] = R.cds[id] - dt end
+    R.abilityCD = max(0, (R.abilityCD or 0) - dt)
+  end
+end)
+do
+  local decor = S.KitDecor
+  S.KitDecor = function(R, emit)
+    decor(R, emit)
+    local h = R.hero
+    if (R.charge or 0) > 0 then emit("pool", h.x, h.y, 0.4 + 0.25 * R.charge, {1, 0.55, 0.2}, 0.15 + 0.1 * R.charge) end
+    if R.H.passive == "q16" then for k = 1, R.globes or 0 do local x, y = GlobeSpot(R, k); emit("pool", x, y, 0.35, {0.5, 1, 0.4}, 0.7) end end
+    for _, o in ipairs(R.orbs or {}) do emit("pool", o.x, o.y, 0.35, {0.5, 1, 0.3}, 0.65) end
+    if R.formLeft then emit("pool", h.x, h.y, 1.3, {0.4, 0.9, 0.3}, 0.3) end
+    if R.flyLeft then emit("pool", h.x, h.y, 0.9, {0.5, 0.45, 0.8}, 0.4) end
+    for _, p in ipairs(R.portals or {}) do
+      emit("pool", p.ax, p.ay, p.r, {0.6, 0.45, 1}, 0.45)
+      emit("pool", p.bx, p.by, p.r, {0.6, 0.45, 1}, 0.3)
+    end
+    if R.H.skill == "s18" then emit("pool", h.x, h.y, 1.4 * (R.areaMul or 1), {0.45, 0.9, 0.35}, 0.12) end
+  end
+end
+
+---------------------------------------------------------------------------
+-- their arena events
+---------------------------------------------------------------------------
+-- p16: a bird flies a loop; stay close to it for fifteen seconds
+local E16 = S.AddPuzzle("p16", "x16")
+E16.spawn = function(R, ev)
+  local x, y = S.EventSpot(R)
+  x, y = max(9, min(S.ARENA - 9, x)), max(9, min(S.ARENA - 9, y))
+  ev.pieces = {{kind = "loop", x = x, y = y}, {kind = "bird", x = x + 5, y = y, a = 0}}
+  ev.held = 0
+end
+E16.tick = function(R, ev, dt)
+  local c, h = Cfg(ev), R.hero
+  local o, b = ev.pieces[1], ev.pieces[2]
+  local r = c.r or 5
+  b.a = b.a + dt * (c.speed or 1.5) / r
+  b.x, b.y = o.x + cos(b.a) * r, o.y + sin(b.a) * r
+  if Near(h.x, h.y, b.x, b.y, c.near or 1.5) then ev.held = ev.held + dt else ev.held = 0 end
+  if ev.held >= (c.hold or 15) then return "solved" end
+  if ev.t > (c.time or 150) then return "failed" end
+end
+E16.decor = function(R, ev, emit)
+  local o, b = ev.pieces[1], ev.pieces[2]
+  local r = Cfg(ev).r or 5
+  for k = 0, 15 do local a = k * PI / 8; emit("pool", o.x + cos(a) * r, o.y + sin(a) * r, 0.3, {1, 0.5, 0.2}, 0.2) end
+  emit("pool", b.x, b.y, 0.6, {1, 0.6, 0.2}, 0.35 + 0.4 * min(1, ev.held / (Cfg(ev).hold or 15)))
+  emit("unit", "unit-daemon", b.x, b.y, 0.6, {1, 0.6, 0.25}, 1)
+end
+
+-- p17: the dead, one after another; kill only them
+local E17 = S.AddPuzzle("p17", "x17")
+E17.spawn = function(R, ev)
+  ev.pieces = {{kind = "count", x = R.hero.x, y = R.hero.y}}
+  ev.n, ev.out, ev.nextAt = 0, 0, 0
+end
+E17.kill = function(R, ev, e)
+  if e.eventPiece and e.kind == "skeleton" then ev.n = ev.n + 1 else ev.spoilt = true end
+end
+E17.tick = function(R, ev)
+  local c, h = Cfg(ev), R.hero
+  if ev.spoilt then return "failed" end
+  local need = c.dead or 13
+  if ev.n >= need then return "solved" end
+  if ev.out < need and ev.t >= ev.nextAt then
+    ev.out, ev.nextAt = ev.out + 1, ev.t + (c.gap or 2.5)
+    local x, y = S.EventSpot(R, h.x, h.y, 5, 7)
+    local e = S.Spawn(R, "skeleton", x, y)
+    e.tint = {0.85, 0.85, 1}
+  end
+  if ev.t > (c.time or 150) then return "failed" end
+end
+
+-- p18: three posts; stand in each one's fire for five seconds
+local E18 = S.AddPuzzle("p18", "x18")
+E18.spawn = function(R, ev)
+  ev.pieces = {}
+  local placed = {}
+  for i = 1, 3 do
+    local x, y
+    for _ = 1, 60 do
+      x, y = S.EventSpot(R)
+      local ok = true
+      for _, q in ipairs(placed) do if Near(x, y, q[1], q[2], 8) then ok = false end end
+      if ok then break end
+    end
+    placed[#placed + 1] = {x, y}
+    ev.pieces[i] = {kind = "post", x = x, y = y, held = 0}
+  end
+end
+E18.tick = function(R, ev, dt)
+  local c, h = Cfg(ev), R.hero
+  local left = 0
+  for _, p in ipairs(ev.pieces) do
+    if p.held < (c.hold or 5) then
+      left = left + 1
+      if Near(h.x, h.y, p.x, p.y, c.r or 1.2) then
+        p.held = p.held + dt
+        p.burnAt = (p.burnAt or 0) - dt
+        if p.burnAt <= 0 then p.burnAt = 0.5; S.HurtHero(R, h.maxhp * (c.burn or 0.03), "env:fire") end
+      end
+    end
+  end
+  if left == 0 then return "solved" end
+  if ev.t > (c.time or 180) or R.over then return "failed" end
+end
+E18.decor = function(R, ev, emit)
+  local c = Cfg(ev)
+  for _, p in ipairs(ev.pieces) do
+    local done = p.held >= (c.hold or 5)
+    emit("pool", p.x, p.y, c.r or 1.2, done and {0.3, 0.4, 0.3} or {0.45, 1, 0.3}, done and 0.2 or 0.35 + 0.3 * p.held / (c.hold or 5))
+    emit("unit", "unit-runestone", p.x, p.y, 0.45, {0.4, 0.8, 0.35}, 1)
+  end
+end
+
+-- p19: three holders; once the first falls, the others within ten seconds
+local E19 = S.AddPuzzle("p19", "x19")
+E19.spawn = function(R, ev)
+  local c = Cfg(ev)
+  ev.pieces, ev.holders = {}, {}
+  local placed = {}
+  for i = 1, 3 do
+    local x, y
+    for _ = 1, 60 do
+      x, y = S.EventSpot(R)
+      local ok = true
+      for _, q in ipairs(placed) do if Near(x, y, q[1], q[2], c.apart or 12) then ok = false end end
+      if ok then break end
+    end
+    placed[#placed + 1] = {x, y}
+    local e = S.Spawn(R, "grunt", x, y, c.hp or 3)
+    e.elite = true
+    ev.holders[i] = e
+    ev.pieces[i] = {kind = "chain", x = x, y = y, ent = e}
+  end
+end
+E19.tick = function(R, ev)
+  local c = Cfg(ev)
+  local dead = 0
+  for _, pc in ipairs(ev.pieces) do
+    local e = pc.ent
+    if e.dead then dead = dead + 1 else pc.x, pc.y = e.x, e.y end
+  end
+  if dead > 0 and not ev.first then ev.first = ev.t end
+  if dead >= #ev.pieces then return "solved" end
+  if ev.first and ev.t - ev.first > (c.window or 10) then return "failed" end
+  if ev.t > (c.time or 240) then return "failed" end
+end
+E19.decor = function(R, ev, emit)
+  for _, pc in ipairs(ev.pieces) do if not pc.ent.dead then emit("pool", pc.x, pc.y, 0.8, {1, 0.4, 0.3}, 0.3) end end
+end
+
+-- p20: where you stood; three marks, then back to them newest first
+local E20 = S.AddPuzzle("p20", "x20")
+E20.spawn = function(R, ev)
+  ev.pieces = {}
+end
+E20.tick = function(R, ev)
+  local c, h = Cfg(ev), R.hero
+  local gap = c.gap or 10
+  local n = #ev.pieces
+  if n < 3 and ev.t >= n * gap then
+    ev.pieces[n + 1] = {kind = "trace", x = h.x, y = h.y, rank = 3 - n}
+    return
+  end
+  if ev.t < 3 * gap then return end
+  ev.next = ev.next or 1
+  for _, m in ipairs(ev.pieces) do
+    if not m.lit and Near(h.x, h.y, m.x, m.y, 0.8) then
+      if m.rank ~= ev.next then return "failed" end
+      m.lit, ev.next = true, ev.next + 1
+      if ev.next > 3 then return "solved" end
+    end
+  end
+  if ev.t > 3 * gap + (c.time or 25) then return "failed" end
+end
+E20.decor = function(R, ev, emit)
+  local on = ev.t >= 3 * (Cfg(ev).gap or 10)
+  for _, m in ipairs(ev.pieces) do emit("pool", m.x, m.y, 0.6, m.lit and {0.8, 0.7, 1} or {0.55, 0.45, 0.85}, m.lit and 0.55 or (on and 0.4 or 0.12)) end
+end
+
 -- names and words for the abilities and passives
 do
   local C = S.Codex and S.Codex() or {}
@@ -1107,4 +1575,9 @@ for k, v in pairs({x06 = {"toughest-sunder", "hurt-rage-stacks", "shout-weaken"}
                    x12 = {"halo-out-and-back", "random-blessing", "time-rewind"},
                    x13 = {"sticking-pull-burst", "high-health-guard", "rooted-sanctuary"},
                    x14 = {"speed-tap", "dodge-missiles", "hunters-mark-homing"},
-                   x15 = {"stomp-slow", "cup-pickup", "bolt-stun-blast"}}) do S.MECHANICS[k] = v end
+                   x15 = {"stomp-slow", "cup-pickup", "bolt-stun-blast"},
+                   x16 = {"still-charge-release", "orbit-globes", "mass-float-vulnerable"},
+                   x17 = {"spin-heal-per-hit", "elite-death-fullheal", "screen-stun"},
+                   x18 = {"contact-burn-ramp", "kill-orbs-cd", "kill-extend-form"},
+                   x19 = {"scorch-toughest-burn", "melee-miss-flying", "burn-count-heal"},
+                   x20 = {"portal-displace", "lonely-cooldowns", "flight-landing-burst"}}) do S.MECHANICS[k] = v end

@@ -388,6 +388,26 @@ T.x15 = {
   spec("x15a", nil, "guard", {"tough", "plating", "thorns", "regen"}, {"guard", "abDmg"}, {"laststand", "ward", "blades", "recovery"}, {"kills", "chill"}, {"stand", "shatter"}),
   spec("x15b", nil, "skill", {"blades", "strikes", "tough", "keen"}, {"sigDmg", "sigCd"}, {"slayer", "execute", "plating", "regen"}, {"area", "elite"}, {"nova", "echo"}),
 }
+T.x16 = {
+  spec("x16a", nil, "skill", {"blades", "keen", "strikes", "precision"}, {"sigDmg", "critDmg"}, {"slayer", "execute", "escape", "tough"}, {"area", "burn"}, {"echo", "nova"}),
+  spec("x16b", nil, "guard", {"tough", "plating", "regen", "strikes"}, {"abCd", "guard"}, {"ward", "laststand", "blades", "recovery"}, {"burn", "elite"}, {"stand", "storm"}),
+}
+T.x17 = {
+  spec("x17a", nil, "heal", {"tough", "regen", "plating", "blades"}, {"guard", "abCd"}, {"ward", "laststand", "strikes", "recovery"}, {"kills", "elite"}, {"aura", "stand"}),
+  spec("x17b", nil, "area", {"blades", "strikes", "barrage", "tough"}, {"sigDmg", "area"}, {"slayer", "execute", "plating", "regen"}, {"elite", "critDmg"}, {"nova", "echo"}),
+}
+T.x18 = {
+  spec("x18a", nil, "speed", {"blades", "keen", "fleet", "tough"}, {"sigDmg", "crit"}, {"strikes", "regen", "plating", "execute"}, {"kills", "abCd"}, {"momentum", "duelist"}),
+  spec("x18b", nil, "crit", {"keen", "blades", "precision", "fleet"}, {"critDmg", "area"}, {"slayer", "execute", "strikes", "tough"}, {"elite", "abDmg"}, {"echo", "shatter"}),
+}
+T.x19 = {
+  spec("x19a", nil, "burn", {"blades", "keen", "strikes", "precision"}, {"burn", "sigDmg"}, {"execute", "slayer", "escape", "tough"}, {"area", "critDmg"}, {"storm", "nova"}),
+  spec("x19b", nil, "heal", {"tough", "regen", "blades", "strikes"}, {"abCd", "guard"}, {"ward", "plating", "escape", "recovery"}, {"kills", "burn"}, {"bloodpact", "aura"}),
+}
+T.x20 = {
+  spec("x20a", nil, "skill", {"blades", "keen", "strikes", "precision"}, {"sigCd", "sigDmg"}, {"execute", "slayer", "escape", "tough"}, {"area", "critDmg"}, {"echo", "storm"}),
+  spec("x20b", nil, "area", {"barrage", "strikes", "keen", "reach"}, {"area", "abCd"}, {"blades", "precision", "escape", "tough"}, {"chill", "crit"}, {"nova", "shatter"}),
+}
 
 ---------------------------------------------------------------------------
 -- the nodes of a spec, as the UI and the rules see them: {id, row, kind = "stat"|"fork"|"cap"|"training", ...}

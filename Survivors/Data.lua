@@ -77,7 +77,18 @@ S.HEROES.x14 = {race = "human", unit = "unit-archer", skill = "s14", ability = "
                 foes = HORDE, hp = 125, secret = true, tint = {1, 0.7, 0.45}, style = ""}
 S.HEROES.x15 = {race = "human", unit = "unit-dwarves", skill = "s15", ability = "a15", passive = "q15", icon = "icon-human-shield2",
                 foes = HORDE, hp = 175, secret = true, tint = {0.65, 0.75, 1}, style = ""}
-S.SECRET_ORDER = {"x01", "x02", "x03", "x04", "x05", "x06", "x07", "x08", "x09", "x10", "x11", "x12", "x13", "x14", "x15"}
+S.HEROES.x16 = {race = "orc", unit = "unit-mage", skill = "s16", ability = "a16", passive = "q16", icon = "icon-flame-shield",
+                foes = ALLIANCE, hp = 115, secret = true, tint = {1, 0.55, 0.3}, style = ""}
+S.HEROES.x17 = {race = "human", unit = "unit-paladin", skill = "s17", ability = "a17", passive = "q17", icon = "icon-human-stand-ground",
+                foes = HORDE, hp = 180, secret = true, tint = {1, 0.9, 0.7}, style = ""}
+S.HEROES.x18 = {race = "orc", unit = "unit-death-knight", skill = "s18", ability = "a18", passive = "q18", icon = "icon-evil-knight",
+                foes = ALLIANCE, hp = 150, secret = true, tint = {0.55, 1, 0.5}, style = ""}
+S.HEROES.x19 = {race = "human", unit = "unit-dragon", skill = "s19", ability = "a19", passive = "q19", icon = "icon-fire-breeze",
+                foes = HORDE, hp = 160, secret = true, tint = {1, 0.5, 0.45}, style = ""}
+S.HEROES.x20 = {race = "orc", unit = "unit-mage", skill = "s20", ability = "a20", passive = "q20", icon = "icon-invisibility",
+                foes = ALLIANCE, hp = 120, secret = true, tint = {0.62, 0.55, 0.9}, style = ""}
+S.SECRET_ORDER = {"x01", "x02", "x03", "x04", "x05", "x06", "x07", "x08", "x09", "x10", "x11", "x12", "x13", "x14", "x15",
+                  "x16", "x17", "x18", "x19", "x20"}
 S.HERO_ORDER = {"footman", "grunt", "archer", "axethrower", "knight", "ogre", "mage", "death-knight",
                 "uther", "chogall", "lothar", "korgath", "kurdan", "deathwing"}
 
@@ -120,6 +131,11 @@ S.SKILLS = {
   s13 = {icon = "icon-battle-axe1", max = 8, signature = "x13"},
   s14 = {icon = "icon-arrow2", max = 8, signature = "x14"},
   s15 = {icon = "icon-lightning", max = 8, signature = "x15"},
+  s16 = {icon = "icon-fireball", max = 8, signature = "x16", spell = true},
+  s17 = {icon = "icon-sword2", max = 8, signature = "x17"},
+  s18 = {icon = "icon-touch-of-darkness", max = 8, signature = "x18"},
+  s19 = {icon = "icon-fire-breeze", max = 8, signature = "x19", spell = true},
+  s20 = {icon = "icon-polymorph", max = 8, signature = "x20", spell = true},
   -- signature weapons: only their hero is offered them
   cleave    = {name = "Cleave", icon = "icon-battle-axe1", max = 8, signature = "grunt", desc = "A wide, heavy axe swing."},
   lance     = {name = "Lance", icon = "icon-knight", max = 8, signature = "knight", desc = "Thrusts far ahead, through every foe."},
