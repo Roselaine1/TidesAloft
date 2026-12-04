@@ -239,3 +239,31 @@ pulse twice.
   - spec trees (forks are exclusive, capstones change behaviour)
   - archive and restore
   - old profiles load
+
+## As built (stages 2 and 3, 2026-12-04)
+
+Calls made while building, where the plan above left room or the tests disagreed with it:
+
+- **Hordes are 2½ minutes, not 5.** At 5 minutes with the waves at half speed, heroes reached
+  level 65–113 and the simple test bot won Normal with every hero. 2½ minutes keeps the tuned
+  15-minute wave curve; with the boss and the camp a round takes about 4 minutes.
+- **The horde waits out the boss.** When the boss lands the horde scatters off the field; it
+  comes back from the edges when the next round starts, so the pressure builds across the run
+  as it used to.
+- **Boss strength:** a boss's health and hits grow by round; harder tiers add more, from none on
+  round 1's boss to all of it on round 6's (Doom's round-6 boss is the wall). A boss hit is a
+  flat part plus 8% of the hero's health. After the 90-second enrage, every 15 seconds it hits
+  20% harder.
+- **Warnings are sized for the slowest hero:** a warning circle on the hero can always be walked
+  out of before it lands, without the dash.
+- **Camp prices** are about a third of the town's, paid from the run's gold (less goes home).
+  A found item you wear in camp still comes home once, with the rest of what you found.
+- **Zul'Dare** allows three more foes fighting from range (one more wasn't noticeable).
+- **Spec trees:** rows 1 and 3 hold four stat talents each, rows 2 and 4 a fork of 5 ranks, and
+  row 5 two capstones and Mastery training, which takes whatever ranks the rest leaves so every
+  tree holds exactly the 61-point pool. Fourteen capstones are shared out between the specs (a
+  second strike of the weapon, a nova every 20 kills, a rallying banner, three guards, allies
+  that explode, damage that heals, standing your ground, momentum, shatter, a duelist's focus,
+  a storm every third strike, rising once a round, a faster ability at a price, a burning aura).
+- **Old builds:** builds from the shared tree don't map onto the new trees, so they're cleared;
+  the points stay, all free to spend.

@@ -26,6 +26,7 @@ end
 function S.HeroTick(R, dt)
   local h, p = R.hero, R.H.passive
   if S.KitTick then S.KitTick(R, dt) end
+  if R.spec then S.SpecTick(R, dt) end
   if R.abilityCD and R.abilityCD > 0 then R.abilityCD = max(0, R.abilityCD - dt) end
   if R.berserkT then R.berserkT = R.berserkT - dt; if R.berserkT <= 0 then R.berserkT = nil end end
   if p == "bloodlust" and R.lust then
@@ -60,6 +61,7 @@ function S.HeroTick(R, dt)
     a.life = a.life - dt
     if a.life <= 0 then
       table.remove(A, i)
+      if R.spec then S.SpecAllyGone(R, a) end
     else
       local t = S.Nearest(R, a.x, a.y, 9)
       a.moving = false
@@ -79,7 +81,9 @@ function S.HeroTick(R, dt)
           S.AllyBlast(R, a)
         elseif d <= 1.0 and a.hitCD <= 0 then
           a.hitCD, a.atkT = 1.0, 0
+          R.petHit = true
           S.Hurt(R, t, (a.dmg or (8 + R.level)) * R.dmgMul, a.src)
+          R.petHit = nil
         end
       end
       if a.atkT then a.atkT = a.atkT + dt; if a.atkT > 0.6 then a.atkT = nil end end
@@ -279,7 +283,8 @@ function S.Ability(R, tx, ty)
   local ok = ab.use(R, tx, ty)
   R.src = nil
   if ok == false then return false end
-  R.abilityCD = ab.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0))
+  R.abilityCD = ab.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0)) * (R.abCdMul or 1)
+  if R.spec then S.SpecAbility(R) end
   return true
 end
 

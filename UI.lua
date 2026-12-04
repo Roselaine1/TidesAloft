@@ -4262,7 +4262,7 @@ local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13
 local GRASS = {356, 357, 358, 359}
 local DEBRIS = {360, 362, 363}
 
-local scr, pick, field, ground, hud, lv, pause, ended, reveal
+local scr, pick, field, ground, hud, lv, pause, ended, reveal, camp
 local held = {}
 local texMade = 0
 
@@ -4599,8 +4599,14 @@ local function MeterSource(R, src)
     local u = S.ITEMS and S.ITEMS.UNIQUES[id]
     return "item", ITEM_SHORT[id] or (u and u.name) or id, ITEM_ICON[id]
   elseif kind == "tal" then
-    for _, t in ipairs(S.TALENTS or {}) do if t.id == id then return "tal", t.name, t.icon end end
+    local t = S.SPEC_NODE and S.SPEC_NODE[id]
+    if t then return "tal", t.name, t.icon end
     return "tal", id, nil
+  elseif kind == "spec" then
+    local NAMES = {burn = "Burning", shatter = "Shatter", nova = "Nova", storm = "Storm", phoenix = "Phoenix", aura = "Aura",
+                   martyr = "Martyrs", legion = "Guards", dash = "Dash"}
+    local c = S.SPEC_CAP and S.SPEC_CAP[id]
+    return "tal", NAMES[id] or id, (c and c.icon) or "icon-fireball"
   elseif kind == "env" then
     return "env", id == "catapult" and "Their catapults" or "Their blasts", "icon-catapult"
   end
@@ -4838,6 +4844,155 @@ local function BuildLevelUp(stage)
   lv:Hide()
 end
 
+---------------------------------------------------------------------------
+-- the camp between rounds: supplies, your finds, one boon, the next field
+---------------------------------------------------------------------------
+local function CampBox(parent, x, y, w, h, onClick)
+  local c = CreateFrame("Button", nil, parent)
+  c:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+  c:SetSize(w, h)
+  c.bg = StonePanel(c, 0, 0, w, h, true, 0.7)
+  c.bg:Trim(false)
+  c.name = NewText(c.bg, "game"); c.name:SetWrap(w - 16, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -6)
+  c.name:SetColors({0.97, 0.89, 0.13})
+  c.desc = NewText(c.bg, "small"); c.desc:SetWrap(w - 16, "LEFT"); c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -24)
+  c:SetScript("OnEnter", function(self) self.bg:Trim(true) end)
+  c:SetScript("OnLeave", function(self) self.bg:Trim(self.chosen or false) end)
+  c:SetScript("OnClick", function() onClick() end)
+  c.fn = onClick
+  return c
+end
+
+local function BuildCamp(stage)
+  camp = CreateFrame("Frame", nil, stage)
+  camp:SetAllPoints(stage)
+  camp:SetFrameLevel(stage:GetFrameLevel() + 35)
+  camp:EnableMouse(true)
+  local shade = camp:CreateTexture(nil, "BACKGROUND", nil, -8)
+  shade:SetAllPoints(); shade:SetColorTexture(0, 0, 0, 0.55)
+  camp.panel = StonePanel(camp, 10, 16, 620, 448, true)
+  local P_ = camp.panel
+  camp.title = NewText(P_, "large"); camp.title:SetWrap(620, "CENTER"); camp.title:SetPoint("TOPLEFT", P_, "TOPLEFT", 0, -12)
+  camp.title:SetColors({0.97, 0.89, 0.13})
+  camp.sub = NewText(P_, "game"); camp.sub:SetWrap(620, "CENTER"); camp.sub:SetPoint("TOPLEFT", P_, "TOPLEFT", 0, -34)
+  -- left: supplies and finds
+  local h1 = Label(P_, "game", 16, 58, "Supplies"); h1:SetColors({0.97, 0.89, 0.13})
+  camp.shop = {}
+  for i = 1, 3 do
+    local y = 76 + (i - 1) * 50
+    local row = {y = y}
+    row.slot = IconSlot(P_, 16, y); row.slot:Show(); SlotBorder(row.slot)
+    Hover(row.slot, function() return ItemTip(row.item) end)
+    row.name = NewText(P_, "game"); row.name:SetWrap(150, "LEFT"); row.name:SetPoint("TOPLEFT", P_, "TOPLEFT", 68, -(y + 2))
+    row.info = NewText(P_, "small"); row.info:SetWrap(150, "LEFT"); row.info:SetPoint("TOPLEFT", P_, "TOPLEFT", 68, -(y + 22))
+    row.buy = WButton(P_, "verythin", "~!Buy", function() if S.run and S.CampBuy(S.run, i) then ns.PlayUI("click"); camp.dirty = true end end)
+    row.buy:SetPoint("TOPLEFT", P_, "TOPLEFT", 222, -(y + 10))
+    camp.shop[i] = row
+  end
+  camp.reroll = WButton(P_, "thin-medium", "Restock", function() if S.run and S.CampReroll(S.run) then ns.PlayUI("click"); camp.dirty = true end end)
+  camp.reroll:SetPoint("TOPLEFT", P_, "TOPLEFT", 16, -230)
+  local h2 = Label(P_, "game", 16, 262, "Your finds"); h2:SetColors({0.97, 0.89, 0.13})
+  camp.finds = {}
+  for i = 1, 3 do
+    local y = 282 + (i - 1) * 46
+    local row = {}
+    row.slot = IconSlot(P_, 16, y); row.slot:Show(); SlotBorder(row.slot)
+    Hover(row.slot, function() return ItemTip(row.item) end)
+    row.name = NewText(P_, "game"); row.name:SetWrap(150, "LEFT"); row.name:SetPoint("TOPLEFT", P_, "TOPLEFT", 68, -(y + 4))
+    row.equip = WButton(P_, "verythin", "~!Wear", function()
+      if S.run and row.index and S.CampEquip(S.run, row.index) then ns.PlayUI("click"); camp.dirty = true end
+    end)
+    row.equip:SetPoint("TOPLEFT", P_, "TOPLEFT", 222, -(y + 12))
+    camp.finds[i] = row
+  end
+  camp.findsNone = Label(P_, "small", 16, 284, "Nothing found yet. Elites drop chests.")
+  -- right: the boon, the next field, march on
+  local h3 = Label(P_, "game", 318, 58, "A boon (choose one)"); h3:SetColors({0.97, 0.89, 0.13})
+  camp.boons = {}
+  for i = 1, 3 do
+    camp.boons[i] = CampBox(P_, 318, 76 + (i - 1) * 48, 286, 44, function()
+      if S.run and S.CampBoon(S.run, i) then ns.PlayUI("click"); camp.dirty = true end
+    end)
+  end
+  local h4 = Label(P_, "game", 318, 226, "The next field"); h4:SetColors({0.97, 0.89, 0.13})
+  camp.arenas = {}
+  for i = 1, 2 do
+    camp.arenas[i] = CampBox(P_, 318, 244 + (i - 1) * 48, 286, 44, function() camp.arena = i; ns.PlayUI("click"); camp.dirty = true end)
+  end
+  camp.go = WButton(P_, "medium", "~!March On", function()
+    if S.run and S.CampLeave(S.run, camp.arena or 1) then ns.PlayUI("click"); camp:Hide() end
+  end, "M")
+  camp.go:SetPoint("TOPLEFT", P_, "TOPLEFT", 380, -350)
+  camp.hint = Label(P_, "small", 461, 384, "", "CENTER")
+  camp:Hide()
+end
+
+local function FillCamp(R)
+  local C = R.camp
+  if not C then return end
+  local I = S.ITEMS
+  camp.title:SetText(("Camp  ·  Round %d of %d cleared"):format(R.round, S.ROUNDS))
+  camp.sub:SetText(("Gold  ~<%d~>"):format(R.gold or 0))
+  for i, row in ipairs(camp.shop) do
+    local it = C.shop[i]
+    row.item = it
+    if it then
+      local name, _, color = I.Describe(it)
+      SetSlot(row.slot, I.BASES[it.k].icon); row.slot:SetBorder(it.r > 1 and color or nil)
+      row.name:SetColors(color); row.name:SetText(name)
+      row.info:SetPoint("TOPLEFT", camp.panel, "TOPLEFT", 68, -(row.y + 4 + row.name:Height()))
+      local price = S.CampPrice(it)
+      row.info:SetText(("Item level %d,  %d gold"):format(it.il or 10, price))
+      row.buy:Show(); row.buy:SetDisabled((R.gold or 0) < price)
+      row.slot:Show(); row.name:Show(); row.info:Show()
+    else
+      row.slot:Hide(); row.name:Hide(); row.info:Hide(); row.buy:Hide()
+    end
+  end
+  camp.reroll:SetLabel(("Restock (%d)"):format(C.rerollCost))
+  camp.reroll:SetDisabled((R.gold or 0) < C.rerollCost)
+  -- the newest finds first
+  local list = {}
+  for i = #R.found, 1, -1 do list[#list + 1] = i end
+  for k, row in ipairs(camp.finds) do
+    local idx = list[k]
+    local it = idx and R.found[idx]
+    row.item, row.index = it, idx
+    if it then
+      local name, _, color = I.Describe(it)
+      SetSlot(row.slot, I.BASES[it.k].icon); row.slot:SetBorder(it.r > 1 and color or nil)
+      row.name:SetColors(color); row.name:SetText(name)
+      local worn = S.CampWorn(R, it)
+      row.equip:SetLabel(worn and "Worn" or "~!Wear"); row.equip:SetDisabled(worn)
+      row.slot:Show(); row.name:Show(); row.equip:Show()
+    else
+      row.slot:Hide(); row.name:Hide(); row.equip:Hide()
+    end
+  end
+  if #R.found == 0 then camp.findsNone:Show() else camp.findsNone:Hide() end
+  local taken = R.campBoon == R.round
+  for i, c in ipairs(camp.boons) do
+    local B = S.BOONS[C.boons[i]]
+    if B then
+      c.name:SetText(B.name); c.desc:SetText(B.desc); c:Show()
+      c.chosen = taken and R.boons and R.boons[#R.boons] == C.boons[i]
+      c.bg:Trim(c.chosen or false)
+      c:SetAlpha((taken and not c.chosen) and 0.5 or 1)
+    else c:Hide() end
+  end
+  camp.arena = camp.arena or 1
+  for i, c in ipairs(camp.arenas) do
+    local A = S.ARENAS[C.arenas[i]]
+    if A then
+      c.name:SetText(A.name); c.desc:SetText(A.desc); c:Show()
+      c.chosen = camp.arena == i
+      c.bg:Trim(c.chosen)
+    else c:Hide() end
+  end
+  camp.go:SetDisabled(not taken)
+  camp.hint:SetText(taken and "" or "Choose a boon first")
+end
+
 local function Overlay(stage, w, h, levelUp)
   local o = CreateFrame("Frame", nil, stage)
   o:SetAllPoints(stage)
@@ -4921,6 +5076,7 @@ local function BuildScreens()
   pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -112)
   pause.abandon = WButton(pause.panel, "medium", "~!Abandon Run", function() ns.SURV.Abandon() end, "A")
   pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -152)
+  BuildCamp(scr.stage)
   -- an entrance: the screen darkens, someone walks in, speaks, and their name stamps in
   reveal = CreateFrame("Frame", nil, scr.stage)
   reveal:SetAllPoints(scr.stage)
@@ -5045,9 +5201,12 @@ local function DrawGround()
   local bx, by = floor(camX / 32), floor(camY / 32)
   ground:ClearAllPoints()
   ground:SetPoint("TOPLEFT", field, "TOPLEFT", -(camX - bx * 32), (camY - by * 32))
-  local key = bx * 1000 + by
+  local R = S.run
+  local A = R and R.arena and S.ARENAS and S.ARENAS[R.arena]
+  local key = bx * 1000 + by + (A and A.key or 0)
   if key == tileKey then return end
   tileKey = key
+  local tint = A and A.tint or {1, 1, 1}
   local ts = assets.tilesets.summer
   local n = 0
   for j = 0, 15 do
@@ -5061,6 +5220,7 @@ local function DrawGround()
         if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
         local col, row = g % 16, floor(g / 16)
         t:SetTexCoord(col * 32 / ts.tw, (col + 1) * 32 / ts.tw, row * 32 / ts.th, (row + 1) * 32 / ts.th)
+        t:SetVertexColor(tint[1], tint[2], tint[3])
       else
         t:SetColorTexture(0.12, 0.3 + (h % 3) * 0.02, 0.1, 1)
       end
@@ -5487,17 +5647,26 @@ local function DrawHUD(R, dt)
   hudAcc = hudAcc + dt
   if hudAcc < 0.2 then return end
   hudAcc = 0
-  hud.lvltext:SetText((R.tier or 1) > 1 and ("Level " .. R.level .. "  ·  " .. R.T.name) or ("Level " .. R.level))
-  local boss = R.finalBoss and not R.finalBoss.dead and R.finalBoss or nil
+  local lvl = "Level " .. R.level
+  if R.round then lvl = lvl .. "  ·  Round " .. R.round .. "/" .. S.ROUNDS end
+  if (R.tier or 1) > 1 then lvl = lvl .. "  ·  " .. R.T.name end
+  hud.lvltext:SetText(lvl)
+  local boss = R.boss and not R.boss.dead and R.boss or (R.finalBoss and not R.finalBoss.dead and R.finalBoss) or nil
   if not boss then for _, e in ipairs(R.ents) do if e.boss and not e.dead then boss = e; break end end end
   if boss then
     hud.bossbar.fill:SetWidth(max(1, 384 * max(0, boss.hp) / boss.maxhp))
-    hud.bossbar.name:SetText((boss.boss == "final" and "Doom Lord " or "Warlord ") .. (boss.u and boss.u.name or ""))
+    local name = boss.B and boss.B.name or ((boss.boss == "final" and "Doom Lord " or "Warlord ") .. (boss.u and boss.u.name or ""))
+    if boss.enraged then name = name .. "  ·  ENRAGED" end
+    hud.bossbar.name:SetText(name)
+    if boss.enraged then hud.bossbar.fill:SetColorTexture(1, 0.2, 0.05, 1) else hud.bossbar.fill:SetColorTexture(0.75, 0.1, 0.05, 1) end
     hud.bossbar:Show()
   else
     hud.bossbar:Hide()
   end
-  hud.clock:SetText(Clock(R.t))
+  if R.round and R.phase == "horde" then hud.clock:SetText(Clock(max(0, S.ROUND_HORDE - R.tRound)))
+  elseif R.round and R.phase == "boss" then hud.clock:SetText(R.breather and Clock(R.breather) or "BOSS")
+  elseif R.round then hud.clock:SetText("CAMP")
+  else hud.clock:SetText(Clock(R.t)) end
   hud.gold:SetText(tostring(R.gold))
   hud.kills:SetText("Kills  ~<" .. R.kills .. "~>")
   if not hud.goldSet then
@@ -5768,9 +5937,15 @@ function S.Frame(dt)
   DrawWorld(R)
   DrawHUD(R, dt)
   DrawMeter(R, dt)
-  if R.over then ShowEnd(R)
-  elseif R.pending[1] then FillCards(R); if not lv:IsShown() then lv:Show() end
-  elseif lv:IsShown() then lv:Hide(); lv.offer = nil end
+  if R.over then camp:Hide(); ShowEnd(R)
+  elseif R.pending[1] then FillCards(R); if not lv:IsShown() then lv:Show() end; camp:Hide()
+  else
+    if lv:IsShown() then lv:Hide(); lv.offer = nil end
+    if R.phase == "camp" and R.camp then
+      if not camp:IsShown() then camp.arena = 1; camp:Show(); hud.toast:Hide(); hud.toastT = nil end
+      FillCamp(R)
+    elseif camp:IsShown() then camp:Hide() end
+  end
 end
 
 local SetupRunScreen
@@ -5801,9 +5976,21 @@ SetupRunScreen = function()
     hud.toast:SetColors(color); hud.toast:SetText("Chest: " .. name); hud.toast:Show(); hud.toastT = 2
   end
   S.OnBoss = function(_, e)
+    if e.roundBoss or e.boss == "round" then return end   -- (the round's boss has its own toast)
     hud.toast:SetColors({1, 0.35, 0.2})
     hud.toast:SetText(e.boss == "final" and "The final boss!" or "A warlord approaches!"); hud.toast:Show(); hud.toastT = 2
     if ns.PlaySoundGroup then ns.PlaySoundGroup("explosion", false, 0.2, nil, 2) end
+  end
+  S.OnRoundEvent = function(name, R)
+    local text, color = nil, {1, 0.35, 0.2}
+    if name == "boss" and R.boss then text = (R.boss.B and R.boss.B.name or "The boss") .. "!"
+    elseif name == "breather" then text, color = "Catch your breath...", {0.47, 1, 0.47}
+    elseif name == "round" then
+      local A = R.arena and S.ARENAS[R.arena]
+      text, color = "Round " .. R.round .. (A and ("  ·  " .. A.name) or ""), {0.97, 0.89, 0.13}
+    elseif name == "won" then text, color = "Victory!", {0.97, 0.89, 0.13} end
+    if text then hud.toast:SetColors(color); hud.toast:SetText(text); hud.toast:Show(); hud.toastT = 2 end
+    if name == "boss" and ns.PlaySoundGroup then ns.PlaySoundGroup("explosion", false, 0.2, nil, 2) end
   end
   S.OnVacuum = function()
     hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:SetText("Magnet!"); hud.toast:Show(); hud.toastT = 1.5
@@ -5812,10 +5999,12 @@ SetupRunScreen = function()
     if ns.PlaySoundGroup then ns.PlaySoundGroup(R.H.race == "orc" and "basic orc voices research complete" or "basic human voices research complete", false, 0.5) end
   end
   ns.uiRaceOverride = S.run.H.race
-  ended:Hide(); pause:Hide(); lv:Hide(); lv.offer = nil
+  ended:Hide(); pause:Hide(); lv:Hide(); lv.offer = nil; camp:Hide()
   hudAcc, tileKey, hud.dashReady = 1, nil, nil
-  hud.top:Skin(); hud.bottom:Skin(); lv.panel:Skin(); pause.panel:Skin(); ended.panel:Skin()
+  hud.top:Skin(); hud.bottom:Skin(); lv.panel:Skin(); pause.panel:Skin(); ended.panel:Skin(); camp.panel:Skin()
   for _, c in ipairs(lv.cards) do c.bg:Skin() end
+  for _, c in ipairs(camp.boons) do c.bg:Skin() end
+  for _, c in ipairs(camp.arenas) do c.bg:Skin() end
   for _, b in ipairs({pause.resume, pause.abandon, ended.again, ended.menu}) do b:Skin() end
   ns.SURVUI.TipTo(scr.stage)
   ns.ShowScreen("surv")
@@ -5966,7 +6155,7 @@ function ns.BuildSurvivors()
   if ns.BuildTown then ns.BuildTown() end
   if ns.BuildTD then ns.BuildTD() end
   ns.Debug.surv = function()
-    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, reveal = reveal, hud = hud, field = field, tip = tip, meter = meter}
+    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, reveal = reveal, hud = hud, field = field, tip = tip, meter = meter, camp = camp}
   end
   ns.Debug.screens = function() return screens end
 end
@@ -6091,7 +6280,7 @@ end
 -- leads the stat lines. Returns the stat lines and the y they start at.
 local function KindBesideIcon(panel, name, kind, lines, x)
   local nameH = math.max(15, name:Height())
-  kind:SetText(lines[1])
+  kind:SetText((lines[1]:gsub("  ·  ", "\n")))   -- beside the icon: the kind, then the item level under it
   local list = {}
   if 10 + nameH + kind:Height() <= 56 then
     kind:Show(); kind:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -(10 + nameH))
@@ -6205,8 +6394,14 @@ local function Refresh()
     town.tipName:SetColors(color); town.tipName:SetText(name)
     -- the rarity sits under the name beside the icon; the stats run below
     local list, y = KindBesideIcon(town.tip, town.tipName, town.tipKind, lines, 62)
-    list[#list + 1] = {(cur.kind == "stash" and "Sells for " or "Worth ") .. I.SellValue(it) .. " gold", YELLOW}
-    SetLines(town.tipLines, list, y, TIP_H - 9)
+    -- the sale price goes on the Sell button when the tooltip is full
+    local sale = {(cur.kind == "stash" and "Sells for " or "Worth ") .. I.SellValue(it) .. " gold", YELLOW}
+    list[#list + 1] = sale
+    if SetLines(town.tipLines, list, y, TIP_H - 9) > TIP_H - 9 then
+      list[#list] = nil
+      SetLines(town.tipLines, list, y, TIP_H - 9)
+    end
+    town.sell:SetLabel(("Se~!ll  %d"):format(I.SellValue(it)))
     town.tip:Show()
     local cmp = {}
     if cur.kind == "stash" then
@@ -6255,7 +6450,7 @@ local function Refresh()
   end
   town.shopNote:SetText(#p.shop == 0 and "Sold out. The shop restocks after your next run." or
     ("Your stash: ~<%d~> / %d.  The shop restocks after every run."):format(#p.stash, S.STASH_MAX))
-  town.sig = p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero)
+  town.sig = p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero) .. ":" .. S.Spec(p, p.hero).id
 end
 
 local function ShowTab(name)
@@ -6287,39 +6482,57 @@ local WHY = {points = "No points left.", max = "Maxed.", none = "",
              empty = "", needed = "Needed by a higher row: take points out of the higher rows first.",
              gold = ("Taking points back costs %d gold per visit."):format(50)}
 local function TalentInfo(p, id)
-  local t = S.TALENT_BY_ID[id]
   local hero = p.hero
+  local x, sp = S.SpecNode(p, id, hero)
+  if not x then return "", "", "" end
   local r = S.TalentRank(p, id, hero)
   local ok, why = S.CanAddTalent(p, id, hero)
   local status
   if ok then status = "~<Click to add a rank.~>"
   elseif why == "row" then
-    status = ("Needs %d points in %s above this row."):format(S.TALENT_ROW_GATE * (t.row - 1), S.TALENT_BRANCH_NAMES[t.branch])
+    status = ("Needs %d points in the rows above."):format(S.TALENT_ROW_GATE * (x.row - 1))
   elseif why == "pair" then
     local o = S.TalentPairTaken(p, id, hero)
-    status = (o and o.name or "The other") .. " is taken (one or the other)."
+    status = (o and S.NodeName(hero, sp, o) or "The other") .. " is taken (one or the other)."
   else status = WHY[why] or "" end
   if r > 0 then status = status .. "  Right-click to take a rank back" .. ((p.rebuildPaid and p.rebuildPaid[hero]) and " (paid this visit)." or (" (%d gold this visit)."):format(S.REBUILD_FEE)) end
-  local name = t.name .. ("  %d/%d"):format(r, t.ranks)
-  if t.pair then name = name .. "  (either/or)" end
-  return name, t.desc, status
+  local name = S.NodeName(hero, sp, x) .. ("  %d/%d"):format(r, x.ranks)
+  if x.kind == "fork" then name = name .. "  (either/or)" elseif x.kind == "cap" then name = name .. "  (capstone, either/or)" end
+  return name, S.NodeDesc(x), status
 end
 RefreshExtra = function(p)
   if not town.talentNodes then return end
-  -- talents: the chosen hero's build
+  -- talents: the chosen hero's spec tree, slot by slot
   local hero = p.hero
-  for id, b in pairs(town.talentNodes) do
-    local t = S.TALENT_BY_ID[id]
-    local r = S.TalentRank(p, id, hero)
-    local ok, why = S.CanAddTalent(p, id, hero)
-    b.disabled = not ok and r == 0
-    local dim = r == 0 and (why == "row" or why == "pair") and 0.35 or 1
-    b.icon:SetVertexColor(dim, dim, dim)
-    b:SetBorder(r >= t.ranks and GOLD_C or (r > 0 and {0.47, 1, 0.47} or nil))
-    b.rank:SetText(("%d/%d"):format(r, t.ranks))
-    b.rank:SetColors(r > 0 and YELLOW or GREY)
+  local nodes, sp = S.SpecNodes(p, hero)
+  for k in pairs(town.talentNodes) do town.talentNodes[k] = nil end
+  for i, b in ipairs(town.talentSlots) do
+    local x = nodes[i]
+    b.node = x
+    if x then
+      town.talentNodes[x.id] = b
+      U.SetSlot(b, S.NodeIcon(x))
+      local r = S.TalentRank(p, x.id, hero)
+      local ok, why = S.CanAddTalent(p, x.id, hero)
+      b.disabled = not ok and r == 0
+      local dim = r == 0 and (why == "row" or why == "pair") and 0.35 or 1
+      b.icon:SetVertexColor(dim, dim, dim)
+      b:SetBorder(r >= x.ranks and GOLD_C or (r > 0 and {0.47, 1, 0.47} or nil))
+      b.rank:SetText(("%d/%d"):format(r, x.ranks))
+      b.rank:SetColors(r > 0 and YELLOW or GREY)
+    end
   end
-  local n1, n2, n3 = TalentInfo(p, selTalent or "blades")
+  for i, c in ipairs(town.specBoxes) do
+    local o = S.SpecsOf(hero)[i]
+    c.spec = o
+    c.name:SetText(S.SpecName(hero, o)); c.desc:SetText(S.SpecDesc(hero, o))
+    c.chosen = o.id == sp.id
+    c.bg:Trim(c.chosen)
+  end
+  local T = S.StatTotalsFor and S.StatTotalsFor(S.HEROES[hero], 1, {}, {}, S.TalentStats(p, hero)) or {mastery = 0}
+  town.specMastery:SetText(S.MasteryText(sp, T.mastery or 0))
+  if not selTalent or not S.SpecNode(p, selTalent, hero) then selTalent = nodes[1].id end
+  local n1, n2, n3 = TalentInfo(p, selTalent)
   town.talentName:SetText(n1); town.talentDesc:SetText(n2)
   if town.talentMsg then n3 = town.talentMsg end
   town.talentInfo:SetText(n3)
@@ -6369,48 +6582,73 @@ RefreshExtra = function(p)
 end
 
 BuildPhase3 = function(st, Panel, Btn)
-  -- talents page: three branches of five rows; left-click adds a rank, right-click takes one back
+  -- talents page: the hero's spec tree (five rows) and the two specs; left-click adds a rank, right-click takes one back
   local tal = CreateFrame("Frame", nil, st); tal:SetAllPoints(st); tal:Hide()
   town.pages.talents = tal
-  town.talentNodes = {}
-  for bi, branch in ipairs(S.TALENT_BRANCHES) do
-    local bp = Panel(tal, 12 + (bi - 1) * 210, 36, 196, 296, true, 0.75)
-    local head = NewText(bp, "large"); head:SetWrap(196, "CENTER"); head:SetPoint("TOPLEFT", bp, "TOPLEFT", 0, -6)
-    head:SetColors(YELLOW); head:SetText(S.TALENT_BRANCH_NAMES[branch])
-    for row = 1, 5 do
-      local here = {}
-      for _, t in ipairs(S.TALENTS) do if t.branch == branch and t.row == row then here[#here + 1] = t end end
-      local xs = #here == 3 and {10, 75, 140} or (#here == 2 and {34, 116} or {75})
-      for k, t in ipairs(here) do
-        local x, y = xs[k], 28 + (row - 1) * 53
-        local b = IconSlot(bp, x, y, true); U.SlotBorder(b); b:Show()
-        if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
-        U.SetSlot(b, t.icon)
-        b.rank = Label(bp, "small", x + 23, y + 40, "", "CENTER")
-        local function click(_, button)
-          selTalent = t.id
-          local p = P()
-          local ok, why
-          if button == "RightButton" then ok, why = S.RemoveTalent(p, t.id, p.hero)
-          else ok, why = S.AddTalent(p, t.id, p.hero) end
-          town.talentMsg = nil
-          if ok then
-            if ns.PlayUI then ns.PlayUI("place") end
-          elseif button == "RightButton" and why ~= "empty" then
-            town.talentMsg = WHY[why]
-          end
-          Refresh()
-        end
-        b:SetScript("OnClick", click); b.fn = function() click(nil, "LeftButton") end
-        b:SetScript("OnEnter", function(self) self.hl.Show(); selTalent = t.id; town.talentMsg = nil; Refresh() end)
-        town.talentNodes[t.id] = b
-        -- an either/or pair: "or" between its two nodes
-        if t.pair and here[k + 1] and here[k + 1].pair == t.pair then
-          local orl = Label(bp, "small", (x + 46 + xs[k + 1]) / 2, y + 14, "or", "CENTER"); orl:SetColors(YELLOW)
-        end
+  town.talentNodes, town.talentSlots = {}, {}
+  local tp = Panel(tal, 12, 36, 404, 296, true, 0.75)
+  local LAYOUT = {{1, 22}, {1, 112}, {1, 202}, {1, 292}, {2, 112}, {2, 202}, {3, 22}, {3, 112}, {3, 202}, {3, 292},
+                  {4, 112}, {4, 202}, {5, 67}, {5, 157}, {5, 292}}
+  for i, L in ipairs(LAYOUT) do
+    local row, x = L[1], L[2] + 20
+    local y = 10 + (row - 1) * 56
+    local b = IconSlot(tp, x, y, true); U.SlotBorder(b); b:Show()
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b.rank = Label(tp, "small", x + 23, y + 40, "", "CENTER")
+    local function click(_, button)
+      local x2 = b.node
+      if not x2 then return end
+      selTalent = x2.id
+      local p = P()
+      local ok, why
+      if button == "RightButton" then ok, why = S.RemoveTalent(p, x2.id, p.hero)
+      else ok, why = S.AddTalent(p, x2.id, p.hero) end
+      town.talentMsg = nil
+      if ok then
+        if ns.PlayUI then ns.PlayUI("place") end
+      elseif button == "RightButton" and why ~= "empty" then
+        town.talentMsg = WHY[why]
+      end
+      Refresh()
+    end
+    b:SetScript("OnClick", click); b.fn = function() click(nil, "LeftButton") end
+    b:SetScript("OnEnter", function(self) self.hl.Show(); if b.node then selTalent = b.node.id end; town.talentMsg = nil; Refresh() end)
+    town.talentSlots[i] = b
+  end
+  -- "or" between the sides of a fork, and the capstones
+  for _, L in ipairs({{2, 112, 202}, {4, 112, 202}, {5, 67, 157}}) do
+    local y = 10 + (L[1] - 1) * 56
+    local orl = Label(tp, "small", (L[2] + 46 + L[3]) / 2 + 20, y + 14, "or", "CENTER"); orl:SetColors(YELLOW)
+  end
+  -- the two specs: click to switch (free); the Mastery under them
+  local sp = Panel(tal, 424, 36, 204, 296, true, 0.75)
+  local head = NewText(sp, "large"); head:SetWrap(204, "CENTER"); head:SetPoint("TOPLEFT", sp, "TOPLEFT", 0, -8)
+  head:SetColors(YELLOW); head:SetText("Specs")
+  town.specBoxes = {}
+  for i = 1, 2 do
+    local c = CreateFrame("Button", nil, sp)
+    c:SetPoint("TOPLEFT", sp, "TOPLEFT", 8, -(34 + (i - 1) * 84))
+    c:SetSize(188, 78)
+    c.bg = Panel(c, 0, 0, 188, 78, true, 0.7)
+    c.name = NewText(c.bg, "game"); c.name:SetWrap(172, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -6); c.name:SetColors(YELLOW)
+    c.desc = NewText(c.bg, "small"); c.desc:SetWrap(172, "LEFT"); c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -24)
+    local function pick()
+      local p = P()
+      if c.spec and S.SetSpec(p, c.spec.id, p.hero) then
+        selTalent = nil
+        if ns.PlayUI then ns.PlayUI("click") end
+        Refresh()
       end
     end
+    c:SetScript("OnClick", pick); c.fn = pick
+    c:SetScript("OnEnter", function(self) self.bg:Trim(true) end)
+    c:SetScript("OnLeave", function(self) self.bg:Trim(self.chosen or false) end)
+    town.specBoxes[i] = c
   end
+  town.specMastery = NewText(sp, "small"); town.specMastery:SetWrap(184, "LEFT"); town.specMastery:SetPoint("TOPLEFT", sp, "TOPLEFT", 10, -210)
+  town.specMastery:SetColors({0.47, 1, 0.47})
+  town.specNote = NewText(sp, "small"); town.specNote:SetWrap(184, "LEFT"); town.specNote:SetPoint("TOPLEFT", sp, "TOPLEFT", 10, -240)
+  town.specNote:SetText("Switching specs is free; each keeps its own picks.")
   local info = Panel(tal, 12, 336, 616, 94, false, 0.75)
   town.talentName = NewText(info, "game"); town.talentName:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -10); town.talentName:SetColors(YELLOW)
   town.talentDesc = NewText(info, "game"); town.talentDesc:SetWrap(380, "LEFT"); town.talentDesc:SetPoint("TOPLEFT", info, "TOPLEFT", 12, -28)
@@ -6625,8 +6863,8 @@ function ns.BuildTown()
   end
   town.stats = {}
   for i = 1, 14 do
-    local col, row = (i - 1) % 2, floor((i - 1) / 2)
-    town.stats[i] = {Label(doll, "small", 12 + col * 120, 246 + row * 16, ""), Label(doll, "small", 66 + col * 120, 246 + row * 16, "")}
+    local col, row = floor((i - 1) / 7), (i - 1) % 7   -- down the first column, then the second
+    town.stats[i] = {Label(doll, "small", 10 + col * 128, 246 + row * 15, ""), Label(doll, "small", 78 + col * 126, 246 + row * 15, "")}
     town.stats[i][2]:SetColors(YELLOW)
   end
   local sp = Panel(eq, 272, 40, 356, 226)
@@ -6738,7 +6976,7 @@ function ns.BuildTown()
   town.hint = town.tierLock
 
   function town:Refresh() Refresh(); town:RefreshTier() end
-  function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero)) then Refresh() end end
+  function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero) .. ":" .. S.Spec(p, p.hero).id) then Refresh() end end
   town:SetScript("OnHide", function()
     sel, hov = nil, nil
     if not (screens.surv and screens.surv:IsShown()) then ns.uiRaceOverride = nil end   -- menus and games use your own race setting again
@@ -6749,7 +6987,7 @@ function ns.BuildTown()
     for i, c in ipairs(town.cards) do buy[i] = c.buy end
     return {screen = town, tabs = town.tabs, heroes = town.heroes, slots = town.slots, stash = town.stash, tip = town.tip,
             equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
-            gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, tipName = town.tipName,
+            gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, talentSlots = town.talentSlots, specBoxes = town.specBoxes, specMastery = town.specMastery, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
             challengeRows = town.challengeRows, heroNote = town.heroNote, stats = town.stats, tipLines = town.tipLines, secrets = town.secrets, heroName = town.heroName,
             resetUnlocks = town.resetUnlocks, factionBtns = town.factionBtns, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}

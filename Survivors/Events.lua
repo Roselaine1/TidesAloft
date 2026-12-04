@@ -5,7 +5,7 @@ local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max,
 local cos, sin, PI = math.cos, math.sin, math.pi
 
 S.SECRET_CHANCE = 0.05
-local SPAWN_MIN, SPAWN_MAX, EDGE, FROM_CENTRE = 120, 540, 4, 20
+local SPAWN_MIN, SPAWN_MAX, EDGE, FROM_CENTRE = 150, 560, 4, 20   -- (in pace: rounds 2 to 4)
 
 local function Cfg(ev) return S.CodexText and S.CodexText(S.EVENTS[ev.id].hero .. ".puzzle") or {} end
 S.EventCfg = Cfg
@@ -235,26 +235,67 @@ function S.EventRoll(R)
   if #can == 0 then return end
   S.EventForce(R, can[Dice(R)(#can)])
 end
+-- the units a puzzle put on the field are its own
+local function Mark(R, id0)
+  local E = R.ents
+  for i = #E, 1, -1 do
+    local e = E[i]
+    if e.id < id0 then break end
+    e.eventPiece = true
+  end
+end
+
 function S.EventSpawn(R)
   local ev = R.event
   if not ev or ev.pieces then return end
   ev.t = 0
+  local id0 = R.nextId
   S.EVENTS[ev.id].spawn(R, ev)
+  Mark(R, id0)
 end
+
+-- a puzzle waits out the boss and the camp: its timer stops, and its own units step off the field
+function S.EventStash(R)
+  local ev = R.event
+  if not ev or ev.stash then return end
+  ev.stash = {}
+  local E = R.ents
+  for i = #E, 1, -1 do
+    local e = E[i]
+    if e.eventPiece and not e.dead then
+      table.remove(E, i)
+      if e.ranged then R.nRanged = (R.nRanged or 1) - 1 end
+      ev.stash[#ev.stash + 1] = e
+    end
+  end
+end
+function S.EventUnstash(R)
+  local ev = R.event
+  if not ev or not ev.stash then return end
+  for _, e in ipairs(ev.stash) do
+    R.ents[#R.ents + 1] = e
+    if e.ranged then R.nRanged = (R.nRanged or 0) + 1 end
+  end
+  ev.stash = nil
+end
+
 function S.EventTick(R, dt)
   local ev = R.event
   if not ev then return end
+  if R.round and R.phase ~= "horde" then return end
   if ev.fade then
     ev.fade = ev.fade - dt
     if ev.fade <= 0 then R.event = nil end
     return
   end
   if not ev.pieces then
-    if R.t >= ev.at then S.EventSpawn(R) end
+    if (R.pace or R.t) >= ev.at then S.EventSpawn(R) end
     return
   end
   ev.t = ev.t + dt
+  local id0 = R.nextId
   local res = S.EVENTS[ev.id].tick(R, ev, dt)
+  Mark(R, id0)
   if res == "solved" then
     R.secretSolved = S.EVENTS[ev.id].hero
     S.AddFx(R, {kind = "omen", x = R.hero.x, y = R.hero.y, life = 1.2})

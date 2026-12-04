@@ -69,6 +69,9 @@ S.ENEMIES = {
   grunt      = {unit = "unit-grunt", tier = 2}, footman = {unit = "unit-footman", tier = 2},
   axethrower = {unit = "unit-axethrower", tier = 2}, archer = {unit = "unit-archer", tier = 2},
   ogre       = {unit = "unit-ogre", tier = 3}, knight = {unit = "unit-knight", tier = 3},
+  -- round bosses only
+  deathknight = {unit = "unit-death-knight", tier = 3}, goblin = {unit = "unit-goblin-sappers", tier = 3},
+  daemon     = {unit = "unit-daemon", tier = 3}, dragon = {unit = "unit-dragon", tier = 3},
 }
 S.TIER_XP = {2, 4, 12}
 S.TIER_SPEED = {0.75, 0.7, 0.62}  -- multiplier on the unit's own walk speed; never above 80% of the hero's, so you can always break away

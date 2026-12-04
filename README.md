@@ -88,7 +88,9 @@ If the mouse pointer turns into a black square over the window, your client didn
 - **Watch for red circles**: a circle fills up on the ground, then it blows. Ogres and knights wind up a heavy slam this way, and from 2:00 catapult barrages drop rings, marching lines and scattered blasts around you. Blasts hurt enemies too, so lead the crowd into them.
 - Fallen enemies drop **experience orbs** (blue, green and purple for small, medium and large) and now and then a **gold pile**. Walk near them to pick them up. Very rarely a **magnet** drops: grab it and every orb and gold pile on the field flies to you.
 - **Every level-up offers three cards**: a new skill, a skill upgrade or a passive. Press **1**, **2** or **3**, or click a card. Six skills (Sword, Throwing Axes, Arrows, Fireball, Death Coil, Whirlwind, up to level 8) and six passives (up to level 5) can be combined in one run.
-- **Esc** pauses: effects and music volume, Resume, or Abandon Run. Survive to **15:00** to win.
+- **A run is six rounds.** Each round is 2½ minutes of horde, then the round's **boss**: the horde scatters (it comes back next round), and the boss fights on a clear field. Bosses have real moves, each with a warning on the ground first: an ogre's charge and cracked-earth slam, a troll's bouncing axes and blink, a death knight's rot and coils, a goblin's bombardments and sappers, a daemon that appears beside you breathing fire, and a dragon that takes to the air and rings the field with lava. None can be kited forever, and after 90 seconds a boss enrages and hits harder the longer it lives. If you come out of the horde badly hurt, you get a few seconds' breather first. Beat round 6's boss to win.
+- **Between rounds you camp** (time stands still): buy from a small camp shop with the run's gold, wear what you've found, take one **boon** (Leech, Haste, Crit, Mastery, Versatility, more health, an extra projectile, a reroll or banish, or a rank on your evolution), and choose the next field: Lordaeron Fields, Burning Steppes (cursed pools), Dun Algaz (catapult nests), Blackrock Spire (faster foes), Tirisfal Glades (fog shortens pickup range) or Zul'Dare (more foes fighting from range).
+- **Esc** pauses: effects and music volume, your stats, Resume, or Abandon Run.
 - Closing the window or landing freezes the run; it carries on when you open the window again. A /reload ends it for now.
 
 **The town** (between runs; *Survivors* on the main menu opens it):
@@ -131,7 +133,9 @@ Abilities aim where you're walking with the keys, or at the mouse cursor. Hover 
 
 **Legendary items** each carry an effect: Doomhammer (every 10th hit shakes the earth), Alleria's Longbow (+1 projectile), Cloak of Flames, Helm of Unholy Armor, Gnomish Battle Gyro, Dwarven Demolition Charge, Eye of Kilrogg and Skull of Gul'dan. Items can also roll crit chance and experience.
 
-**Talents** (town → *Talents*): a tree of 35 talents in three branches — **Might** (damage, crits, execute), **Bulwark** (armor, healing, thorns) and **Cunning** (cooldowns, rerolls and banishes, pickup range, gold). You earn **talent points** for your whole profile: 3 to start, 1 for each hero's first win on each difficulty tier, and 1 per challenge. Every hero spends that full total on **their own build**, so your Archer and your Ogre can be built completely differently. A row opens once you have 3 points per row above it in that branch. Six talents come in **either/or pairs** (such as Glass Cannon or Ironhide): taking one locks the other for that hero. Even with every point earned you can fill only about half the tree. Left-click adds a rank; right-click takes one back, for 50 gold the first time on each visit to the page.
+**Specs and talents** (town → *Talents*): every hero has **two specs** of their own, such as Lothar's *Commander* (his footmen are many, and they last) or *Champion* (he fights alone), or Khadgar's *Frost* and *Fire*. Click a spec to switch (free; each keeps its own picks). A spec gives a **Mastery** effect for nothing (it grows with your Mastery stat), and has a tree of five rows: stat talents in rows 1 and 3, a **fork** in rows 2 and 4 (one of two tweaks to your weapon, ability or allies), and in row 5 a **capstone** that changes how you play (one of two: a weapon that strikes twice, a banner your army rallies to, three guards that never leave, standing your ground, damage that heals, a nova every 20 kills, and more), plus Mastery training. You earn **talent points** for your whole profile: 3 to start, 1 for each hero's first win on each difficulty tier, and 1 per challenge, up to 61, and every hero can spend the whole pool in their own tree. A row opens once you have 3 points per row above it. Left-click adds a rank; right-click takes one back, for 50 gold the first time on each visit to the page. (Builds from the old shared tree were cleared; the points are all there to spend again.)
+
+**Pet specs** (Lothar's Commander, Teron's Necromancer): allies have health and can be worn down, and the tree makes them tougher, stronger and more numerous.
 
 **Challenges** (town → *Challenges*): goals that count across all your runs, won or lost. They unlock the six heroes beyond the Footman and Grunt, the Chain Lightning and Blizzard skills, and two new items. Unlocks are announced on the results screen.
 
@@ -142,11 +146,11 @@ Abilities aim where you're walking with the keys, or at the mouse cursor. Hover 
 | Normal | The arena as you know it | ×1 |
 | Veteran | Elites come in packs of three, and every pack makes the horde faster | ×1.3 |
 | Champion | Purple cursed ground drains your health; catapults fire more often; legendary items start to drop | ×1.6 |
-| Warlord | A warlord (a big, slamming boss with a chest) at 3, 6, 9 and 12 minutes | ×2 |
+| Warlord | A warlord (a big, slamming boss with a chest) joins every round's horde | ×2 |
 | Nightmare | All healing is halved, and some of the dead explode a moment later | ×2.5 |
-| Doom | Surviving to 15:00 isn't enough: the final boss arrives and you must kill it, while the horde keeps growing | ×3 |
+| Doom | The bosses learn new tricks (the ogre's charge bounces off the walls, the dragon's lava rings pulse twice) and are far tougher | ×3 |
 
-Coming next: a balance pass across all six tiers, heroes and talents.
+Harder tiers make the bosses tougher too, more so the later the round.
 
 ## Hold the Line (tower defense)
 

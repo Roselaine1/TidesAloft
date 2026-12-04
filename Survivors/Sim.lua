@@ -124,6 +124,7 @@ function S.Recalc(R)
   local h = R.hero
   S.ApplyStats(R)
   if S.HeroRecalc then S.HeroRecalc(R) end   -- hero passives that change with level, kills or movement
+  if R.spec then S.SpecRecalc(R) end
   local tal = R.tal
   if tal then
     if tal.rage > 0 and h.hp < h.maxhp * 0.5 then R.dmgMul, R.cdMul = R.dmgMul * 1.4, R.cdMul * 0.75 end
@@ -169,6 +170,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   end
   R.tal = tal
   R.critBase, R.critMul = 0.04 * tal.keen, 2 + 0.2 * tal.precision
+  if S.SpecStart then S.SpecStart(R, P) end
   R.noHeal = tal.noheal > 0
   R.xpBase = 1 + 0.04 * tal.study + 0.25 * tal.prodigy
   -- legendary item effects worn into the run
@@ -189,6 +191,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   S.Recalc(R)
   S.run = R
   if S.EventRoll then S.EventRoll(R) end
+  if S.RoundInit then S.RoundInit(R) end
   return R
 end
 
@@ -197,7 +200,7 @@ end
 local RUN_SKIP = {src = true, nCritFx = true, acc = true, paused = true, menuPaused = true, over = true, inQuake = true,
                   sec = true, lastHurtBy = true, nRanged = true, recorded = true, banked = true, bankedGold = true,
                   spawnSide = true, challengeT = true, veiled = true, veilT = true, frozenSeen = true, seizeAt = true}
-local RUN_TABLES = {"skills", "passives", "cds", "evolvedFrom", "counts", "found", "banished", "pending", "meter", "lust"}
+local RUN_TABLES = {"skills", "passives", "cds", "evolvedFrom", "counts", "found", "banished", "pending", "meter", "lust", "boonGear", "boons"}
 local function Plain(v, depth)
   local t = type(v)
   if t == "number" or t == "string" or t == "boolean" then return v end
@@ -234,6 +237,7 @@ function S.LoadRun(s, P)
   S.Recalc(R)
   R.hero.hp = min(R.hero.maxhp, max(1, s.hp or R.hero.maxhp))
   for _, b in ipairs(s.bosses or {}) do if b ~= "final" and type(S.BOSS[b]) == "table" then S.SpawnBoss(R, b) end end
+  if R.round and S.RoundResume then S.RoundResume(R) end
   if R.pending and R.pending[1] then R.paused = true end   -- a level-up choice that was waiting waits again
   return R
 end
@@ -243,7 +247,7 @@ end
 ---------------------------------------------------------------------------
 -- an enemy's speed: slower than the hero (80%); Veteran packs raise both, never past 95% of the hero
 function S.FoeSpeed(R, base)
-  local fs = R.foeSpeed or 1
+  local fs = (R.foeSpeed or 1) * (R.arena == "spire" and 1.2 or 1)
   return min(base * fs, R.hero.speed * min(0.95, 0.8 * fs))
 end
 
@@ -275,6 +279,7 @@ function S.Heal(R, n)
   local h = R.hero
   if not n or n <= 0 or h.hp <= 0 or R.noHeal then return end
   if R.H.passive == "devotion" then n = n * 1.5 end   -- Uther: every heal is stronger
+  n = n * (R.healMul or 1)   -- a healing spec's Mastery
   h.hp = min(h.maxhp, h.hp + n * S.HealMul(R))
 end
 
@@ -332,7 +337,7 @@ function S.MeterDPS(R, m)
 end
 
 function S.Hurt(R, e, dmg, src)
-  if e.dead then return end
+  if e.dead or e.aloft then return end
   local tal = R.tal
   local crit = false
   if tal then
@@ -341,6 +346,7 @@ function S.Hurt(R, e, dmg, src)
     if (R.crit or 0) > 0 and random() < R.crit then dmg = dmg * (R.critMul or 2); e.crit = true; crit = true end
   end
   src = src or R.src or "other"
+  if R.spec then dmg = S.SpecHurt(R, e, dmg, src, crit) end
   if S.ArsenalHit then dmg = S.ArsenalHit(R, e, dmg) end
   -- the meter: only the health it takes counts (an overkill doesn't pad it). Kept inline: this runs every hit.
   local M = R.meter
@@ -396,6 +402,7 @@ function S.Hurt(R, e, dmg, src)
       DropPickup(R, e.x, e.y + 0.3, "magnet", 1)
     end
     if S.HeroKill then S.HeroKill(R, e) end
+    if R.spec then S.SpecKill(R, e) end
     if S.ArsenalKill then S.ArsenalKill(R, e) end
     if S.OnKill then S.OnKill(R, e) end
     if S.EventKill then S.EventKill(R, e) end
@@ -411,6 +418,7 @@ function S.HurtHero(R, dmg, src)
   dmg = dmg * (R.T and R.T.foeDmg or 1)   -- harder tiers hit harder
   if R.H.passive == "aspect" then dmg = dmg * 0.85 end   -- Deathwing's hide
   if S.KitHeroHurt then dmg = S.KitHeroHurt(R, dmg) end
+  if R.spec then dmg = S.SpecHeroHurt(R, dmg) end
   if R.versTaken and R.versTaken > 0 then dmg = dmg * (1 - R.versTaken) end
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
@@ -467,6 +475,11 @@ local function UpdateShot(R, s, dt)
   end
   s.x, s.y = s.x + s.vx * dt, s.y + s.vy * dt
   s.life = s.life - dt
+  if s.wallBounce and s.wallBounce > 0 and (s.x < 0 or s.y < 0 or s.x > S.ARENA or s.y > S.ARENA) then
+    s.wallBounce = s.wallBounce - 1   -- off the wall and back in
+    if s.x < 0 or s.x > S.ARENA then s.vx = -s.vx; s.x = max(0, min(S.ARENA, s.x)) end
+    if s.y < 0 or s.y > S.ARENA then s.vy = -s.vy; s.y = max(0, min(S.ARENA, s.y)) end
+  end
   if s.x < 0 or s.y < 0 or s.x > S.ARENA or s.y > S.ARENA then s.life = 0 end
   if s.life <= 0 then
     if s.splash and s.burstOnEnd then Explode(R, s) end
@@ -476,7 +489,7 @@ local function UpdateShot(R, s, dt)
     local h = R.hero
     local dx, dy = h.x - s.x, h.y - s.y
     if dx * dx + dy * dy < (s.radius + 0.35) ^ 2 then
-      S.HurtHero(R, max(1, floor(WCDamage(s.basic, s.pierceDmg, h.armor) * 0.6 + 0.5)), s.from)
+      S.HurtHero(R, s.heroDmg or max(1, floor(WCDamage(s.basic, s.pierceDmg, h.armor) * 0.6 + 0.5)), s.from)
       return false
     end
     return true
@@ -642,8 +655,18 @@ end
 
 function S.Dash(R, dx, dy)
   if R.over or R.paused or (R.dashCD or 0) > 0 then return false end
-  R.dashCD = S.DASH.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0))
-  return S.DashMove(R, dx, dy, S.DASH.dist, S.DASH.time, S.DASH.safe)
+  R.dashCD = S.DASH.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0)) * (R.dashMul or 1)
+  local step
+  local cut = R.spec and R.spec.fx.dash
+  if cut and cut > 0 then   -- the dash fork: cut through what you pass
+    local hit = {}
+    step = function(R2)
+      local h = R2.hero
+      local d = 15 * cut * R2.dmgMul
+      S.ForNear(R2, h.x, h.y, 1.0, function(e) if not hit[e] then hit[e] = true; S.Hurt(R2, e, d, "spec:dash") end end)
+    end
+  end
+  return S.DashMove(R, dx, dy, S.DASH.dist, S.DASH.time, S.DASH.safe, step)
 end
 
 ---------------------------------------------------------------------------
@@ -775,9 +798,11 @@ end
 -- the step
 ---------------------------------------------------------------------------
 local function SpawnWave(R, dt)
-  local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
-  -- Doom's overtime: the last wave, 40% stronger and denser every minute past 15:00
-  local grow = R.t > S.RUNTIME and 1.4 ^ floor((R.t - S.RUNTIME) / 60 + 1) or 1
+  if R.phase and R.phase ~= "horde" then return end   -- no horde during a boss or a camp
+  local pace = R.pace or R.t
+  local w = S.WAVES[min(#S.WAVES, floor(pace / 60) + 1)]
+  -- Doom's overtime: the last wave, 40% stronger and denser every minute past 15:00 (never with rounds)
+  local grow = (not R.round and pace > S.RUNTIME) and 1.4 ^ floor((pace - S.RUNTIME) / 60 + 1) or 1
   R.spawnAcc = R.spawnAcc + w.perSecond * grow * (R.T and R.T.spawnMul or 1) * dt
   local h = R.hero
   local foes = R.H.foes
@@ -786,7 +811,7 @@ local function SpawnWave(R, dt)
     if #R.ents >= S.CAP then R.spawnAcc = 0; break end
     local kind = foes[w.kinds[random(#w.kinds)]]
     -- ranged foes harass; only a few at a time (3 + 1 per minute), the rest of the wave walks in
-    if S.ENEMIES[kind] and (R_.units[S.ENEMIES[kind].unit].range or 1) > 1 and (R.nRanged or 0) >= 3 + floor(R.t / 60) then
+    if S.ENEMIES[kind] and (R_.units[S.ENEMIES[kind].unit].range or 1) > 1 and (R.nRanged or 0) >= 3 + floor((R.pace or R.t) / 60) + (R.arena == "zuldare" and 3 or 0) then
       kind = foes[2]
     end
     local x, y
@@ -821,7 +846,7 @@ local function MoveEnemies(R, dt)
       e.charge = e.charge - dt
       charging = true
       if e.charge <= 0 then e.charge = nil; e.atkT = 0 end
-    elseif e.boss and d < S.BOSS.slamRange and (e.slamCD or 0) <= 0 then
+    elseif e.boss and not e.roundBoss and d < S.BOSS.slamRange and (e.slamCD or 0) <= 0 then
       e.charge, e.slamCD = S.BOSS.slamDelay, S.BOSS.slamCD
       S.Danger(R, e.x + dx * 0.5, e.y + dy * 0.5, S.BOSS.slamRadius, S.BOSS.slamDelay, 25 + 2 * floor(R.t / 60), 0, e.kind)
       charging = true
@@ -834,6 +859,7 @@ local function MoveEnemies(R, dt)
     end
     local held = S.KitHold and S.KitHold(R, e, dt)
     if held then charging = true end
+    if e.scatter or e.act then charging = true end
     if d > 0.001 and not charging then
       local want = true
       if e.ranged and d < e.range - 0.5 then want = false end
@@ -845,6 +871,7 @@ local function MoveEnemies(R, dt)
       end
     end
     if S.KitSteer and not held then mvx, mvy = S.KitSteer(R, e, mvx, mvy, dx, dy, d, dt) end
+    if e.scatter and d > 0.001 then mvx, mvy = -dx / d * e.speed * 1.6, -dy / d * e.speed * 1.6 end   -- off the field
     e.dir = Facing(dx, dy, e.dir)
     -- separation from neighbours
     local px, py = 0, 0
@@ -857,7 +884,7 @@ local function MoveEnemies(R, dt)
         px, py = px - ox * push, py - oy * push
       end
     end)
-    if held then px, py = 0, 0 end
+    if held or e.flies then px, py = 0, 0 end
     e.moving = (mvx ~= 0 or mvy ~= 0)
     e.vx, e.vy = mvx, mvy
     e.x = Clamp(ex + mvx * dt + px * 0.5)
@@ -964,7 +991,7 @@ function S.OpenChest(R, tier)
 end
 
 local function Toughest(R)
-  local w = S.WAVES[min(#S.WAVES, floor(R.t / 60) + 1)]
+  local w = S.WAVES[min(#S.WAVES, floor((R.pace or R.t) / 60) + 1)]
   local foes, best, bt = R.H.foes, nil, -1
   for _, slot in ipairs(w.kinds) do
     local k = foes[slot]
@@ -1078,6 +1105,10 @@ local function UpdateSkills(R, dt)
         local ok = sk.fire(R, lv)
         R.src = nil
         cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul * ((sk.spell and R.H.passive == "twoheads") and 0.8 or 1)
+        if R.spec and ok ~= false then
+          if id == R.H.skill then cds[id] = cds[id] * (R.skillCdMul or 1) end
+          S.SpecCast(R, id, lv)
+        end
       end
     end
   end
@@ -1088,7 +1119,7 @@ end
 S.ZONE = {start = 60, gap = 20, r = 2, life = 12, fade = 1.5, near = 6}
 local function UpdateZones(R, dt)
   local Z = R.zones
-  if (R.tier or 1) >= 3 and R.t >= (R.nextZone or S.ZONE.start) then
+  if ((R.tier or 1) >= 3 or R.arena == "steppes") and R.t >= (R.nextZone or S.ZONE.start) and (not R.phase or R.phase == "horde") then
     R.nextZone = (R.nextZone or S.ZONE.start) + S.ZONE.gap
     local h = R.hero
     local a, d = random() * 2 * PI, random() * S.ZONE.near
@@ -1121,22 +1152,24 @@ local function Step(R, dt)
   for i = 1, #R.shots do local s = R.shots[i]; s.ox, s.oy = s.x, s.y end
   R.t = R.t + dt
   R.sec = floor(R.t)   -- the damage meter's clock
-  if R.t >= (R.nextElite or 1e9) then
+  local horde = not R.phase or R.phase == "horde"
+  if horde and R.t >= (R.nextElite or 1e9) then
     R.nextElite = R.nextElite + S.ELITE.gap
     S.SpawnElite(R)
   end
-  if (R.tier or 1) >= 4 and R.t >= (R.nextBoss or 180) and (R.nextBoss or 180) <= 720 then
+  if not R.round and (R.tier or 1) >= 4 and R.t >= (R.nextBoss or 180) and (R.nextBoss or 180) <= 720 then
     R.nextBoss = (R.nextBoss or 180) + 180
     S.SpawnBoss(R, "mini")
   end
-  if (R.tier or 1) >= 6 and R.t >= S.RUNTIME and not R.finalBoss then S.SpawnBoss(R, "final") end
+  if not R.round and (R.tier or 1) >= 6 and R.t >= S.RUNTIME and not R.finalBoss then S.SpawnBoss(R, "final") end
   if R.finalBoss and not R.finalBoss.dead and R.t >= R.nextBossBarrage then
     R.nextBossBarrage = R.t + S.BOSS.barrageGap
     S.Barrage(R)
   end
-  if R.t >= R.nextBarrage then
+  if horde and R.t >= R.nextBarrage then
     local lo, hi = S.BARRAGE.gapMin, S.BARRAGE.gapMax
     if (R.tier or 1) >= 3 then lo, hi = 22, 30 end   -- Champion and up: catapults fire more often
+    if R.arena == "algaz" then lo, hi = lo * 0.5, hi * 0.5 end   -- Dun Algaz: catapult nests
     R.nextBarrage = R.t + lo + random() * (hi - lo)
     S.Barrage(R)
   end
@@ -1145,6 +1178,7 @@ local function Step(R, dt)
   MoveHero(R, dt)
   UpdateZones(R, dt)
   if S.ArsenalTick then S.ArsenalTick(R, dt) end
+  if S.RoundTick then S.RoundTick(R, dt) end
   if S.EventTick then S.EventTick(R, dt) end
   MoveEnemies(R, dt)
   BuildGrid(R)
@@ -1173,6 +1207,7 @@ end
 
 local function CheckEnd(R)
   if R.over then return true end
+  if R.hero.hp <= 0 and R.spec and S.SpecSave(R) then return false end
   if R.hero.hp <= 0 and R.secondWind and not R.windUsed then
     -- Second Wind: back up once, at half health, with a moment nothing can touch you
     R.windUsed = true
@@ -1185,6 +1220,8 @@ local function CheckEnd(R)
   if R.hero.hp <= 0 then
     R.hero.hp = 0
     R.over = "defeat"
+  elseif R.round then
+    if R.won then R.over = "victory" end   -- rounds: the last boss's death wins
   elseif (R.tier or 1) >= 6 then
     if R.finalBoss and R.finalBoss.dead then R.over = "victory" end   -- Doom: only the boss's death wins
   elseif R.t >= S.RUNTIME - 1e-9 then
@@ -1196,7 +1233,7 @@ end
 
 function S.Tick(R, dt)
   if CheckEnd(R) then return end
-  if R.paused then return end
+  if R.paused or R.phase == "camp" then return end
   R.acc = min(R.acc + dt, S.STEP * S.MAXSTEPS)
   local n = 0
   while R.acc >= S.STEP - 1e-9 and n < S.MAXSTEPS do

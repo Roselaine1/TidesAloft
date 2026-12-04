@@ -24,6 +24,17 @@ function S.AddAlly(R, unitKey, life, opts)
               kind = (opts and opts.kind) or "ally", ally = true, src = R.src}
   if opts then for k, v in pairs(opts) do al[k] = v end end
   R.allies[#R.allies + 1] = al
+  if R.spec then
+    S.SpecAlly(R, al)
+    -- the pet fork: more allies answer each call
+    if R.spec.pets and not al.extra and not al.guard and not al.bomb then
+      for _ = 1, S.SpecAllyCount(R) do
+        local o = {extra = true}
+        if opts then for k, v in pairs(opts) do o[k] = o[k] == nil and v or o[k] end end
+        S.AddAlly(R, unitKey, life, o)
+      end
+    end
+  end
   return al
 end
 
@@ -246,7 +257,7 @@ end
 S.EvoFloor = Floor
 function S.EvoMul(R, id)
   local rank = R.skills[id] or 1
-  return max(R.dmgMul or 1, Floor(R.t or 0)) * (1 + (S.EVO_RANK or 0.2) * (rank - 1))
+  return max(R.dmgMul or 1, Floor(R.pace or R.t or 0)) * (1 + (S.EVO_RANK or 0.2) * (rank - 1))
 end
 -- every evolution fires with that multiplier in place of the run's own
 for _, ev in ipairs(S.EVOLUTIONS) do
@@ -267,7 +278,8 @@ function S.EvolutionOffers(R)
   local out = {}
   for _, ev in ipairs(S.EVOLUTIONS) do
     local lv = R.skills[ev.from]
-    if lv and lv >= K[ev.from].max and R.passives[ev.passive] and not R.skills[ev.to] and (R.level or 1) >= (S.EVO_LEVEL or 1) then
+    local open = R.round and R.round >= 3 or (not R.round and (R.level or 1) >= (S.EVO_LEVEL or 1))
+    if lv and lv >= K[ev.from].max and R.passives[ev.passive] and not R.skills[ev.to] and open then
       out[#out + 1] = {type = "evolve", id = ev.to, from = ev.from, level = 1}
     end
   end

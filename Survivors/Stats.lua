@@ -39,6 +39,8 @@ local function AddSource(T, src)
   end
 end
 
+S.AddStatSource = AddSource
+
 -- the totals for a hero at a level with these picks, gear and talents
 function S.StatTotalsFor(H, level, passives, gear, talent, into)
   local T = into or {}
@@ -64,7 +66,9 @@ end
 -- (one table a run, filled again each step: no garbage every tick)
 function S.StatTotals(R)
   R.statT = R.statT or {}
-  return S.StatTotalsFor(R.H, R.level, R.passives, R.gear, R.talGear, R.statT)
+  local T, main = S.StatTotalsFor(R.H, R.level, R.passives, R.gear, R.talGear, R.statT)
+  if R.boonGear then S.AddStatSource(T, R.boonGear) end
+  return T, main
 end
 
 function S.ApplyStats(R)
@@ -80,7 +84,7 @@ function S.ApplyStats(R)
   R.versTaken = T.vers * Q.versTaken
   R.leech = T.leech * Q.leech
   R.avoid = min(Q.avoidCap, T.avoid * Q.rating)
-  R.magnet = 2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per + T.magnet
+  R.magnet = (2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per + T.magnet) * (R.arena == "tirisfal" and 0.7 or 1)
   R.regen = S.BASE_REGEN + (P.regen or 0) * S.PASSIVES.regen.per + T.regen
   R.areaMul = 1 + T.area
   R.projBonus = floor(T.proj)
@@ -131,7 +135,7 @@ function S.StatSheet(P, heroKind)
   local armor = (u.armor or 0) + floor(T.armor) + (main == "str" and floor(T.str * Q.strArmor) or 0)
   return {
     row(S.MAIN_NAMES[main], T[main], mainFx, "+" .. pct(T[main] * Q.mainDmg)),
-    row("Stamina", T.sta, ("%d health"):format(hp), tostring(hp) .. " hp"),
+    row("Stamina", T.sta, ("%d health"):format(hp), tostring(hp)),
     row("Crit", T.crit, pct(T.crit * Q.rating) .. " chance", pct(T.crit * Q.rating)),
     row("Haste", T.haste, "-" .. pct(min(0.7, T.haste * Q.rating)) .. " cooldowns", "-" .. pct(min(0.7, T.haste * Q.rating))),
     row("Mastery", T.mastery, "+" .. pct(T.mastery * Q.rating) .. " damage", "+" .. pct(T.mastery * Q.rating)),

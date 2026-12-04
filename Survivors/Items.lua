@@ -90,9 +90,9 @@ I.UNIQUES = {
   alleria    = {slot = "weapon",  name = "Alleria's Longbow",          desc = "+1 projectile on every skill"},
   flamecloak = {slot = "armor",   name = "Cloak of Flames",            desc = "Fire circles you"},
   unholy     = {slot = "helm",    name = "Helm of Unholy Armor",       desc = "Every 20 s, 2 s untouchable"},
-  gyro       = {slot = "trinket", name = "Gnomish Battle Gyro",        desc = "A flying machine circles you and fires"},
-  charge     = {slot = "trinket", name = "Dwarven Demolition Charge",  desc = "Every dash or leap leaves a bomb"},
-  kilrogg    = {slot = "trinket", name = "Eye of Kilrogg",             desc = "Elites and bosses take 25% more damage"},
+  gyro       = {slot = "trinket", name = "Gnomish Battle Gyro",        desc = "A gyrocopter guards you"},
+  charge     = {slot = "trinket", name = "Dwarven Demolition Charge",  desc = "Dashes and leaps leave a bomb"},
+  kilrogg    = {slot = "trinket", name = "Eye of Kilrogg",             desc = "+25% vs elites and bosses"},
   guldan     = {slot = "relic",   name = "Skull of Gul'dan",           desc = "1 in 12 kills rises as your skeleton"},
 }
 I.UNIQUE_ORDER = {"doomhammer", "alleria", "flamecloak", "unholy", "gyro", "charge", "kilrogg", "guldan"}
@@ -225,18 +225,34 @@ local ORDER = {"str", "agi", "int", "sta", "armor", "crit", "haste", "mastery", 
 function I.Describe(it, main)
   local b, R = I.BASES[it.k], I.RARITY[it.r]
   local U = it.u and I.UNIQUES[it.u]
-  local lines = {R.name .. " " .. b.slot, ("Item level %d"):format(it.il or 10)}
+  local lines = {("%s %s  ·  Item level %d"):format(R.name, b.slot, it.il or 10)}
   local st = I.ItemStats(it)
   local own = {}
   if b.ms then own[b.ms] = true end
   own.sta, own.armor = true, true
   if b.stat then own[b.stat] = true end
+  -- two short stats of a kind share a line, so a full item fits its tooltip
+  local held
+  local function add(t, mine)
+    if held and held.mine == mine and #held.t <= 16 and #t <= 16 then
+      local both = held.t .. ",  " .. t
+      lines[#lines] = mine and both or ("~<" .. both .. "~>")
+      held = nil
+      return
+    end
+    lines[#lines + 1] = mine and t or ("~<" .. t .. "~>")
+    held = {t = t, mine = mine}
+  end
   for _, k in ipairs(ORDER) do
     local v = st[k]
     if v and v ~= 0 then
       local t = I.StatText(k, v)
-      if I.MAIN_NAMES[k] and main and k ~= main then t = t .. " (not your main stat)" end
-      lines[#lines + 1] = own[k] and t or ("~<" .. t .. "~>")
+      if I.MAIN_NAMES[k] and main and k ~= main then
+        t = t .. " (not your main stat)"
+        lines[#lines + 1] = t; held = nil
+      else
+        add(t, own[k] or false)
+      end
     end
   end
   if U then lines[#lines + 1] = "~<" .. U.desc .. "~>" end

@@ -6,9 +6,9 @@ S.TIERS = {
   {id = "normal",    name = "Normal",    hpMul = 1.0, spawnMul = 1.0, foeDmg = 1.0, goldMul = 1.0, desc = "The arena as you know it."},
   {id = "veteran",   name = "Veteran",   hpMul = 2.4, spawnMul = 1.15, foeDmg = 1.2, goldMul = 1.3, desc = "Elites come in packs, and every pack makes the horde faster."},
   {id = "champion",  name = "Champion",  hpMul = 4.0, spawnMul = 1.3, foeDmg = 1.4, goldMul = 1.6, desc = "Cursed ground drains you; catapults fire more often."},
-  {id = "warlord",   name = "Warlord",   hpMul = 8.0, spawnMul = 2.0, foeDmg = 2.2, goldMul = 2.0, desc = "A warlord joins the fight every three minutes."},
+  {id = "warlord",   name = "Warlord",   hpMul = 8.0, spawnMul = 2.0, foeDmg = 2.2, goldMul = 2.0, desc = "A warlord joins every round's horde."},
   {id = "nightmare", name = "Nightmare", hpMul = 8.6, spawnMul = 1.7, foeDmg = 1.75, goldMul = 2.5, desc = "Healing is halved and the dead explode."},
-  {id = "doom",      name = "Doom",      hpMul = 10.0, spawnMul = 1.8, foeDmg = 1.7, goldMul = 3.0, desc = "Survive to 15:00, then kill the final boss."},
+  {id = "doom",      name = "Doom",      hpMul = 10.0, spawnMul = 1.8, foeDmg = 1.7, goldMul = 3.0, desc = "The bosses learn new tricks."},
 }
 S.TIER_COUNT = #S.TIERS
 

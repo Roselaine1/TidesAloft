@@ -25,9 +25,12 @@ Survivors\Items.lua
 Survivors\Profile.lua
 Survivors\Challenges.lua
 Survivors\Talents.lua
+Survivors\Specs.lua
 Survivors\Tiers.lua
 Survivors\Stats.lua
 Survivors\Sim.lua
+Survivors\Rounds.lua
+Survivors\Bosses.lua
 Survivors\Skills.lua
 Survivors\Heroes.lua
 Survivors\Kits.lua
