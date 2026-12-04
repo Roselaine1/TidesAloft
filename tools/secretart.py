@@ -228,28 +228,29 @@ def write_png(path, rows, text=None):
 
 
 # Each hero's colours when there's no art of its own: its stand-in repainted. Keys: the team-colour
-# parts (cloaks, tabards), skin, metal and leather; None keeps the unit's own.
+# parts (cloaks, tabards), skin, metal, leather, gold (yellow hair, trim) and blue (cloth, gems);
+# missing or None keeps the unit's own.
 RECOLOR = {
     "x01": {"team": (40, 70, 160), "skin": None, "metal": (70, 75, 85), "leather": (110, 80, 50)},
     "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (60, 90, 150)},
-    "x03": {"team": (70, 40, 95), "skin": (150, 160, 190), "metal": (55, 55, 65), "leather": (45, 38, 50)},
+    "x03": {"team": (70, 40, 95), "skin": (150, 160, 190), "metal": (55, 55, 65), "leather": (45, 38, 50), "gold": (95, 85, 115), "blue": (60, 40, 80)},
     "x04": {"team": (40, 60, 165), "skin": None, "metal": (185, 185, 195), "leather": (150, 115, 40)},
     "x05": {"team": (90, 150, 205), "skin": (175, 190, 210), "metal": (110, 130, 150), "leather": (40, 50, 70)},
     "x06": {"team": (150, 30, 30), "skin": (120, 120, 70), "metal": (60, 60, 60), "leather": (90, 60, 40)},
     "x07": {"team": (40, 125, 125), "skin": (70, 110, 150), "metal": (90, 90, 90), "leather": (100, 70, 40)},
-    "x08": {"team": (115, 95, 175), "skin": (140, 110, 185), "metal": (175, 175, 205), "leather": (80, 60, 110)},
-    "x09": {"team": (50, 125, 60), "skin": (120, 95, 155), "metal": (110, 140, 90), "leather": (100, 70, 40)},
+    "x08": {"team": (115, 95, 175), "skin": (140, 110, 185), "metal": (175, 175, 205), "leather": (80, 60, 110), "gold": (60, 110, 175), "blue": (150, 150, 205)},
+    "x09": {"team": (50, 125, 60), "skin": (120, 95, 155), "metal": (110, 140, 90), "leather": (100, 70, 40), "gold": (70, 125, 60), "blue": (70, 125, 60)},
     "x10": {"team": (85, 85, 95), "skin": None, "metal": (120, 120, 130), "leather": (70, 50, 40)},
     "x11": {"team": (225, 205, 140), "skin": None, "metal": (205, 195, 150), "leather": (60, 80, 165)},
-    "x12": {"team": (185, 205, 245), "skin": (130, 150, 205), "metal": (175, 175, 215), "leather": (110, 110, 175)},
+    "x12": {"team": (150, 120, 205), "skin": (130, 150, 205), "metal": (175, 175, 215), "leather": (110, 110, 175), "blue": (230, 220, 160)},
     "x13": {"team": (135, 60, 40), "skin": (135, 100, 70), "metal": (110, 100, 90), "leather": (90, 70, 50)},
-    "x14": {"team": (175, 40, 30), "skin": None, "metal": (205, 170, 80), "leather": (120, 40, 30)},
+    "x14": {"team": (175, 40, 30), "skin": None, "metal": (205, 170, 80), "leather": (120, 40, 30), "blue": (175, 40, 30)},
     "x15": {"team": (40, 70, 155), "skin": None, "metal": (155, 155, 165), "leather": (110, 80, 40)},
-    "x16": {"team": (175, 40, 30), "skin": None, "metal": (215, 175, 60), "leather": (135, 30, 30)},
+    "x16": {"team": (175, 40, 30), "skin": None, "metal": (215, 175, 60), "leather": (135, 30, 30), "blue": (80, 190, 60)},
     "x17": {"team": (60, 80, 155), "skin": None, "metal": (195, 195, 205), "leather": (80, 60, 40)},
-    "x18": {"team": (80, 185, 60), "skin": (110, 80, 135), "metal": (50, 60, 50), "leather": (40, 40, 40)},
+    "x18": {"team": (80, 185, 60), "skin": (110, 80, 135), "metal": (50, 60, 50), "leather": (40, 40, 40), "blue": (80, 185, 60)},
     "x19": {"team": (195, 50, 40), "skin": (190, 70, 50), "metal": (150, 60, 50), "leather": (170, 80, 40)},
-    "x20": {"team": (95, 60, 145), "skin": None, "metal": (110, 100, 140), "leather": (80, 60, 50)},
+    "x20": {"team": (95, 60, 145), "skin": None, "metal": (110, 100, 140), "leather": (80, 60, 50), "blue": (150, 110, 220)},
 }
 
 
@@ -272,6 +273,10 @@ def classify(rgb):
         return "skin"                                    # an orc's green
     if 10 <= hue <= 45:
         return "skin" if mx >= 0.62 and sat < 0.66 else "leather"
+    if 45 < hue < 70 and sat >= 0.35:
+        return "gold"                                    # yellow hair, gilt trim
+    if 190 <= hue <= 260 and sat >= 0.3:
+        return "blue"                                    # blue cloth and gems that aren't team colour
     return None
 
 
