@@ -230,6 +230,103 @@ T.deathwing = {
        {"precision", "execute", "plating", "regen"}, {"critDmg=Molten Fury", "elite=Aspect's Wrath"}, {"aura=Molten Hide", "bloodpact=Black Blood"},
        "Deathwing burns everything that comes near."),
 }
+-- the rest of the Second War roster
+T.orgrim = {
+  spec("warchief", "Warchief", "skill", {"blades", "strikes", "tough", "keen"}, {"sigDmg=Heavier Hammer", "sigCd=Quick Return"},
+       {"slayer", "execute", "plating", "regen"}, {"elite=Bring Them Down", "area=Wide Swing"}, {"echo=Second Throw", "duelist=Doom of Kings"},
+       "Orgrim's hammer never misses a king."),
+  spec("blackrock", "Blackrock", "guard", {"tough", "plating", "thorns", "regen"}, {"guard=Blackrock Plate", "abDmg=Doom Strike"},
+       {"ward", "laststand", "blades", "recovery"}, {"kills=Warchief's Due", "abCd=Endless War"}, {"stand=Hold the Pass", "nova=Shatter the Line"},
+       "Orgrim stands in the way, and the horde breaks on him."),
+}
+T.guldan = {
+  spec("felfire", "Felfire", "burn", {"blades", "keen", "strikes", "precision"}, {"burn=Fel Flame", "sigDmg=Searing Beam"},
+       {"execute", "slayer", "escape", "tough"}, {"area=Wider Corruption", "critDmg=Fel Surge"}, {"shatter=Rot", "storm=Fel Rain"},
+       "Gul'dan burns the horde from the inside."),
+  spec("demonology", "Demonology", "pet", {"tough", "blades", "regen", "strikes"}, {"petDmg=Demonic Strength", "petHp=Fel Armor"},
+       {"keen", "ward", "fleet", "plating"}, {"abCd=Quicker Summons", "kills=Soul Feast"}, {"martyr=Demonic Sacrifice", "bloodpact=Dark Pact"},
+       "Gul'dan's daemon stays longer and hits harder.", true),
+}
+T.kilrogg = {
+  spec("bleedinghollow", "Bleeding Hollow", "crit", {"keen", "blades", "precision", "fleet"}, {"critDmg=Gaping Wounds", "sigCd=Quick Cleavers"},
+       {"slayer", "execute", "strikes", "tough"}, {"kills=Blood Drinker", "elite=Deadeye"}, {"echo=Twin Cleavers", "momentum=Blood Trail"},
+       "Kilrogg cuts deep and never stops moving."),
+  spec("seer", "Seer", "guard", {"tough", "regen", "plating", "escape"}, {"guard=Seen It Coming", "abCd=Longer Visions"},
+       {"ward", "recovery", "blades", "keen"}, {"chill=Death Foretold", "abDmg=Vision of Blood"}, {"phoenix=Not This Day", "aura=Dread"},
+       "Kilrogg has seen his death, and it isn't today."),
+}
+T.nerzhul = {
+  spec("shadowcouncil", "Shadow Council", "ability", {"blades", "strikes", "escape", "tough"}, {"abCd=The Council Gathers", "abDmg=Shade Strikes"},
+       {"keen", "regen", "plating", "ward"}, {"area=Long Chains", "kills=Soul Price"}, {"overdrive=Endless Council", "storm=Dark Portal"},
+       "Ner'zhul's shades stand with him more often."),
+  spec("spiritbinder", "Spirit Binder", "skill", {"blades", "keen", "strikes", "barrage"}, {"sigDmg=Heavy Chains", "chill=Binding"},
+       {"precision", "execute", "escape", "tough"}, {"sigCd=Quick Binding", "critDmg=Soul Rend"}, {"echo=Double Binding", "shatter=Shatter the Bound"},
+       "Ner'zhul binds the horde and breaks it."),
+}
+T.zuluhed = {
+  spec("dragonmaw", "Dragonmaw", "pet", {"tough", "blades", "strikes", "regen"}, {"petCount=More Whelps", "petHp=Tough Scales"},
+       {"keen", "fleet", "ward", "plating"}, {"petDmg=Fire Breath", "kills=Feed the Brood"}, {"legion=The Brood", "martyr=Burning Whelps"},
+       "Zuluhed raises a sky full of dragons.", true),
+  spec("whacked", "The Whacked", "speed", {"fleet", "escape", "blades", "keen"}, {"abCd=Quick Nets", "abDmg=Barbed Nets"},
+       {"strikes", "execute", "tough", "regen"}, {"chill=Tangled", "area=Wide Nets"}, {"momentum=Mad Dash", "overdrive=Net Everything"},
+       "Zuluhed runs mad among the horde, netting all of it."),
+}
+T.rendmaim = {
+  spec("brotherhood", "Brotherhood", "pet", {"tough", "plating", "blades", "regen"}, {"petHp=Blackrock Brother", "petDmg=Twin Fury"},
+       {"thorns", "ward", "keen", "fleet"}, {"guard=Back to Back", "abCd=Quick Swaps"}, {"banner=Blackrock Banner", "phoenix=Never Alone"},
+       "The brothers fight as one, and cover each other."),
+  spec("spearmasters", "Spearmasters", "skill", {"blades", "keen", "strikes", "barrage"}, {"sigDmg=Heavy Spears", "area=Wide Cross"},
+       {"precision", "slayer", "fleet", "tough"}, {"critDmg=Spear Through", "elite=Hunt the Big"}, {"echo=Second Cross", "storm=Rain of Spears"},
+       "Spears from two sides, and then two more."),
+}
+T.thoras = {
+  spec("stromgarde", "Stromgarde", "skill", {"blades", "strikes", "tough", "keen"}, {"sigDmg=Steel Jaws", "sigCd=Quick Snares"},
+       {"execute", "slayer", "plating", "regen"}, {"elite=Troll Hunter", "chill=Crippling Jaws"}, {"nova=Sprung Field", "shatter=Break the Caught"},
+       "Thoras lays a field of traps and leads the horde through it."),
+  spec("trollbane", "Trollbane", "crit", {"keen", "blades", "precision", "fleet"}, {"critDmg=First Blood", "abCd=Deeper Pits"},
+       {"slayer", "execute", "strikes", "tough"}, {"abDmg=Spiked Pit", "kills=Trophy"}, {"duelist=Bane of Trolls", "momentum=The Hunt"},
+       "Thoras hunts: every first blow is a killing one."),
+}
+T.daelin = {
+  spec("admiral", "Admiral", "ability", {"blades", "strikes", "tough", "escape"}, {"abDmg=Full Broadside", "abCd=Fleet in Reserve"},
+       {"keen", "slayer", "plating", "regen"}, {"area=Heavy Shot", "elite=Flagship Target"}, {"overdrive=Every Ship We Have", "banner=Kul Tiran Colors"},
+       "Daelin brings the fleet, again and again."),
+  spec("gunner", "Master Gunner", "area", {"barrage", "blades", "keen", "reach"}, {"sigCd=Fast Reload", "sigDmg=Heavy Powder"},
+       {"precision", "execute", "fleet", "tough"}, {"burn=Fire Shot", "critDmg=Powder Keg"}, {"storm=Rolling Fire", "echo=Second Salvo"},
+       "Daelin's cannon never stops."),
+}
+T.antonidas = {
+  spec("dalaran", "Dalaran", "skill", {"blades", "keen", "strikes", "barrage"}, {"sigDmg=Arcane Power", "sigCd=Arcane Haste"},
+       {"precision", "execute", "escape", "tough"}, {"area=Wider Orb", "crit=Arcane Insight"}, {"echo=Twin Orbs", "storm=Arcane Storm"},
+       "Antonidas fills the sky with arcane light."),
+  spec("kirintor", "Kirin Tor", "guard", {"tough", "regen", "plating", "reach"}, {"abCd=Quick Teleports", "guard=Arcane Ward"},
+       {"ward", "recovery", "blades", "keen"}, {"chill=Slowing Field", "kills=Arcane Siphon"}, {"aura=Arcane Field", "phoenix=Contingency"},
+       "Antonidas controls the field: nothing reaches him for long."),
+}
+T.magni = {
+  spec("mountainking", "Mountain King", "guard", {"tough", "plating", "thorns", "regen"}, {"guard=Stoneform", "abCd=Avatar Again"},
+       {"laststand", "ward", "blades", "recovery"}, {"abDmg=Thunder Steps", "kills=Hearty Dwarf"}, {"stand=Stand of Ironforge", "aura=Shaking Ground"},
+       "Magni is a mountain, and the horde breaks on him."),
+  spec("forgemaster", "Forgemaster", "skill", {"blades", "keen", "strikes", "barrage"}, {"sigDmg=Heavy Anvils", "sigCd=Quick Forge"},
+       {"precision", "slayer", "execute", "tough"}, {"area=Wide Anvils", "burn=Molten Iron"}, {"nova=Forge Blast", "echo=Second Anvil"},
+       "Magni's anvils fall like rain."),
+}
+T.gavinrad = {
+  spec("dire", "The Dire", "heal", {"tough", "plating", "regen", "thorns"}, {"guard=Shield of Faith", "kills=Righteous Fury"},
+       {"ward", "laststand", "blades", "recovery"}, {"abCd=Swift Judgement", "area=Holy Wrath"}, {"phoenix=Divine Intervention", "aura=Light's Wrath"},
+       "Gavinrad takes the blows, and the Light gives them back."),
+  spec("silverhand", "Silver Hand", "skill", {"blades", "keen", "strikes", "precision"}, {"sigDmg=Avenging Bolts", "sigCd=Swift Retribution"},
+       {"slayer", "execute", "tough", "fleet"}, {"elite=Hammer of the Order", "critDmg=Righteous Strike"}, {"echo=Twice Avenged", "duelist=Champion of the Light"},
+       "Gavinrad answers every blow with two."),
+}
+T.anasterian = {
+  spec("sunstrider", "Sunstrider", "crit", {"keen", "blades", "precision", "fleet"}, {"critDmg=Phoenix Edge", "sigCd=Swift Lunge"},
+       {"slayer", "execute", "strikes", "tough"}, {"dash=Blade Dance", "elite=King's Duel"}, {"momentum=Endless Dance", "duelist=Felo'melorn's Fury"},
+       "Anasterian never stops moving, and every lunge finds its mark."),
+  spec("quelthalas", "Quel'Thalas", "guard", {"tough", "regen", "plating", "escape"}, {"guard=Sunwell Shield", "abCd=Ward Again"},
+       {"ward", "recovery", "blades", "keen"}, {"kills=Sunwell's Gift", "burn=Sunfire"}, {"aura=Phoenix Fire", "stand=The Sunwell Holds"},
+       "Anasterian's shield is the kingdom's."),
+}
 -- (their names live in the codex)
 T.x01 = {
   spec("x01a", nil, "area", {"barrage", "strikes", "blades", "reach"}, {"area", "abCd"}, {"keen", "tough", "escape", "regen"}, {"burn", "chill"}, {"storm", "aura"}),

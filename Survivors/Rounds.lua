@@ -112,6 +112,7 @@ function S.BossPhaseTick(R, dt)
   if S.BossTick then S.BossTick(R, e, dt) end
   if e.dead then
     R.boss, R.lava = nil, nil
+    R.bossKills = (R.bossKills or 0) + 1
     if R.round >= S.ROUNDS then
       R.won = true
       Event("won", R)

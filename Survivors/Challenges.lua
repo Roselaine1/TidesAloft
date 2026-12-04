@@ -42,6 +42,19 @@ local function wonAs(P, hero, n)
   for t = n, 6 do if w[t] then return 1 end end
   return 0
 end
+-- different heroes of one side with a win on tier n or higher
+local function sideWinners(P, race, n)
+  local c = 0
+  for hero, w in pairs(Wins(P)) do
+    local H = S.HEROES[hero]
+    if H and H.race == race and type(w) == "table" then
+      local ok = false
+      for t = n, 6 do if w[t] then ok = true end end
+      if ok then c = c + 1 end
+    end
+  end
+  return c
+end
 local function bestAny(P) local b = 0 for _, t in pairs(P.stats.bestTime) do b = max(b, t) end return b end
 
 -- {id, name, desc, unlock, goal, value(P)}
@@ -63,6 +76,19 @@ S.CHALLENGES = {
   {id = "twilights-hammer", name = "Twilight's Hammer", desc = "Slay 100,000 foes", unlock = "hero:chogall", goal = 100000, value = function(P) return P.stats.kills end},
   {id = "blade-of-the-horde", name = "Blade of the Horde", desc = "Win on Warlord", unlock = "hero:korgath", goal = 1, value = function(P) return wonTier(P, 4) end},
   {id = "black-dragon", name = "The Black Dragon", desc = "Win on Doom", unlock = "hero:deathwing", goal = 1, value = function(P) return wonTier(P, 6) end},
+  -- the rest of the Second War roster
+  {id = "warchief", name = "The Warchief", desc = "Win on Warlord as Grom Hellscream", unlock = "hero:orgrim", goal = 1, value = function(P) return wonAs(P, "grunt", 4) end},
+  {id = "shadow-council", name = "The Shadow Council", desc = "Win on Champion as Teron Gorefiend", unlock = "hero:guldan", goal = 1, value = function(P) return wonAs(P, "death-knight", 3) end},
+  {id = "bleeding-hollow", name = "Bleeding Hollow", desc = "Slay 30 round bosses", unlock = "hero:kilrogg", goal = 30, value = function(P) return P.stats.bosses or 0 end},
+  {id = "elder-shaman", name = "The Elder Shaman", desc = "Win on Nightmare", unlock = "hero:nerzhul", goal = 1, value = function(P) return wonTier(P, 5) end},
+  {id = "dragonmaw", name = "Dragonmaw", desc = "Slay the dragon 5 times", unlock = "hero:zuluhed", goal = 5, value = function(P) return P.stats.killsByKind.dragon or 0 end},
+  {id = "blackhands-sons", name = "Blackhand's Sons", desc = "Win on Veteran with 4 different Horde heroes", unlock = "hero:rendmaim", goal = 4, value = function(P) return sideWinners(P, "orc", 2) end},
+  {id = "stromgarde", name = "Stromgarde", desc = "Win on Veteran as Danath", unlock = "hero:thoras", goal = 1, value = function(P) return wonAs(P, "footman", 2) end},
+  {id = "kul-tiras", name = "Kul Tiras", desc = "Bring home 100,000 gold", unlock = "hero:daelin", goal = 100000, value = function(P) return P.stats.goldEarned end},
+  {id = "archmage", name = "The Archmage", desc = "Win with 6 different heroes", unlock = "hero:antonidas", goal = 6, value = function(P) return winners(P, 1) end},
+  {id = "ironforge", name = "Ironforge", desc = "Find 250 items", unlock = "hero:magni", goal = 250, value = function(P) return P.stats.itemsFound end},
+  {id = "silver-hand", name = "The Silver Hand", desc = "Win on Warlord as Uther", unlock = "hero:gavinrad", goal = 1, value = function(P) return wonAs(P, "uther", 4) end},
+  {id = "quelthalas", name = "Quel'Thalas", desc = "Win on Nightmare as Alleria", unlock = "hero:anasterian", goal = 1, value = function(P) return wonAs(P, "archer", 5) end},
 }
 
 function S.ChallengeProgress(P, c)
@@ -81,6 +107,7 @@ function S.RecordRun(P, R)
   st.kills = st.kills + (C.kills or 0)
   for k, n in pairs(C.killsByKind or {}) do st.killsByKind[k] = (st.killsByKind[k] or 0) + n end
   st.elites = st.elites + (C.elites or 0)
+  st.bosses = (st.bosses or 0) + (R.bossKills or 0)
   st.itemsFound = st.itemsFound + #(R.found or {})
   st.goldEarned = st.goldEarned + (R.bankedGold or 0)
   st.maxLevel = max(st.maxLevel, R.level or 0)
@@ -102,7 +129,7 @@ function S.ResetUnlocks(P)
   P.unlocks = {}
   P.chWins = {}
   local st = P.stats
-  for _, k in ipairs({"runs", "wins", "kills", "itemsFound", "goldEarned", "elites", "maxLevel"}) do st[k] = 0 end
+  for _, k in ipairs({"runs", "wins", "kills", "itemsFound", "goldEarned", "elites", "maxLevel", "bosses"}) do st[k] = 0 end
   st.killsByKind, st.bestTime = {}, {}
   if not S.Unlocked(P, "hero:" .. (P.hero or "")) then P.hero = "footman" end
 end

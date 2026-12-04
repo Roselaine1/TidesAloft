@@ -158,7 +158,7 @@ function S.RepairProfile(P)
   P.hero = S.HEROES[P.hero or ""] and P.hero or "footman"
   -- phase 3: career stats, unlocks and talents
   local st = type(P.stats) == "table" and P.stats or {}
-  for _, k in ipairs({"runs", "wins", "kills", "itemsFound", "goldEarned", "elites", "maxLevel"}) do
+  for _, k in ipairs({"runs", "wins", "kills", "itemsFound", "goldEarned", "elites", "maxLevel", "bosses"}) do
     st[k] = type(st[k]) == "number" and st[k] or 0
   end
   st.killsByKind = type(st.killsByKind) == "table" and st.killsByKind or {}

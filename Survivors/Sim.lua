@@ -125,6 +125,7 @@ function S.Recalc(R)
   S.ApplyStats(R)
   if S.HeroRecalc then S.HeroRecalc(R) end   -- hero passives that change with level, kills or movement
   if R.spec then S.SpecRecalc(R) end
+  if R.roster then S.RosterRecalc(R) end
   local tal = R.tal
   if tal then
     if tal.rage > 0 and h.hp < h.maxhp * 0.5 then R.dmgMul, R.cdMul = R.dmgMul * 1.4, R.cdMul * 0.75 end
@@ -171,6 +172,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   R.tal = tal
   R.critBase, R.critMul = 0.04 * tal.keen, 2 + 0.2 * tal.precision
   if S.SpecStart then S.SpecStart(R, P) end
+  if S.RosterStart then S.RosterStart(R) end
   R.noHeal = tal.noheal > 0
   R.xpBase = 1 + 0.04 * tal.study + 0.25 * tal.prodigy
   -- legendary item effects worn into the run
@@ -299,6 +301,7 @@ local function DropPickup(R, x, y, kind, value)
   P[#P + 1] = {x = x, y = y, kind = kind, value = value, fly = false}
 end
 
+S.DropPickup = function(R, x, y, kind, value) return DropPickup(R, x, y, kind, value) end
 local function AddFx(R, fx)
   local F = R.fx
   if #F >= 64 then
@@ -347,6 +350,7 @@ function S.Hurt(R, e, dmg, src)
   end
   src = src or R.src or "other"
   if R.spec then dmg = S.SpecHurt(R, e, dmg, src, crit) end
+  if R.roster then dmg = S.RosterHurt(R, e, dmg, src) end
   if S.ArsenalHit then dmg = S.ArsenalHit(R, e, dmg) end
   -- the meter: only the health it takes counts (an overkill doesn't pad it). Kept inline: this runs every hit.
   local M = R.meter
@@ -403,6 +407,7 @@ function S.Hurt(R, e, dmg, src)
     end
     if S.HeroKill then S.HeroKill(R, e) end
     if R.spec then S.SpecKill(R, e) end
+    if R.roster then S.RosterKill(R, e) end
     if S.ArsenalKill then S.ArsenalKill(R, e) end
     if S.OnKill then S.OnKill(R, e) end
     if S.EventKill then S.EventKill(R, e) end
@@ -419,6 +424,7 @@ function S.HurtHero(R, dmg, src)
   if R.H.passive == "aspect" then dmg = dmg * 0.85 end   -- Deathwing's hide
   if S.KitHeroHurt then dmg = S.KitHeroHurt(R, dmg) end
   if R.spec then dmg = S.SpecHeroHurt(R, dmg) end
+  if R.roster then dmg = S.RosterHeroHurt(R, dmg); if dmg <= 0 then return end end
   if R.versTaken and R.versTaken > 0 then dmg = dmg * (1 - R.versTaken) end
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
@@ -449,7 +455,23 @@ local function Explode(R, s)
 end
 
 local function UpdateShot(R, s, dt)
+  if s.foe and R.foeTime then dt = dt * R.foeTime end
   s.age = s.age + dt
+  if s.onTick and s.onTick(R, s, dt) == false then return false end
+  if s.back then   -- a boomerang: out to its range, then home to the hero, hitting again on the way back
+    if not s.returning and s.age >= s.back then
+      s.returning, s.hit = true, {}
+    end
+    if s.returning then
+      local h = R.hero
+      local dx, dy = h.x - s.x, h.y - s.y
+      local d = sqrt(dx * dx + dy * dy)
+      local sp = sqrt(s.vx * s.vx + s.vy * s.vy)
+      if d < 0.5 then return false end
+      s.vx, s.vy = dx / d * sp, dy / d * sp
+      s.life = max(s.life, 1)
+    end
+  end
   if s.home and not s.home.dead then
     local dx, dy = s.home.x - s.x, s.home.y - s.y
     local d = sqrt(dx * dx + dy * dy)
@@ -489,7 +511,9 @@ local function UpdateShot(R, s, dt)
     local h = R.hero
     local dx, dy = h.x - s.x, h.y - s.y
     if dx * dx + dy * dy < (s.radius + 0.35) ^ 2 then
+      R.attacker = s.fromEnt
       S.HurtHero(R, s.heroDmg or max(1, floor(WCDamage(s.basic, s.pierceDmg, h.armor) * 0.6 + 0.5)), s.from)
+      R.attacker = nil
       return false
     end
     return true
@@ -561,6 +585,7 @@ end
 -- marked blasts: a circle fills on the ground, then it goes off
 ---------------------------------------------------------------------------
 function S.Danger(R, x, y, r, delay, heroDmg, foeDmg, kind)
+  if R.roster and (heroDmg or 0) > 0 and S.RosterWarn then delay = S.RosterWarn(R, delay) end
   local d = {x = Clamp(x), y = Clamp(y), r = r, t = 0, delay = delay, heroDmg = heroDmg or 0, foeDmg = foeDmg or 0, kind = kind, src = R.src or ("env:" .. (kind or "blast"))}
   R.dangers[#R.dangers + 1] = d
   return d
@@ -580,6 +605,7 @@ local function Blast(R, d)
 end
 
 local function UpdateDangers(R, dt)
+  if R.foeTime then dt = dt * R.foeTime end
   local D = R.dangers
   local i = 1
   while i <= #D do
@@ -655,7 +681,8 @@ end
 
 function S.Dash(R, dx, dy)
   if R.over or R.paused or (R.dashCD or 0) > 0 then return false end
-  R.dashCD = S.DASH.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0)) * (R.dashMul or 1)
+  local legs = R.H.passive == "sealegs"   -- Daelin: further and sooner
+  R.dashCD = S.DASH.cd * (1 - 0.08 * (R.tal and R.tal.escape or 0)) * (R.dashMul or 1) * (legs and 0.7 or 1)
   local step
   local cut = R.spec and R.spec.fx.dash
   if cut and cut > 0 then   -- the dash fork: cut through what you pass
@@ -666,7 +693,7 @@ function S.Dash(R, dx, dy)
       S.ForNear(R2, h.x, h.y, 1.0, function(e) if not hit[e] then hit[e] = true; S.Hurt(R2, e, d, "spec:dash") end end)
     end
   end
-  return S.DashMove(R, dx, dy, S.DASH.dist, S.DASH.time, S.DASH.safe, step)
+  return S.DashMove(R, dx, dy, S.DASH.dist * (legs and 1.5 or 1), S.DASH.time * (legs and 1.2 or 1), S.DASH.safe, step)
 end
 
 ---------------------------------------------------------------------------
@@ -829,6 +856,7 @@ end
 
 local SEP, SEP2 = 0.8, 0.64
 local function MoveEnemies(R, dt)
+  if R.foeTime then dt = dt * R.foeTime end
   local h = R.hero
   local hx, hy = h.x, h.y
   local ents = R.ents
@@ -911,14 +939,16 @@ local function MoveEnemies(R, dt)
         e.hitCD = max(1.0, e.atkLen)
         e.atkT = 0
         local before = h.hp
+        R.attacker = e
         S.HurtHero(R, WCDamage(e.u.dmg, e.u.pierce, h.armor), e.kind)
+        R.attacker = nil
         if R.tal and R.tal.thorns > 0 and h.hp < before then S.Hurt(R, e, 6 * R.tal.thorns, "tal:thorns") end
       elseif e.ranged and d < e.range + 0.5 then
         e.hitCD = max(2.6, e.atkLen) + random() * 1.0   -- ranged foes harass; they don't out-damage the crowd
         e.atkT = 0
         local sp = 5   -- slow enough to sidestep
         S.Shot(R, {x = e.x, y = e.y, vx = dx / d * sp, vy = dy / d * sp, foe = true, life = e.range / sp + 0.4,
-                   basic = e.u.dmg, pierceDmg = e.u.pierce, missile = e.u.missile, radius = 0.25, from = e.kind})
+                   basic = e.u.dmg, pierceDmg = e.u.pierce, missile = e.u.missile, radius = 0.25, from = e.kind, fromEnt = e})
       end
     end
   end
@@ -1074,6 +1104,7 @@ local function UpdatePickups(R, dt)
       if p.kind == "xp" then S.GainXP(R, p.value)
       elseif p.kind == "magnet" then S.Vacuum(R)
       elseif p.kind == "chest" then S.OpenChest(R, p.value)
+      elseif p.kind == "blood" then S.Heal(R, p.value)
       else AddGold(R, floor(p.value * (R.goldMul or 1) + 0.5)) end
     else
       i = i + 1
@@ -1108,6 +1139,7 @@ local function UpdateSkills(R, dt)
         local ok = sk.fire(R, lv)
         R.src = nil
         cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul * ((sk.spell and R.H.passive == "twoheads") and 0.8 or 1)
+        if R.roster and ok ~= false then S.RosterCast(R, id, lv) end
         if R.spec and ok ~= false then
           if id == R.H.skill then cds[id] = cds[id] * (R.skillCdMul or 1) end
           S.SpecCast(R, id, lv)

@@ -121,8 +121,20 @@ If the mouse pointer turns into a black square over the window, your client didn
 | Cho'gall (Ogre Mage) | Runes | Two Heads: spells come back 20% sooner | Bloodlust: faster attacks and movement |
 | Korgath Bladefist (Blademaster) | Whirlwind | Bladefist: +15% crit chance | Bladestorm: three seconds of spinning steel |
 | Deathwing (Black Dragon) | Dragon Breath | Aspect of Death: 15% less damage, flies over cursed ground | Cataclysm: fire all around you |
+| Orgrim Doomhammer (Warchief) | Doomhammer: flies to a foe and comes back, hitting both ways | Doomhammer's Weight: hits stagger | Doom Strike: a huge throw to the edge and back, dragging foes |
+| Gul'dan (Warlock) | Fel Beam: grows stronger the longer it holds one foe | Fel Corruption: beam kills explode | Summon Daemon |
+| Kilrogg Deadeye (Bleeding Hollow) | Bloodseeker: cleavers that make foes bleed; bleeding foes drop healing blood | Foresight: more time to dodge, a sidestep every 10 s | Vision: foes slow down for 3 s |
+| Ner'zhul (Elder Shaman) | Spirit Chains: tether foes and drag them together | Curse of the Shadow Council: stacking curses that spread | Shadow Council: three shades strike with your weapon |
+| Zuluhed the Whacked (Dragonmaw) | Dragon Whelps that dive on foes | Dragonmaw Brood: whelps grow into drakes | Dragonmaw Net: hold foes still in a cone |
+| Rend and Maim (Blackhand's Sons) | Blackrock Spears in a cross, from both brothers | Blackhand's Sons: your brother fights beside you and draws foes | Swap: trade places with your brother |
+| Thoras Trollbane (King of Stromgarde) | Snares: bear traps in the foes' path | Trollbane: the first hit on each foe is triple | Pit: small foes fall in, big ones are stuck |
+| Daelin Proudmoore (Lord Admiral) | Cannonade: shots land on marked spots a moment later | Sea Legs: a longer, quicker dash | Broadside: a warship sails past where you aim, firing at everything (grows with your main stat) |
+| Antonidas (Archmage of Dalaran) | Arcane Orb: a slow orb that zaps foes near it | Archmage: spells grow with every different skill you have | Mass Teleport: foes nearby are flung far away |
+| Magni Bronzebeard (King of Ironforge) | Anvils: they land and stay as rocks the horde must go around | Ironforge Smith: your gear counts for 10% more | Avatar: grow into stone and fling what you walk into |
+| Gavinrad the Dire (Silver Hand) | Retribution: holy bolts at whoever hit you lately | Dire Resolve: damage taken bursts as a holy blast | Judgement: light falls on every elite and boss near you |
+| Anasterian Sunstrider (King of Quel'Thalas) | Felo'melorn: lunge through the nearest foe | Mana Shield: soaks damage, recharges when unhurt | Ward of Quel'Thalas: a dome nothing can enter for 4 s |
 
-The heroes tab splits them into **Alliance** and **Horde**. Everyone but Danath and Grom is unlocked by a challenge, and the later ones take many runs: win as Danath or Grom, win Veteran, Champion, Warlord and Doom, win with five heroes, reach level 40 and 60, slay 25,000 and 100,000 foes.
+The heroes tab splits them into **Alliance** and **Horde**, 13 a side, eight to a page (**Next >** for the rest). Everyone but Danath and Grom is unlocked by a challenge, and the later ones take many runs: win as Danath or Grom, win Veteran, Champion, Warlord and Doom, win with five heroes, reach level 40 and 60, slay 25,000 and 100,000 foes, and for the newest twelve: win Warlord as Grom, Champion as Teron, Warlord as Uther and Nightmare as Alleria, win Veteran as Danath, win Nightmare, slay 30 round bosses, slay the dragon 5 times, win Veteran with 4 Horde heroes, win with 6 heroes, find 250 items, bring home 100,000 gold. Every hero's weapon, passive and Space do something no other hero's does.
 
 Abilities aim where you're walking with the keys, or at the mouse cursor. Hover over any skill, passive or your Space readout during a run, any item on the results screen, or any item in town, to see what it does.
 

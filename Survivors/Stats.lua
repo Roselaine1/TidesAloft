@@ -26,9 +26,10 @@ local UTILITY = {"magnet", "regen", "area", "proj", "gold", "xp", "armor", "hpMu
 
 -- a gear or talent table into the totals: ratings as they are; older fractional keys
 -- (cdr 0.05, crit 0.03, speed 0.04, dmg 0.1, hp 15) count as the same thing in ratings
-local function AddSource(T, src)
+local function AddSource(T, src, mul)
   for k, v in pairs(src or {}) do
     if type(v) == "number" then
+      v = v * (mul or 1)
       if k == "dmg" then T.dmgPct = T.dmgPct + v
       elseif k == "cdr" then T.haste = T.haste + v * 1000
       elseif k == "hp" then T.sta = T.sta + v
@@ -68,6 +69,7 @@ function S.StatTotals(R)
   R.statT = R.statT or {}
   local T, main = S.StatTotalsFor(R.H, R.level, R.passives, R.gear, R.talGear, R.statT)
   if R.boonGear then S.AddStatSource(T, R.boonGear) end
+  if R.H.passive == "smith" and R.gear then S.AddStatSource(T, R.gear, 0.1) end   -- Magni: his gear counts for 10% more
   return T, main
 end
 

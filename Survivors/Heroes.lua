@@ -27,6 +27,7 @@ function S.HeroTick(R, dt)
   local h, p = R.hero, R.H.passive
   if S.KitTick then S.KitTick(R, dt) end
   if R.spec then S.SpecTick(R, dt) end
+  if R.roster then S.RosterTick(R, dt) end
   if R.abilityCD and R.abilityCD > 0 then R.abilityCD = max(0, R.abilityCD - dt) end
   if R.berserkT then R.berserkT = R.berserkT - dt; if R.berserkT <= 0 then R.berserkT = nil end end
   if p == "bloodlust" and R.lust then
@@ -59,9 +60,12 @@ function S.HeroTick(R, dt)
   for i = #A, 1, -1 do
     local a = A[i]
     a.life = a.life - dt
-    if a.life <= 0 then
+    if a.script and a.life > 0 then
+      a.script(R, a, dt)
+    elseif a.life <= 0 then
       table.remove(A, i)
       if R.spec then S.SpecAllyGone(R, a) end
+      if R.brother == a then R.brotherT = 10 end
     else
       local t = S.Nearest(R, a.x, a.y, 9)
       a.moving = false

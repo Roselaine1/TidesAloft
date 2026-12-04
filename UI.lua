@@ -5427,6 +5427,36 @@ local function DrawProps(R, heroC)
       end
     end
   end
+  -- the Second War roster's pieces on the ground
+  for _, tr in ipairs(R.traps or {}) do Pool(tr.x, tr.y, 0.4, {0.55, 0.5, 0.42}, 0.6); DrawMissile("missile-catapult-rock", tr.x, tr.y, 0, 1, 0) end
+  if R.pit then Pool(R.pit.x, R.pit.y, R.pit.r, {0.08, 0.06, 0.04}, 0.75) end
+  for _, k in ipairs(R.rocks or {}) do
+    n = n + 1
+    DrawEnt(Prop(n, "unit-runestone", k.x, k.y, 0.55, {0.55, 0.5, 0.45}, 1), heroC)
+  end
+  if R.ward then Pool(R.ward.x, R.ward.y, R.ward.r, {1, 0.85, 0.4}, 0.22) end
+  if R.mshieldMax and (R.mshield or 0) > 0 then Pool(R.hero.x, R.hero.y, 0.8, {0.45, 0.6, 1}, 0.25 * R.mshield / R.mshieldMax) end
+  for _, C in ipairs(R.chains or {}) do
+    local prev = R.hero
+    for _, e in ipairs(C.foes) do
+      if not e.dead then
+        local dx, dy = e.x - prev.x, e.y - prev.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        for k = 1, math.floor(d) do DrawMissile("missile-touch-of-death", prev.x + dx * k / d, prev.y + dy * k / d, dx, dy, R.t + k) end
+        prev = e
+      end
+    end
+  end
+  if R.shadesT then
+    local h = R.hero
+    for k = 0, 2 do
+      local a = R.t * 0.8 + k * 2 * math.pi / 3
+      n = n + 1
+      local p = Prop(n, R.H.unit, h.x + math.cos(a) * 2, h.y + math.sin(a) * 2, 1, {0.55, 0.4, 0.9}, 0.5)
+      p.dir, p.moving, p.animT = h.dir, h.moving, h.animT
+      DrawEnt(p, heroC)
+    end
+  end
   local T = R.totems
   if T and #T > 0 then
     local tint = TOTEM_TINT[R.element or "fire"]
@@ -5533,6 +5563,8 @@ local function DrawWorld(R)
         if t.path ~= PICKUPS then t:SetTexture(PICKUPS, nil, nil, "NEAREST"); t.path = PICKUPS end
         t:SetTexCoord(cell * 0.125, (cell + 1) * 0.125, 0, 1); t:SetSize(32, 32); t.cell = cell
       end
+      local red = p.kind == "blood"   -- Kilrogg's blood: a red orb
+      if t.red ~= red then t.red = red; if red then t:SetVertexColor(1, 0.25, 0.2) else t:SetVertexColor(1, 1, 1) end end
       Place(t, px, py + ((cell == 0 or cell == 5) and 0 or sin(now * 4 + i) * (cell == 4 and 3 or 2)))
     end
   end
@@ -6567,10 +6599,17 @@ RefreshExtra = function(p)
   y = y + math.max(15, town.talentPoints:Height()) + 6
   town.talentNote:SetPoint("TOPLEFT", info, "TOPLEFT", 400, -y)
   -- heroes
-  town.heroFaction = town.heroFaction or (S.HEROES[p.hero] and S.HEROES[p.hero].race) or "human"
+  if not town.heroFaction then
+    town.heroFaction = (S.HEROES[p.hero] and S.HEROES[p.hero].race) or "human"
+    town.heroPage = town.heroes[p.hero] and town.heroes[p.hero].page or 1
+  end
   for f, b in pairs(town.factionBtns or {}) do b:SetDisabled(f == town.heroFaction) end
+  local pages = 1
+  for _, c in pairs(town.heroes) do if c.faction == town.heroFaction then pages = math.max(pages, c.page) end end
+  town.heroPage = math.max(1, math.min(town.heroPage or 1, pages))
+  if town.heroPrev then town.heroPrev:SetDisabled(town.heroPage <= 1); town.heroNext:SetDisabled(town.heroPage >= pages) end
   for id, c in pairs(town.heroes) do
-    if c.faction == town.heroFaction then c:Show() else c:Hide() end
+    if c.faction == town.heroFaction and c.page == town.heroPage then c:Show() else c:Hide() end
     local locked = not S.Unlocked(p, "hero:" .. id)
     c.locked = locked
     c.bg.dim = locked and 0.35 or (id == p.hero and 1 or 0.7); c.bg:Skin()
@@ -6694,8 +6733,9 @@ BuildPhase3 = function(st, Panel, Btn)
     local H = S.HEROES[id]
     nth[H.race] = nth[H.race] + 1
     local i = nth[H.race]
-    local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+    local col, row = (i - 1) % 4, math.floor(((i - 1) % 8) / 4)   -- eight to a page
     local c = CreateFrame("Button", nil, hp)
+    c.page = math.floor((i - 1) / 8) + 1
     c:SetPoint("TOPLEFT", hp, "TOPLEFT", 12 + col * 156, -(40 + row * 178))
     c:SetSize(148, 172)
     c.bg = Panel(c, 0, 0, 148, 172, true, 0.7)
@@ -6718,9 +6758,10 @@ BuildPhase3 = function(st, Panel, Btn)
     local y = math.max(54, ny + 16)
     for _, l in ipairs(lines) do
       local a = NewText(c.bg, "small"); a:SetWrap(134, "LEFT"); a:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -y); a:SetText(l[1])
-      local b = NewText(c.bg, "small"); b:SetWrap(134, "LEFT"); b:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -(y + 9)); b:SetText(l[2])
+      local ah = math.max(9, a:Height())   -- (a long name takes two lines)
+      local b = NewText(c.bg, "small"); b:SetWrap(134, "LEFT"); b:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -(y + ah)); b:SetText(l[2])
       b:SetColors({0.8, 0.8, 0.8})
-      y = y + 9 + math.max(9, b:Height()) + 4
+      y = y + ah + math.max(9, b:Height()) + 4
     end
     local function click()
       local p = P()
@@ -6738,14 +6779,18 @@ BuildPhase3 = function(st, Panel, Btn)
     c:SetScript("OnClick", click); c.fn = click
     town.heroes[id] = c
   end
-  -- Alliance and Horde: seven heroes each
+  -- Alliance and Horde, eight heroes to a page
   town.factionBtns = {}
   for k, f in ipairs({{"human", "~!Alliance", "A"}, {"orc", "~!Horde", "O"}}) do
-    local b = Btn(hp, "thin-small", f[2], function() town.heroFaction = f[1]; Refresh() end, f[3])
+    local b = Btn(hp, "thin-small", f[2], function() town.heroFaction = f[1]; town.heroPage = 1; Refresh() end, f[3])
     b:SetPoint("TOPLEFT", hp, "TOPLEFT", 12 + (k - 1) * 88, -402)
     town.factionBtns[f[1]] = b
   end
-  town.heroNote = NewText(hp, "game"); town.heroNote:SetWrap(440, "CENTER"); town.heroNote:SetPoint("TOPLEFT", hp, "TOPLEFT", 188, -404)
+  town.heroNote = NewText(hp, "game"); town.heroNote:SetWrap(270, "CENTER"); town.heroNote:SetPoint("TOPLEFT", hp, "TOPLEFT", 186, -398)
+  town.heroPrev = Btn(hp, "thin-small", "~!< Prev", function() town.heroPage = math.max(1, (town.heroPage or 1) - 1); Refresh() end, "<")
+  town.heroPrev:SetPoint("TOPLEFT", hp, "TOPLEFT", 464, -402)
+  town.heroNext = Btn(hp, "thin-small", "Ne~!xt >", function() town.heroPage = (town.heroPage or 1) + 1; Refresh() end, ">")
+  town.heroNext:SetPoint("TOPLEFT", hp, "TOPLEFT", 548, -402)
   town.heroNote:SetText("Pick a hero. Each plays differently.")
 
   -- found heroes: a card each, with how they were found
@@ -7072,7 +7117,7 @@ function ns.BuildTown()
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, talentSlots = town.talentSlots, specBoxes = town.specBoxes, specMastery = town.specMastery, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
             challengeRows = town.challengeRows, heroNote = town.heroNote, stats = town.stats, tipLines = town.tipLines, secrets = town.secrets, heroName = town.heroName,
-            resetUnlocks = town.resetUnlocks, profileBtn = town.profileBtn, wipeBtn = town.wipeBtn, factionBtns = town.factionBtns, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
+            resetUnlocks = town.resetUnlocks, profileBtn = town.profileBtn, wipeBtn = town.wipeBtn, factionBtns = town.factionBtns, heroPrev = town.heroPrev, heroNext = town.heroNext, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end
 
