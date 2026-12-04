@@ -27,6 +27,7 @@ Survivors\Profile.lua
 Survivors\Challenges.lua
 Survivors\Talents.lua
 Survivors\Tiers.lua
+Survivors\Stats.lua
 Survivors\Sim.lua
 Survivors\Skills.lua
 Survivors\Heroes.lua

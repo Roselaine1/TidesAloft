@@ -3650,7 +3650,14 @@ end)
 SLASH_TIDESALOFT1 = "/tides"
 SlashCmdList.TIDESALOFT = function(msg)
   msg = (msg or ""):lower()
-  if msg == "auto" then
+  if msg == "survrestore" then
+    -- the Survivors profile from before the fresh start, back in place for an older version
+    if ns.SURV and ns.SURV.RestoreArchive and ns.SURV.RestoreArchive() then
+      Print("Survivors: your old profile is back. Roll the addon back to version 1.1.43 in GitHub Desktop, then /reload.")
+    else
+      Print("Survivors: there's no old profile to restore.")
+    end
+  elseif msg == "auto" then
     DB().auto = not DB().auto
     Print("Open on flights: " .. (DB().auto and "ON" or "OFF"))
   elseif msg == "reset" then
@@ -4895,8 +4902,15 @@ local function BuildScreens()
   BuildMeter(scr.stage)
   BuildLevelUp(scr.stage)
   BuildTip(scr.stage)
-  pause = Overlay(scr.stage, 340, 200)
+  pause = Overlay(scr.stage, 340, 330)
   pause.title:SetText("Paused")
+  -- the hero's stats as they stand
+  pause.stats = {}
+  for i = 1, 10 do
+    local col, row = (i - 1) % 2, floor((i - 1) / 2)
+    pause.stats[i] = {Label(pause.panel, "small", 18 + col * 160, 196 + row * 16, ""), Label(pause.panel, "small", 86 + col * 160, 196 + row * 16, "")}
+    pause.stats[i][2]:SetColors({0.97, 0.89, 0.13})
+  end
   pause.sliders = {}
   local fx, mus = ns.VolumeOptions()
   for i, o in ipairs({fx, mus}) do
@@ -5857,6 +5871,11 @@ function S.TogglePause(on)
   S.SetMenuPause(R, on)
   if on then
     for _, sl in ipairs(pause.sliders) do sl:Refresh() end
+    if S.RunSheet then
+      for i, row in ipairs(S.RunSheet(R)) do
+        if pause.stats[i] then pause.stats[i][1]:SetText(row[1]); pause.stats[i][2]:SetText(row[2]) end
+      end
+    end
     pause:Show()
   else pause:Hide() end
 end
@@ -6157,7 +6176,12 @@ local function Refresh()
     town.mask:SetVertexColor(c[1], c[2], c[3])
     if H.tint then town.unit:SetVertexColor(H.tint[1], H.tint[2], H.tint[3]) else town.unit:SetVertexColor(1, 1, 1) end
   end
-  for i, row in ipairs(HeroStats(p)) do town.stats[i][1]:SetText(row[1]); town.stats[i][2]:SetText(row[2]) end
+  for i, row in ipairs(S.StatSheet(p, p.hero)) do
+    if town.stats[i] then
+      town.stats[i][1]:SetText(row[1])
+      town.stats[i][2]:SetText(row[4] and (row[2] .. " (" .. row[4] .. ")") or row[2])
+    end
+  end
   -- slots
   for _, key in ipairs(S.SLOTS) do
     local b, it = town.slots[key], p.equipped[key]
@@ -6176,7 +6200,7 @@ local function Refresh()
   local it = SelectedItem(p)
   local cur = Shown()
   if it then
-    local name, lines, color = I.Describe(it)
+    local name, lines, color = I.Describe(it, S.MainOf(S.HEROES[p.hero]))
     U.SetSlot(town.tipIcon, I.BASES[it.k].icon); town.tipIcon:SetBorder(it.r > 1 and color or nil)
     town.tipName:SetColors(color); town.tipName:SetText(name)
     -- the rarity sits under the name beside the icon; the stats run below
@@ -6215,7 +6239,7 @@ local function Refresh()
   for i, card in ipairs(town.cards) do
     local s = p.shop[i]
     if s then
-      local name, lines, color = I.Describe(s)
+      local name, lines, color = I.Describe(s, S.MainOf(S.HEROES[p.hero]))
       U.SetSlot(card.slot, I.BASES[s.k].icon); card.slot:SetBorder(s.r > 1 and color or nil)
       card.name:SetColors(color); card.name:SetText(name)
       local list, y = KindBesideIcon(card.bg, card.name, card.kind, lines, 64)
@@ -6600,9 +6624,9 @@ function ns.BuildTown()
     town.slots[key] = b
   end
   town.stats = {}
-  for i = 1, 9 do
+  for i = 1, 14 do
     local col, row = (i - 1) % 2, floor((i - 1) / 2)
-    town.stats[i] = {Label(doll, "small", 12 + col * 120, 252 + row * 18, ""), Label(doll, "game", 76 + col * 120, 250 + row * 18, "")}
+    town.stats[i] = {Label(doll, "small", 12 + col * 120, 246 + row * 16, ""), Label(doll, "small", 66 + col * 120, 246 + row * 16, "")}
     town.stats[i][2]:SetColors(YELLOW)
   end
   local sp = Panel(eq, 272, 40, 356, 226)
@@ -6727,7 +6751,7 @@ function ns.BuildTown()
             equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
-            challengeRows = town.challengeRows, heroNote = town.heroNote, secrets = town.secrets, heroName = town.heroName,
+            challengeRows = town.challengeRows, heroNote = town.heroNote, stats = town.stats, tipLines = town.tipLines, secrets = town.secrets, heroName = town.heroName,
             resetUnlocks = town.resetUnlocks, factionBtns = town.factionBtns, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end

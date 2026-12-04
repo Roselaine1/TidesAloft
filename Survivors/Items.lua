@@ -20,25 +20,43 @@ function I.NewRng(seed)
   end
 end
 
--- gear stat keys: dmg, armor, hp, speed, cdr, magnet, regen, area, proj, gold
+-- bases: weapons, armor and helms carry a main stat (ms); trinkets and relics carry their own stat
+-- (rating = from the budget; otherwise a fixed utility value times the rarity)
 I.BASES = {
-  sword     = {slot = "weapon",  name = "Footman's Blade",   icon = "icon-sword1",         stat = "dmg",    base = 0.08},
-  axe       = {slot = "weapon",  name = "Battle Axe",        icon = "icon-battle-axe1",    stat = "dmg",    base = 0.10},
-  bow       = {slot = "weapon",  name = "Elven Longbow",     icon = "icon-longbow",        stat = "dmg",    base = 0.07},
-  plate     = {slot = "armor",   name = "Iron Plate",        icon = "icon-human-shield1",  stat = "armor",  base = 2},
-  mail      = {slot = "armor",   name = "Orcish Mail",       icon = "icon-orc-shield1",    stat = "armor",  base = 2},
-  helm      = {slot = "helm",    name = "Helm of Lordaeron", icon = "icon-human-shield2",  stat = "hp",     base = 15},
-  horned    = {slot = "helm",    name = "Horned Helm",       icon = "icon-orc-shield2",    stat = "hp",     base = 15},
+  sword     = {slot = "weapon",  name = "Footman's Blade",   icon = "icon-sword1",         ms = "str"},
+  axe       = {slot = "weapon",  name = "Battle Axe",        icon = "icon-battle-axe1",    ms = "str"},
+  bow       = {slot = "weapon",  name = "Elven Longbow",     icon = "icon-longbow",        ms = "agi"},
+  staff     = {slot = "weapon",  name = "Kirin Tor Staff",   icon = "icon-white-mage",     ms = "int"},
+  plate     = {slot = "armor",   name = "Iron Plate",        icon = "icon-human-shield1",  ms = "str"},
+  mail      = {slot = "armor",   name = "Orcish Mail",       icon = "icon-orc-shield1",    ms = "agi"},
+  cloak     = {slot = "armor",   name = "Ranger's Cloak",    icon = "icon-ranger",         ms = "agi"},
+  robe      = {slot = "armor",   name = "Runed Robe",        icon = "icon-mage",           ms = "int"},
+  helm      = {slot = "helm",    name = "Helm of Lordaeron", icon = "icon-human-shield2",  ms = "str"},
+  horned    = {slot = "helm",    name = "Horned Helm",       icon = "icon-orc-shield2",    ms = "str"},
+  cap       = {slot = "helm",    name = "Scout's Cap",       icon = "icon-ranger-scouting", ms = "agi"},
+  hood      = {slot = "helm",    name = "Necrolyte Hood",    icon = "icon-death-knight",   ms = "int"},
   eye       = {slot = "trinket", name = "Eye of Kilrogg",    icon = "icon-eye-of-kilrogg", stat = "magnet", base = 0.75},
-  vision    = {slot = "trinket", name = "Holy Vision Charm", icon = "icon-holy-vision",    stat = "speed",  base = 0.05},
+  vision    = {slot = "trinket", name = "Holy Vision Charm", icon = "icon-holy-vision",    stat = "speed",  rating = true},
   token     = {slot = "trinket", name = "Gold Mine Token",   icon = "icon-gold-mine",      stat = "gold",   base = 0.10},
-  runestone = {slot = "relic",   name = "Runestone",         icon = "icon-runes",          stat = "cdr",    base = 0.05},
+  runestone = {slot = "relic",   name = "Runestone",         icon = "icon-runes",          stat = "haste",  rating = true},
   skull     = {slot = "relic",   name = "Skull of Gul'dan",  icon = "icon-death-coil",     stat = "area",   base = 0.08},
   -- unlocked by challenges
-  hammer    = {slot = "weapon",  name = "Dwarven Hammer",    icon = "icon-battle-axe2",    stat = "dmg",    base = 0.12, locked = true},
-  gyro      = {slot = "trinket", name = "Gnomish Gyrocopter Charm", icon = "icon-gnomish-flying-machine", stat = "speed", base = 0.08, locked = true},
+  hammer    = {slot = "weapon",  name = "Dwarven Hammer",    icon = "icon-battle-axe2",    ms = "str", locked = true},
+  gyro      = {slot = "trinket", name = "Gnomish Gyrocopter Charm", icon = "icon-gnomish-flying-machine", stat = "speed", rating = true, locked = true},
 }
-I.BASE_ORDER = {"sword", "axe", "bow", "plate", "mail", "helm", "horned", "eye", "vision", "token", "runestone", "skull", "hammer", "gyro"}
+I.BASE_ORDER = {"sword", "axe", "bow", "staff", "plate", "mail", "cloak", "robe", "helm", "horned", "cap", "hood",
+                "eye", "vision", "token", "runestone", "skull", "hammer", "gyro"}
+I.MAIN_NAMES = {str = "Strength", agi = "Agility", int = "Intellect"}
+-- the stat budget: item level x rarity x slot x K; main 40%, Stamina 30%, the rest to the affixes
+I.SLOT_WEIGHT = {weapon = 1, armor = 1, helm = 0.8, trinket = 0.6, relic = 0.6}
+I.BUDGET_K = 4
+I.SHARE = {main = 0.4, sta = 0.3}
+-- item level: where it dropped (tier), how rare, and the round
+I.ILVL_TIER = {10, 20, 30, 40, 50, 60}
+I.ILVL_RARITY = {0, 2, 4, 6, 8}
+function I.ItemLevel(tier, rarity, round)
+  return (I.ILVL_TIER[tier or 1] or 10) + (I.ILVL_RARITY[rarity or 1] or 0) + (round or 0)
+end
 
 I.RARITY = {
   {name = "Common",   color = {1, 1, 1},          affixes = 0, price = 40,  mult = 1},
@@ -50,20 +68,21 @@ I.RARITY = {
 
 -- step: values are rolled in these steps; minRarity: the affix only rolls from that rarity up
 I.AFFIX = {
-  dmg    = {stat = "dmg",    min = 0.03, max = 0.08, step = 0.01},
-  armor  = {stat = "armor",  min = 1,    max = 3,    step = 1},
-  hp     = {stat = "hp",     min = 8,    max = 20,   step = 1},
-  speed  = {stat = "speed",  min = 0.03, max = 0.07, step = 0.01},
-  cdr    = {stat = "cdr",    min = 0.03, max = 0.07, step = 0.01},
-  magnet = {stat = "magnet", min = 0.3,  max = 0.8,  step = 0.1},
-  regen  = {stat = "regen",  min = 0.2,  max = 0.6,  step = 0.1},
-  area   = {stat = "area",   min = 0.04, max = 0.10, step = 0.01},
-  proj   = {stat = "proj",   min = 1,    max = 1,    step = 1, minRarity = 4},
-  gold   = {stat = "gold",   min = 0.05, max = 0.15, step = 0.01},
-  crit   = {stat = "crit",   min = 0.02, max = 0.05, step = 0.01},
-  xp     = {stat = "xp",     min = 0.04, max = 0.10, step = 0.01},
+  crit    = {stat = "crit", rating = true},
+  haste   = {stat = "haste", rating = true},
+  mastery = {stat = "mastery", rating = true},
+  vers    = {stat = "vers", rating = true},
+  speed   = {stat = "speed", rating = true},
+  leech   = {stat = "leech", rating = true},
+  avoid   = {stat = "avoid", rating = true},
+  magnet  = {stat = "magnet", min = 0.3,  max = 0.8,  step = 0.1},
+  regen   = {stat = "regen",  min = 0.2,  max = 0.6,  step = 0.1},
+  area    = {stat = "area",   min = 0.04, max = 0.10, step = 0.01},
+  proj    = {stat = "proj",   min = 1,    max = 1,    step = 1, minRarity = 4},
+  gold    = {stat = "gold",   min = 0.05, max = 0.15, step = 0.01},
+  xp      = {stat = "xp",     min = 0.04, max = 0.10, step = 0.01},
 }
-I.AFFIX_ORDER = {"dmg", "armor", "hp", "speed", "cdr", "magnet", "regen", "area", "proj", "gold", "crit", "xp"}
+I.AFFIX_ORDER = {"crit", "haste", "mastery", "vers", "speed", "leech", "avoid", "magnet", "regen", "area", "proj", "gold", "xp"}
 
 -- legendary effects: every Legendary item carries one, for its slot (Arsenal.lua makes them work)
 I.UNIQUES = {
@@ -80,13 +99,17 @@ I.UNIQUE_ORDER = {"doomhammer", "alleria", "flamecloak", "unholy", "gyro", "char
 
 -- how each stat reads in a tooltip
 local FMT = {
-  dmg = "+%d%% damage", armor = "+%d armor", hp = "+%d max health", speed = "+%d%% move speed",
-  cdr = "-%d%% cooldowns", magnet = "+%.1f pickup range", regen = "+%.1f health per second",
-  area = "+%d%% area", proj = "+%d projectile", gold = "+%d%% gold found",
-  crit = "+%d%% crit chance", xp = "+%d%% experience",
+  str = "+%d Strength", agi = "+%d Agility", int = "+%d Intellect", sta = "+%d Stamina",
+  crit = "+%d Crit", haste = "+%d Haste", mastery = "+%d Mastery", vers = "+%d Versatility",
+  speed = "+%d Speed", leech = "+%d Leech", avoid = "+%d Avoidance", armor = "+%d armor",
+  magnet = "+%.1f pickup range", regen = "+%.1f health per second",
+  area = "+%d%% area", proj = "+%d projectile", gold = "+%d%% gold found", xp = "+%d%% experience",
+  -- older keys (talents)
+  dmg = "+%d%% damage", hp = "+%d max health", cdr = "-%d%% cooldowns",
 }
-local PCT = {dmg = true, speed = true, cdr = true, area = true, gold = true, crit = true, xp = true}
+local PCT = {area = true, gold = true, xp = true, dmg = true, cdr = true}
 function I.StatText(stat, v)
+  if not FMT[stat] then return "" end
   if PCT[stat] then return FMT[stat]:format(floor(v * 100 + 0.5)) end
   if stat == "magnet" or stat == "regen" then return FMT[stat]:format(v) end
   return FMT[stat]:format(floor(v + 0.5))
@@ -98,8 +121,15 @@ local function RollValue(A, rng)
   return floor(v / A.step + 0.5) * A.step   -- keep it on the step (no 0.07000000001)
 end
 
--- a new item; baseId and rarity are random when nil (locked bases only when P has unlocked them)
-function I.Roll(baseId, rarity, rng, P)
+-- the budget for an item
+function I.Budget(it)
+  local b = I.BASES[it.k]
+  return (it.il or 10) * I.RARITY[it.r].mult * (I.SLOT_WEIGHT[b.slot] or 1) * I.BUDGET_K
+end
+
+-- a new item; baseId and rarity are random when nil (locked bases only when P has unlocked them);
+-- il: its item level (Normal Common when nil)
+function I.Roll(baseId, rarity, rng, P, il)
   rng = rng or math.random
   if not baseId then
     local pool = {}
@@ -109,21 +139,28 @@ function I.Roll(baseId, rarity, rng, P)
     baseId = pool[rng(#pool)]
   end
   rarity = rarity or 1
-  local item = {k = baseId, r = rarity, a = {}}
+  local b = I.BASES[baseId]
+  local item = {k = baseId, r = rarity, il = il or I.ItemLevel(1, rarity, 0), ms = b.ms, a = {}}
   local pool = {}
   for _, id in ipairs(I.AFFIX_ORDER) do
-    if rarity >= (I.AFFIX[id].minRarity or 1) then pool[#pool + 1] = id end
+    if rarity >= (I.AFFIX[id].minRarity or 1) and id ~= b.stat then pool[#pool + 1] = id end
   end
-  for _ = 1, I.RARITY[rarity].affixes do
+  local n = I.RARITY[rarity].affixes
+  local budget = I.Budget(item)
+  local share = 1 - I.SHARE.sta - I.SHARE.main
+  if not b.ms then share = share + I.SHARE.main * (b.rating and 0.5 or 1) end
+  local each = n > 0 and floor(budget * share / n + 0.5) or 0
+  for _ = 1, n do
     if #pool == 0 then break end
     local id = table.remove(pool, rng(#pool))
-    item.a[#item.a + 1] = {id, RollValue(I.AFFIX[id], rng)}
+    local A = I.AFFIX[id]
+    item.a[#item.a + 1] = {id, A.rating and max(1, each) or RollValue(A, rng)}
   end
   -- Legendary: one effect for the item's slot
   if rarity >= 5 then
-    local slot, pool = I.BASES[baseId].slot, {}
-    for _, u in ipairs(I.UNIQUE_ORDER) do if I.UNIQUES[u].slot == slot then pool[#pool + 1] = u end end
-    if #pool > 0 then item.u = pool[rng(#pool)] end
+    local slot, upool = b.slot, {}
+    for _, u in ipairs(I.UNIQUE_ORDER) do if I.UNIQUES[u].slot == slot then upool[#upool + 1] = u end end
+    if #upool > 0 then item.u = upool[rng(#upool)] end
   end
   return item
 end
@@ -141,33 +178,68 @@ function I.ChestRarity(minute, rng, tier)
   return 4
 end
 
-function I.Stats(items)
+-- an item's own stats: main, Stamina, armor, its base stat and its affixes
+function I.ItemStats(it)
+  local b = I.BASES[it.k]
+  local out = {}
+  if not b then return out end
+  local B = I.Budget(it)
+  local n = I.RARITY[it.r].affixes
+  local spare = n == 0 and (1 - I.SHARE.sta - I.SHARE.main) or 0   -- a Common puts its affix share into main and Stamina
+  if b.ms then
+    out[b.ms] = floor(B * (I.SHARE.main + spare * 0.5) + 0.5)
+    out.sta = floor(B * (I.SHARE.sta + spare * 0.5) + 0.5)
+  else
+    out.sta = floor(B * (I.SHARE.sta + spare) + 0.5)
+    if b.stat then
+      if b.rating then out[b.stat] = floor(B * I.SHARE.main * 0.5 + 0.5)
+      else out[b.stat] = b.base * I.RARITY[it.r].mult end
+    end
+  end
+  if b.slot == "armor" then out.armor = floor((it.il or 10) / 10) end
+  for _, a in ipairs(it.a or {}) do
+    local A = I.AFFIX[a[1]]
+    if A then out[A.stat] = (out[A.stat] or 0) + a[2] end
+  end
+  return out
+end
+
+-- gear totals for a hero whose main stat is main: another main stat on an item does nothing
+function I.Stats(items, main)
   local st = {}
   for _, it in pairs(items or {}) do
-    local b = I.BASES[it.k]
-    if b then
-      st[b.stat] = (st[b.stat] or 0) + b.base * I.RARITY[it.r].mult
-      for _, a in ipairs(it.a or {}) do
-        local A = I.AFFIX[a[1]]
-        if A then st[A.stat] = (st[A.stat] or 0) + a[2] end
-      end
+    for k, v in pairs(I.ItemStats(it)) do
+      if not (I.MAIN_NAMES[k] and main and k ~= main) then st[k] = (st[k] or 0) + v end
     end
   end
   return st
 end
 
-function I.Price(it) return floor(I.RARITY[it.r].price * (1 + 0.1 * #(it.a or {})) * (it.u and 1.5 or 1)) end
+function I.Price(it) return floor(I.RARITY[it.r].price * (1 + 0.1 * #(it.a or {})) * (it.u and 1.5 or 1) * (0.5 + (it.il or 10) / 40)) end
 function I.SellValue(it) return floor(I.Price(it) * 0.3) end
 
--- name, tooltip lines (base stat first, then affixes in green), colour
-function I.Describe(it)
+-- name, tooltip lines (item level, then main and Stamina, then the rest in green), colour;
+-- main: the hero's main stat, to mark one that isn't theirs
+local ORDER = {"str", "agi", "int", "sta", "armor", "crit", "haste", "mastery", "vers", "speed", "leech", "avoid",
+               "magnet", "regen", "area", "proj", "gold", "xp"}
+function I.Describe(it, main)
   local b, R = I.BASES[it.k], I.RARITY[it.r]
   local U = it.u and I.UNIQUES[it.u]
-  local lines = {R.name .. " " .. b.slot, I.StatText(b.stat, b.base * R.mult)}
-  for _, a in ipairs(it.a or {}) do
-    local A = I.AFFIX[a[1]]
-    if A then lines[#lines + 1] = "~<" .. I.StatText(A.stat, a[2]) .. "~>" end
+  local lines = {R.name .. " " .. b.slot, ("Item level %d"):format(it.il or 10)}
+  local st = I.ItemStats(it)
+  local own = {}
+  if b.ms then own[b.ms] = true end
+  own.sta, own.armor = true, true
+  if b.stat then own[b.stat] = true end
+  for _, k in ipairs(ORDER) do
+    local v = st[k]
+    if v and v ~= 0 then
+      local t = I.StatText(k, v)
+      if I.MAIN_NAMES[k] and main and k ~= main then t = t .. " (not your main stat)" end
+      lines[#lines + 1] = own[k] and t or ("~<" .. t .. "~>")
+    end
   end
   if U then lines[#lines + 1] = "~<" .. U.desc .. "~>" end
   return U and U.name or b.name, lines, R.color
 end
+

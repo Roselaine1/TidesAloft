@@ -121,21 +121,8 @@ end
 -- run creation
 ---------------------------------------------------------------------------
 function S.Recalc(R)
-  local P = R.passives
   local h = R.hero
-  local g = R.gear or {}
-  h.armor = (h.u.armor or 0) + (P.armor or 0) * S.PASSIVES.armor.per + (g.armor or 0)
-  R.dmgMul = 1 + (P.damage or 0) * S.PASSIVES.damage.per + (g.dmg or 0)
-  R.speedMul = 1 + (P.haste or 0) * S.PASSIVES.haste.per + (g.speed or 0)
-  R.cdMul = max(0.4, 1 - (P.frenzy or 0) * S.PASSIVES.frenzy.per - (g.cdr or 0))
-  R.magnet = 2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per + (g.magnet or 0)
-  R.regen = S.BASE_REGEN + (P.regen or 0) * S.PASSIVES.regen.per + (g.regen or 0)
-  R.areaMul = 1 + (g.area or 0)
-  R.projBonus = floor(g.proj or 0)
-  R.goldMul = 1 + (g.gold or 0)
-  R.crit = (R.critBase or 0) + (P.keen or 0) * S.PASSIVES.keen.per + (g.crit or 0)
-  R.pierceBonus = (P.pierce or 0) * S.PASSIVES.pierce.per
-  R.xpMul = (R.xpBase or 1) + (P.tome or 0) * S.PASSIVES.tome.per + (g.xp or 0)
+  S.ApplyStats(R)
   if S.HeroRecalc then S.HeroRecalc(R) end   -- hero passives that change with level, kills or movement
   local tal = R.tal
   if tal then
@@ -160,7 +147,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
     t = 0, acc = 0, level = 1, xp = 0, kills = 0, gold = 0,
     skills = {[H.skill] = 1}, passives = {}, cds = {}, pending = {},
     move = {x = 0, y = 0}, spawnAcc = 0, hurtBy = {},
-    gearItems = gearItems or {}, gear = S.ITEMS and S.ITEMS.Stats(gearItems) or {},
+    gearItems = gearItems or {}, gear = S.ITEMS and S.ITEMS.Stats(gearItems, S.MainOf and S.MainOf(H)) or {},
     found = {}, goldFound = 0, nextElite = S.ELITE.start,
     counts = {kills = 0, killsByKind = {}, elites = 0},
     profile = P, banished = {},
@@ -169,7 +156,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   }
   -- talents add to the gear's stats; their rules set up the run
   if P and S.TalentStats then
-    for k, v in pairs(S.TalentStats(P, heroKind)) do R.gear[k] = (R.gear[k] or 0) + v end
+    R.talGear = S.TalentStats(P, heroKind)
     R.rerolls, R.banishes = S.TalentRule(P, "rerolls", heroKind), S.TalentRule(P, "banishes", heroKind)
     R.secondWind = S.TalentRule(P, "secondwind", heroKind) > 0
     R.lossShare = (S.LOSS_GOLD or 0.25) + 0.10 * S.TalentRule(P, "salvage", heroKind)
@@ -198,8 +185,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   -- the difficulty tier: 1 (Normal) to 6 (Doom)
   R.tier = (type(tier) == "number" and tier >= 1 and tier <= #S.TIERS) and floor(tier) or 1
   R.T = S.TIERS[R.tier]
-  local hp = floor(((H.hp or S.HERO_HP) + (R.gear.hp or 0)) * (1 + (R.gear.hpMul or 0)))
-  R.hero.hp, R.hero.maxhp = hp, hp
+  R.hero.maxhp = nil   -- the stats set it, full
   S.Recalc(R)
   S.run = R
   if S.EventRoll then S.EventRoll(R) end
@@ -363,6 +349,7 @@ function S.Hurt(R, e, dmg, src)
   if not m then m = NewMeter(R); M[src] = m end
   local taken = dmg < e.hp and dmg or (e.hp > 0 and e.hp or 0)
   m.total, m.hits = m.total + taken, m.hits + 1
+  if R.leech and R.leech > 0 then S.Leech(R, taken) end
   if taken > m.max then m.max = taken end
   if crit then m.crits = m.crits + 1 end
   local sec = R.sec or floor(R.t)
@@ -424,6 +411,7 @@ function S.HurtHero(R, dmg, src)
   dmg = dmg * (R.T and R.T.foeDmg or 1)   -- harder tiers hit harder
   if R.H.passive == "aspect" then dmg = dmg * 0.85 end   -- Deathwing's hide
   if S.KitHeroHurt then dmg = S.KitHeroHurt(R, dmg) end
+  if R.versTaken and R.versTaken > 0 then dmg = dmg * (1 - R.versTaken) end
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
@@ -568,7 +556,7 @@ end
 local function Blast(R, d)
   local h = R.hero
   local dx, dy = h.x - d.x, h.y - d.y
-  if d.heroDmg > 0 and dx * dx + dy * dy < (d.r + 0.25) ^ 2 then S.HurtHero(R, d.heroDmg * (1 - 0.06 * (R.tal and R.tal.ward or 0)), d.kind) end
+  if d.heroDmg > 0 and dx * dx + dy * dy < (d.r + 0.25) ^ 2 then S.HurtHero(R, d.heroDmg * (1 - 0.06 * (R.tal and R.tal.ward or 0)) * (1 - (R.avoid or 0)), d.kind) end
   if d.foeDmg > 0 then ForNear(R, d.x, d.y, d.r + 0.3, function(e) S.Hurt(R, e, d.foeDmg, d.src) end) end
   AddFx(R, {kind = "boom", x = d.x, y = d.y, life = 0.6, missile = "missile-explosion", r = d.r})
   if d.r > 1.3 then
@@ -678,6 +666,11 @@ local function MakeOffer(R)
     elseif nsk < S.MAXOWNED then
       cands[#cands + 1] = {type = "skill", id = id, level = 1}
     end
+  end
+  -- an evolution's next rank
+  for id, lv in pairs(R.skills) do
+    local sk = S.SKILLS[id]
+    if sk and sk.evolved and lv < sk.max and not ban["skill" .. id] then cands[#cands + 1] = {type = "skill", id = id, level = lv + 1} end
   end
   for _, id in ipairs(S.PASSIVE_ORDER) do
     local lv = R.passives[id]
@@ -962,7 +955,7 @@ function S.OpenChest(R, tier)
   local r = I.ChestRarity(floor(R.t / 60), random, R.tier)
   -- Treasure Hunter: a chance at one rarity higher (Legendary only where chests can drop it)
   if R.tal and R.tal.treasure > 0 and random() < 0.08 * R.tal.treasure then r = min(r + 1, (R.tier or 1) >= 3 and 5 or 4) end
-  local it = I.Roll(nil, r, random, R.profile)
+  local it = I.Roll(nil, r, random, R.profile, I.ItemLevel(R.tier, r, R.round or 0))
   R.found[#R.found + 1] = it
   AddGold(R, floor(S.ELITE.chestGold * (tier or 1) * (R.goldMul or 1) + 0.5))
   if S.Sfx then S.Sfx("statsthump") end
@@ -1113,7 +1106,7 @@ local function UpdateZones(R, dt)
       local flier = R.H.passive == "skyrider" or R.H.passive == "aspect"   -- fliers pass over cursed ground
       if z.t >= S.ZONE.fade and not R.god and not flier and (h.safe or 0) <= R.t and h.hp > 0 then
         local dx, dy = h.x - z.x, h.y - z.y
-        if dx * dx + dy * dy < z.r * z.r then h.hp = max(0, h.hp - z.dps * (1 - 0.06 * (R.tal and R.tal.ward or 0)) * dt) end
+        if dx * dx + dy * dy < z.r * z.r then h.hp = max(0, h.hp - z.dps * (1 - 0.06 * (R.tal and R.tal.ward or 0)) * (1 - (R.avoid or 0)) * dt) end
       end
       i = i + 1
     end

@@ -16,34 +16,34 @@ S.BASE_REGEN = 0.25   -- HP per second; stray hits wear off between fights
 local HORDE = {"peon", "grunt", "axethrower", "ogre", "skeleton"}      -- who the Alliance heroes fight
 local ALLIANCE = {"peasant", "footman", "archer", "knight", "skeleton"} -- who the Horde heroes fight
 S.HEROES = {
-  footman        = {race = "human", unit = "unit-footman", skill = "sword", name = "Danath", title = "Footman", icon = "icon-ugly-guy", foes = HORDE,
+  footman        = {main = "str", race = "human", unit = "unit-footman", skill = "sword", name = "Danath", title = "Footman", icon = "icon-ugly-guy", foes = HORDE,
                     passive = "shieldwall", ability = "shieldcharge", style = "Defender"},
-  grunt          = {race = "orc", unit = "unit-grunt", skill = "cleave", name = "Grom Hellscream", title = "Grunt", icon = "icon-beast-cry", foes = ALLIANCE,
+  grunt          = {main = "str", race = "orc", unit = "unit-grunt", skill = "cleave", name = "Grom Hellscream", title = "Grunt", icon = "icon-beast-cry", foes = ALLIANCE,
                     passive = "bloodlust", ability = "leapsmash", hp = 160, style = "Brawler"},
-  archer         = {race = "human", unit = "unit-archer", skill = "arrows", name = "Alleria", title = "Elven Archer", icon = "icon-female-hero", foes = HORDE,
+  archer         = {main = "agi", race = "human", unit = "unit-archer", skill = "arrows", name = "Alleria", title = "Elven Archer", icon = "icon-female-hero", foes = HORDE,
                     passive = "eagleeye", ability = "tumble", hp = 120, style = "Kiter"},
-  axethrower     = {race = "orc", unit = "unit-axethrower", skill = "axes", name = "Zul'jin", title = "Troll Axethrower", icon = "icon-sharp-axe", foes = ALLIANCE,
+  axethrower     = {main = "agi", race = "orc", unit = "unit-axethrower", skill = "axes", name = "Zul'jin", title = "Troll Axethrower", icon = "icon-sharp-axe", foes = ALLIANCE,
                     passive = "ricochet", ability = "berserk", style = "Ricochet"},
-  knight         = {race = "human", unit = "unit-knight", skill = "lance", name = "Turalyon", title = "Knight", icon = "icon-knight-rider", foes = HORDE,
+  knight         = {main = "str", race = "human", unit = "unit-knight", skill = "lance", name = "Turalyon", title = "Knight", icon = "icon-knight-rider", foes = HORDE,
                     passive = "momentum", ability = "charge", style = "Charger"},
-  ogre           = {race = "orc", unit = "unit-ogre", skill = "club", name = "Dentarg", title = "Ogre", icon = "icon-fad-man", foes = ALLIANCE,
+  ogre           = {main = "str", race = "orc", unit = "unit-ogre", skill = "club", name = "Dentarg", title = "Ogre", icon = "icon-fad-man", foes = ALLIANCE,
                     passive = "ogrehide", ability = "groundslam", hp = 170, style = "Juggernaut"},
-  mage           = {race = "human", unit = "unit-mage", skill = "lightning", name = "Khadgar", title = "Mage", icon = "icon-white-mage", foes = HORDE,
+  mage           = {main = "int", race = "human", unit = "unit-mage", skill = "lightning", name = "Khadgar", title = "Mage", icon = "icon-white-mage", foes = HORDE,
                     passive = "arcane", ability = "blink", hp = 110, style = "Glass cannon"},
-  ["death-knight"] = {race = "orc", unit = "unit-death-knight", skill = "deathcoil", name = "Teron Gorefiend", title = "Death Knight", icon = "icon-evil-knight", foes = ALLIANCE,
+  ["death-knight"] = {main = "int", race = "orc", unit = "unit-death-knight", skill = "deathcoil", name = "Teron Gorefiend", title = "Death Knight", icon = "icon-evil-knight", foes = ALLIANCE,
                     passive = "unholy", ability = "deathdecay", style = "Lifesteal"},
   -- heroes of the Second War, unlocked by challenges
-  uther          = {race = "human", unit = "unit-paladin", skill = "holylight", name = "Uther Lightbringer", title = "Paladin", icon = "icon-man-of-light",
+  uther          = {main = "str", race = "human", unit = "unit-paladin", skill = "holylight", name = "Uther Lightbringer", title = "Paladin", icon = "icon-man-of-light",
                     foes = HORDE, passive = "devotion", ability = "exorcism", hp = 140, style = "Healer"},
-  lothar         = {race = "human", unit = "unit-knight", skill = "sword", name = "Lothar", title = "Regent Lord", icon = "icon-wise-man",
+  lothar         = {main = "str", race = "human", unit = "unit-knight", skill = "sword", name = "Lothar", title = "Regent Lord", icon = "icon-wise-man",
                     foes = HORDE, passive = "commander", ability = "rally", hp = 150, style = "Commander"},
-  kurdan         = {race = "human", unit = "unit-gryphon-rider", skill = "hammer", name = "Kurdan and Sky'ree", title = "Gryphon Rider", icon = "icon-flying-angel",
+  kurdan         = {main = "agi", race = "human", unit = "unit-gryphon-rider", skill = "hammer", name = "Kurdan and Sky'ree", title = "Gryphon Rider", icon = "icon-flying-angel",
                     foes = HORDE, passive = "skyrider", ability = "dive", hp = 120, style = "Skirmisher"},
-  chogall        = {race = "orc", unit = "unit-ogre-mage", skill = "runes", name = "Cho'gall", title = "Ogre Mage", icon = "icon-double-head",
+  chogall        = {main = "int", race = "orc", unit = "unit-ogre-mage", skill = "runes", name = "Cho'gall", title = "Ogre Mage", icon = "icon-double-head",
                     foes = ALLIANCE, passive = "twoheads", ability = "ogrelust", hp = 150, style = "Rune caster"},
-  korgath        = {race = "orc", unit = "unit-grunt", skill = "whirlwind", name = "Korgath Bladefist", title = "Blademaster", icon = "icon-quick-blade",
+  korgath        = {main = "str", race = "orc", unit = "unit-grunt", skill = "whirlwind", name = "Korgath Bladefist", title = "Blademaster", icon = "icon-quick-blade",
                     foes = ALLIANCE, passive = "bladefist", ability = "bladestorm", hp = 150, style = "Duelist"},
-  deathwing      = {race = "orc", unit = "unit-dragon", skill = "breath", name = "Deathwing", title = "Black Dragon", icon = "icon-fire-breeze",
+  deathwing      = {main = "int", race = "orc", unit = "unit-dragon", skill = "breath", name = "Deathwing", title = "Black Dragon", icon = "icon-fire-breeze",
                     foes = ALLIANCE, passive = "aspect", ability = "cataclysm", hp = 200, style = "Destroyer"},
 }
 -- five more, never in the hero order: their names and words come from the codex
@@ -111,6 +111,11 @@ S.SKILL_ORDER = {"sword", "axes", "arrows", "fireball", "deathcoil", "whirlwind"
 
 -- evolutions: a skill at its top level, plus the passive named here (any rank), offers the evolved
 -- skill at level-up; it replaces the skill and is far stronger (Arsenal.lua)
+-- evolutions open from this run level; their power is the higher of the run's damage multiplier
+-- and this floor by time (seconds, multiplier; straight lines between), then +20% a rank up to 5
+S.EVO_LEVEL = 20
+S.EVO_FLOOR = {{0, 1.0}, {300, 1.35}, {600, 1.8}, {900, 2.3}}
+S.EVO_RANKS, S.EVO_RANK = 5, 0.2
 S.EVOLUTIONS = {
   {from = "sword",       passive = "damage", to = "runeblade",   name = "Runeblade",          icon = "icon-sword3",          desc = "Lothar's runed blade: two great sweeping arcs."},
   {from = "axes",        passive = "frenzy", to = "axestorm",    name = "Berserker Storm",    icon = "icon-berserker",       desc = "A whirl of axes that ricochet through the crowd."},
@@ -129,12 +134,12 @@ S.EVOLUTIONS = {
 -- passives: max level 5; per-level effect
 S.PASSIVES = {
   armor  = {name = "Thick Hide", icon = "icon-human-shield1", max = 5, per = 1, desc = "+1 armor"},
-  damage = {name = "Sharpened Steel", icon = "icon-sword2", max = 5, per = 0.10, desc = "+10% damage"},
-  haste  = {name = "Haste", icon = "icon-haste", max = 5, per = 0.10, desc = "+10% move speed"},
-  frenzy = {name = "Bloodlust", icon = "icon-bloodlust", max = 5, per = 0.08, desc = "-8% cooldowns"},
+  damage = {name = "Sharpened Steel", icon = "icon-sword2", max = 5, stat = "main", per = 100, desc = "+100 main stat (+10% damage)"},
+  haste  = {name = "Haste", icon = "icon-haste", max = 5, stat = "speed", per = 100, desc = "+100 Speed (+10% move speed)"},
+  frenzy = {name = "Bloodlust", icon = "icon-bloodlust", max = 5, stat = "haste", per = 80, desc = "+80 Haste (-8% cooldowns)"},
   magnet = {name = "Rune of Reach", icon = "icon-runes", max = 5, per = 0.75, desc = "+0.75 pickup range"},
   regen  = {name = "Regeneration", icon = "icon-berserker-regeneration", max = 5, per = 0.3, desc = "+0.3 HP per second"},
-  keen   = {name = "Keen Eye", icon = "icon-ranger-marksmanship", max = 5, per = 0.04, desc = "+4% crit chance (crits deal double)"},
+  keen   = {name = "Keen Eye", icon = "icon-ranger-marksmanship", max = 5, stat = "crit", per = 40, desc = "+40 Crit (+4% crit chance; crits deal double)"},
   pierce = {name = "Piercing Shots", icon = "icon-arrow3", max = 3, per = 1, desc = "Your missiles pass through 1 more foe"},
   tome   = {name = "Tome of Knowledge", icon = "icon-mage-tower", max = 5, per = 0.08, desc = "+8% experience"},
 }

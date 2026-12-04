@@ -211,7 +211,7 @@ end
 S.EVOLVED = {}
 for _, ev in ipairs(S.EVOLUTIONS) do
   local base = K[ev.from]
-  local sk = {name = ev.name, icon = ev.icon, max = 1, desc = ev.desc, evolved = true, from = ev.from, spell = base.spell}
+  local sk = {name = ev.name, icon = ev.icon, max = S.EVO_RANKS or 5, desc = ev.desc, evolved = true, from = ev.from, spell = base.spell}
   K[ev.to] = sk
   S.EVOLVED[ev.to] = ev
   local times = ({axestorm = 2, firestorm = 3, soulharvest = 2, volley = 2, stormhammer = 2, runefield = 2, maelstrom = 2})[ev.to] or 1
@@ -230,12 +230,44 @@ end
 K.ringoffire.fire = function(R) FlameRing(R, 6, 2.2 * (R.areaMul or 1), Spell(R, 26)) end
 K.ringoffire.cd = function() return 0.25 end
 
+-- how hard an evolution hits: stats, or the floor for this point in the run if that's higher
+-- (a build that's behind is caught up), and +20% a rank
+local function Floor(t)
+  local F = S.EVO_FLOOR
+  if t <= F[1][1] then return F[1][2] end
+  for i = 2, #F do
+    if t <= F[i][1] then
+      local a, b = F[i - 1], F[i]
+      return a[2] + (b[2] - a[2]) * (t - a[1]) / (b[1] - a[1])
+    end
+  end
+  return F[#F][2]
+end
+S.EvoFloor = Floor
+function S.EvoMul(R, id)
+  local rank = R.skills[id] or 1
+  return max(R.dmgMul or 1, Floor(R.t or 0)) * (1 + (S.EVO_RANK or 0.2) * (rank - 1))
+end
+-- every evolution fires with that multiplier in place of the run's own
+for _, ev in ipairs(S.EVOLUTIONS) do
+  local sk = K[ev.to]
+  local fire = sk.fire
+  sk.fire = function(R, l)
+    local own = R.dmgMul
+    R.dmgMul = S.EvoMul(R, ev.to)
+    local ok, res = pcall(fire, R, l)
+    R.dmgMul = own
+    if not ok then error(res, 0) end
+    return res
+  end
+end
+
 -- the level-up card for an evolution, when one is ready (Sim's MakeOffer asks)
 function S.EvolutionOffers(R)
   local out = {}
   for _, ev in ipairs(S.EVOLUTIONS) do
     local lv = R.skills[ev.from]
-    if lv and lv >= K[ev.from].max and R.passives[ev.passive] and not R.skills[ev.to] then
+    if lv and lv >= K[ev.from].max and R.passives[ev.passive] and not R.skills[ev.to] and (R.level or 1) >= (S.EVO_LEVEL or 1) then
       out[#out + 1] = {type = "evolve", id = ev.to, from = ev.from, level = 1}
     end
   end

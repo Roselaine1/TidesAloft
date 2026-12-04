@@ -215,12 +215,17 @@ for _, id in ipairs(ORDER) do
   E.tick = E.tick or function() end
 end
 
+-- (its own dice, seeded from the run: rolling for an event leaves the run's own dice untouched)
+local function Dice(R)
+  if not R.eventRng then R.eventRng = S.ITEMS.NewRng((R.seed or 1) * 7 + 13 + floor((R.tier or 1) * 101)) end
+  return R.eventRng
+end
 function S.EventForce(R, id)
-  R.event = {id = id, at = SPAWN_MIN + random() * (SPAWN_MAX - SPAWN_MIN)}
+  R.event = {id = id, at = SPAWN_MIN + Dice(R)() * (SPAWN_MAX - SPAWN_MIN)}
 end
 function S.EventRoll(R)
   R.event = nil
-  if (R.tier or 1) < 2 or random() >= S.SECRET_CHANCE then return end
+  if (R.tier or 1) < 2 or Dice(R)() >= S.SECRET_CHANCE then return end
   local P = R.profile
   local can = {}
   for _, id in ipairs(ORDER) do
@@ -228,7 +233,7 @@ function S.EventRoll(R)
     if E.gate(R) and not (P and S.Unlocked(P, "hero:" .. E.hero)) then can[#can + 1] = id end
   end
   if #can == 0 then return end
-  S.EventForce(R, can[random(#can)])
+  S.EventForce(R, can[Dice(R)(#can)])
 end
 function S.EventSpawn(R)
   local ev = R.event
