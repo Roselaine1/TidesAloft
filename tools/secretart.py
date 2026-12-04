@@ -22,7 +22,12 @@ import war2convert as W  # noqa: E402  (write_tga, lua, pow2)
 
 # each folder's stand-in: the Warcraft II unit whose size it takes
 STAND_IN = {"x01": "orc/units/grunt", "x02": "human/units/mage", "x03": "human/units/elven_archer",
-            "x04": "human/units/footman", "x05": "orc/units/death_knight"}
+            "x04": "human/units/footman", "x05": "orc/units/death_knight",
+            "x06": "orc/units/grunt", "x07": "orc/units/troll_axethrower", "x08": "human/units/elven_archer",
+            "x09": "human/units/mage", "x10": "human/units/footman", "x11": "human/units/mage",
+            "x12": "human/units/mage", "x13": "orc/units/ogre", "x14": "human/units/elven_archer",
+            "x15": "human/units/dwarven_demolition_squad", "x16": "human/units/mage", "x17": "human/units/knight",
+            "x18": "orc/units/death_knight", "x19": "orc/units/dragon", "x20": "human/units/mage"}
 PALETTE_FROM = ["human/units/footman", "orc/units/grunt", "human/units/mage", "human/units/elven_archer",
                 "orc/units/death_knight", "orc/units/ogre", "human/units/knight"]
 TEX = "Interface\\AddOns\\TidesAloft\\Art\\Secret\\"
