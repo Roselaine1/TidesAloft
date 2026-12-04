@@ -229,10 +229,10 @@ def write_png(path, rows, text=None):
 
 # Each hero's colours when there's no art of its own: its stand-in repainted. Keys: the team-colour
 # parts (cloaks, tabards), skin, metal, leather, gold (yellow hair, trim) and blue (cloth, gems);
-# missing or None keeps the unit's own.
+# missing or None keeps the unit's own. shave: the beard below the face becomes robe.
 RECOLOR = {
     "x01": {"team": (40, 70, 160), "skin": None, "metal": (70, 75, 85), "leather": (110, 80, 50)},
-    "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (60, 90, 150)},
+    "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (215, 185, 95), "shave": True},
     "x03": {"team": (70, 40, 95), "skin": (150, 160, 190), "metal": (55, 55, 65), "leather": (45, 38, 50), "gold": (95, 85, 115), "blue": (60, 40, 80)},
     "x04": {"team": (40, 60, 165), "skin": None, "metal": (185, 185, 195), "leather": (150, 115, 40)},
     "x05": {"team": (90, 150, 205), "skin": (175, 190, 210), "metal": (110, 130, 150), "leather": (40, 50, 70)},
@@ -241,12 +241,12 @@ RECOLOR = {
     "x08": {"team": (115, 95, 175), "skin": (140, 110, 185), "metal": (175, 175, 205), "leather": (80, 60, 110), "gold": (60, 110, 175), "blue": (150, 150, 205)},
     "x09": {"team": (50, 125, 60), "skin": (120, 95, 155), "metal": (110, 140, 90), "leather": (100, 70, 40), "gold": (70, 125, 60), "blue": (70, 125, 60)},
     "x10": {"team": (85, 85, 95), "skin": None, "metal": (120, 120, 130), "leather": (70, 50, 40)},
-    "x11": {"team": (225, 205, 140), "skin": None, "metal": (205, 195, 150), "leather": (60, 80, 165)},
+    "x11": {"team": (70, 95, 185), "skin": None, "metal": (215, 190, 110), "leather": (205, 175, 95), "shave": True},
     "x12": {"team": (150, 120, 205), "skin": (130, 150, 205), "metal": (175, 175, 215), "leather": (110, 110, 175), "blue": (230, 220, 160)},
     "x13": {"team": (135, 60, 40), "skin": (135, 100, 70), "metal": (110, 100, 90), "leather": (90, 70, 50)},
     "x14": {"team": (175, 40, 30), "skin": None, "metal": (205, 170, 80), "leather": (120, 40, 30), "blue": (175, 40, 30)},
     "x15": {"team": (40, 70, 155), "skin": None, "metal": (155, 155, 165), "leather": (110, 80, 40)},
-    "x16": {"team": (175, 40, 30), "skin": None, "metal": (215, 175, 60), "leather": (135, 30, 30), "blue": (80, 190, 60)},
+    "x16": {"team": (175, 40, 30), "skin": None, "metal": (215, 175, 60), "leather": (220, 180, 80), "blue": (80, 190, 60), "shave": True},
     "x17": {"team": (60, 80, 155), "skin": None, "metal": (195, 195, 205), "leather": (80, 60, 40)},
     "x18": {"team": (80, 185, 60), "skin": (110, 80, 135), "metal": (50, 60, 50), "leather": (40, 40, 40), "blue": (80, 185, 60)},
     "x19": {"team": (195, 50, 40), "skin": (190, 70, 50), "metal": (150, 60, 50), "leather": (170, 80, 40)},
@@ -290,6 +290,49 @@ def repaint(rgb, target, shade=None):
     return tuple(max(0, min(255, int(c * k))) for c in target)
 
 
+def shave(orig, frame, robe):
+    """Take the beard off a frame: the brown just below the face (its topmost patch of skin) becomes
+    robe. orig gives what each pixel was; frame is what's drawn (maybe already repainted)."""
+    h, w = len(orig), len(orig[0])
+    skin = {(x, y) for y in range(h) for x in range(w) if orig[y][x][3] and classify(orig[y][x]) == "skin"}
+    if not skin:
+        return frame
+    # the face: the patch of skin nearest the top (hands are lower down)
+    top = min(skin, key=lambda p: (p[1], p[0]))
+    face, todo = set(), [top]
+    while todo:
+        p = todo.pop()
+        if p in face or p not in skin:
+            continue
+        face.add(p)
+        todo += [(p[0] + dx, p[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+    if len(face) < 3:
+        return frame
+    fx0, fx1 = min(p[0] for p in face), max(p[0] for p in face)
+    fy0, fy1 = min(p[1] for p in face), max(p[1] for p in face)
+
+    def brown(x, y):
+        p = orig[y][x]
+        return p[3] and (classify(p) == "leather" or (classify(p) is None and max(p[:3]) >= 30 and p[0] > p[2] + 15))
+    beard, todo = set(), [(x, y) for (x, y) in face]
+    while todo:
+        x, y = todo.pop()
+        for dx in (-1, 0, 1):
+            for dy in (0, 1):
+                q = (x + dx, y + dy)
+                if q in beard or q in face:
+                    continue
+                if not (fx0 - 2 <= q[0] <= fx1 + 2 and fy0 + 2 <= q[1] <= fy1 + 9 and 0 <= q[0] < w and q[1] < h):
+                    continue
+                if brown(*q):
+                    beard.add(q)
+                    todo.append(q)
+    out = [list(r) for r in frame]
+    for (x, y) in beard:
+        out[y][x] = repaint(orig[y][x], robe, 0.62 + 0.3 * (max(orig[y][x][:3]) / 255.0)) + (255,)
+    return out
+
+
 def recolour(frames, masks, recipe):
     out = []
     for f, fr in enumerate(frames):
@@ -309,6 +352,8 @@ def recolour(frames, masks, recipe):
                 t = recipe.get(kind) if kind else None
                 row.append(repaint(p, t) + (255,) if t else p)
             rows.append(row)
+        if recipe.get("shave"):
+            rows = shave(fr, rows, recipe.get("team") or (200, 200, 200))
         out.append(rows)
     return out
 
