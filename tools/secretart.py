@@ -169,13 +169,35 @@ def build_palette(art, assets):
 # shaping a picture
 # ---------------------------------------------------------------------------
 def cut_background(rows):
+    """Take away the background. A picture already cut out (clear corners) keeps its own
+    transparency; otherwise the background is what joins the edges in the corners' colour,
+    following a soft gradient, so a light patch inside the figure is kept."""
     h, w = len(rows), len(rows[0])
     corners = [rows[0][0], rows[0][w - 1], rows[h - 1][0], rows[h - 1][w - 1]]
+    if any(c[3] < 128 for c in corners):
+        return [[(0, 0, 0, 0) if p[3] < 128 else p for p in r] for r in rows]
     bg = tuple(sum(c[k] for c in corners) // 4 for k in range(3))
-    out = []
-    for r in rows:
-        out.append([(0, 0, 0, 0) if p[3] < 128 or all(abs(p[k] - bg[k]) <= 24 for k in range(3)) else p for p in r])
-    return out
+
+    def near(a, b, tol):
+        return all(abs(a[k] - b[k]) <= tol for k in range(3))
+    gone = [[False] * w for _ in range(h)]
+    stack = []
+    for x in range(w):
+        stack += [(x, 0, None), (x, h - 1, None)]
+    for y in range(h):
+        stack += [(0, y, None), (w - 1, y, None)]
+    while stack:
+        x, y, came = stack.pop()
+        if gone[y][x]:
+            continue
+        p = rows[y][x]
+        if not (p[3] < 128 or near(p, bg, 24) or (came is not None and near(p, came, 6) and near(p, bg, 64))):
+            continue
+        gone[y][x] = True
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < w and 0 <= ny < h and not gone[ny][nx]:
+                stack.append((nx, ny, p))
+    return [[(0, 0, 0, 0) if gone[y][x] else rows[y][x] for x in range(w)] for y in range(h)]
 
 
 def crop(rows):
