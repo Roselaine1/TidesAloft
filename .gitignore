@@ -9,3 +9,5 @@ __pycache__/
 *.pyc
 # your own hero pictures and what secretart.py makes from them
 ArtSource/
+# your own hero voice files
+Voices/

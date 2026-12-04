@@ -3655,6 +3655,15 @@ function ns.SecretVoice(id)
   local v = C[id] and tonumber(type(C[id].voice) == "table" and C[id].voice[1] or C[id].voice)
   return v and v > 0 and v or nil
 end
+-- everything to try, in order: your kept ID, the codex's, then a file of your own in the Voices folder
+function ns.SecretVoices(id)
+  local out = {}
+  local v = ns.SecretVoice(id)
+  if v then out[#out + 1] = v end
+  out[#out + 1] = "Interface\\AddOns\\TidesAloft\\Voices\\" .. id .. ".ogg"
+  out[#out + 1] = "Interface\\AddOns\\TidesAloft\\Voices\\" .. id .. ".mp3"
+  return out
+end
 local function VoiceCommand(msg)
   local id, arg = msg:match("^voice%s+(x%d%d)%s*(%S*)$")
   if not id then
@@ -3671,7 +3680,14 @@ local function VoiceCommand(msg)
   local n = tonumber(arg)
   if arg ~= "" and not n then Print("That should be a number: the sound's file ID.") return end
   n = n or ns.SecretVoice(id)
-  if not n then Print(id .. " has no voice line yet.") return end
+  if not n then
+    for _, f in ipairs(ns.SecretVoices(id)) do
+      local fine, will = pcall(PlaySoundFile, f, "Dialog")
+      if fine and will ~= false then Print("Playing your file " .. f:match("[^\\]+$") .. ".") return end
+    end
+    Print(id .. " has no voice line yet: give it a sound file ID, or put " .. id .. ".ogg in the addon's Voices folder.")
+    return
+  end
   local fine, will = pcall(PlaySoundFile, n, "Dialog")
   if not fine or will == false then
     Print(("Sound file %d didn't play: this game client may not have it. Try another ID."):format(n))
@@ -5903,9 +5919,9 @@ local function ShowReveal(run, id, after)
     reveal.unit:Show()
     if k >= 1 and not spoke then
       spoke = true
-      local voice = ns.SecretVoice and ns.SecretVoice(id)
       local ok = false
-      if voice and PlaySoundFile then
+      for _, voice in ipairs(ns.SecretVoices and ns.SecretVoices(id) or {}) do
+        if ok or not PlaySoundFile then break end
         local fine, will = pcall(PlaySoundFile, voice, "Dialog")
         ok = fine and will ~= false
       end
