@@ -1,5 +1,8 @@
 """secretart.py - fit your own hero pictures to Tides Aloft's Warcraft II look.
 
+With nothing of your own: each hero is its stand-in unit repainted in that hero's colours
+(RECOLOR below), every frame, so it walks, attacks and falls like a real unit. Just run this.
+
 Full sprites: each run also writes ArtSource/Secret/<folder>/template.png, the stand-in unit's
 whole sprite sheet. Draw over it in tools/SpriteMaker.html (or any pixel editor, keeping the
 size), save it as sheet.png in the same folder, and run this again: the hero then walks,
@@ -146,7 +149,9 @@ def sprite_sheet(assets, key):
     for pm in re.finditer(r"\{([^{}]*path=[^{}]*)\}", body):
         pb = pm.group(1)
         path = re.search(r'path="([^"]+)"', pb).group(1)
+        mk = re.search(r'mask="([^"]+)"', pb)
         pages.append({"file": path.replace("\\\\", "\\").split("\\")[-1],
+                      "mask": mk.group(1).replace("\\\\", "\\").split("\\")[-1] if mk else None,
                       "row0": int(re.search(r"row0=(\d+)", pb).group(1)), "rows": int(re.search(r"\brows=(\d+)", pb).group(1))})
     return {"fw": num("fw"), "fh": num("fh"), "cols": num("cols"), "count": num("count"), "pages": pages}
 
@@ -186,12 +191,14 @@ def unit_anims(rules, sheet_key):
     return json.loads("".join(out))
 
 
-def sheet_frames(art, sh):
-    """Every frame of a converted sheet, rows top first, (r, g, b, a)."""
+def sheet_frames(art, sh, which="file"):
+    """Every frame of a converted sheet, rows top first, (r, g, b, a); which="mask" for the team colour."""
     frames = [None] * sh["count"]
     fw, fh, cols = sh["fw"], sh["fh"], sh["cols"]
     for pg in sh["pages"]:
-        _, _, rows = read_tga(os.path.join(art, pg["file"] + ".tga"))
+        if not pg.get(which):
+            continue
+        _, _, rows = read_tga(os.path.join(art, pg[which] + ".tga"))
         for r in range(pg["rows"]):
             for c in range(cols):
                 f = (pg["row0"] + r) * cols + c
@@ -218,6 +225,87 @@ def write_png(path, rows, text=None):
     out += chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
     with open(path, "wb") as f:
         f.write(out)
+
+
+# Each hero's colours when there's no art of its own: its stand-in repainted. Keys: the team-colour
+# parts (cloaks, tabards), skin, metal and leather; None keeps the unit's own.
+RECOLOR = {
+    "x01": {"team": (40, 70, 160), "skin": None, "metal": (70, 75, 85), "leather": (110, 80, 50)},
+    "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (60, 90, 150)},
+    "x03": {"team": (70, 40, 95), "skin": (150, 160, 190), "metal": (55, 55, 65), "leather": (45, 38, 50)},
+    "x04": {"team": (40, 60, 165), "skin": None, "metal": (185, 185, 195), "leather": (150, 115, 40)},
+    "x05": {"team": (90, 150, 205), "skin": (175, 190, 210), "metal": (110, 130, 150), "leather": (40, 50, 70)},
+    "x06": {"team": (150, 30, 30), "skin": (120, 120, 70), "metal": (60, 60, 60), "leather": (90, 60, 40)},
+    "x07": {"team": (40, 125, 125), "skin": (70, 110, 150), "metal": (90, 90, 90), "leather": (100, 70, 40)},
+    "x08": {"team": (115, 95, 175), "skin": (140, 110, 185), "metal": (175, 175, 205), "leather": (80, 60, 110)},
+    "x09": {"team": (50, 125, 60), "skin": (120, 95, 155), "metal": (110, 140, 90), "leather": (100, 70, 40)},
+    "x10": {"team": (85, 85, 95), "skin": None, "metal": (120, 120, 130), "leather": (70, 50, 40)},
+    "x11": {"team": (225, 205, 140), "skin": None, "metal": (205, 195, 150), "leather": (60, 80, 165)},
+    "x12": {"team": (185, 205, 245), "skin": (130, 150, 205), "metal": (175, 175, 215), "leather": (110, 110, 175)},
+    "x13": {"team": (135, 60, 40), "skin": (135, 100, 70), "metal": (110, 100, 90), "leather": (90, 70, 50)},
+    "x14": {"team": (175, 40, 30), "skin": None, "metal": (205, 170, 80), "leather": (120, 40, 30)},
+    "x15": {"team": (40, 70, 155), "skin": None, "metal": (155, 155, 165), "leather": (110, 80, 40)},
+    "x16": {"team": (175, 40, 30), "skin": None, "metal": (215, 175, 60), "leather": (135, 30, 30)},
+    "x17": {"team": (60, 80, 155), "skin": None, "metal": (195, 195, 205), "leather": (80, 60, 40)},
+    "x18": {"team": (80, 185, 60), "skin": (110, 80, 135), "metal": (50, 60, 50), "leather": (40, 40, 40)},
+    "x19": {"team": (195, 50, 40), "skin": (190, 70, 50), "metal": (150, 60, 50), "leather": (170, 80, 40)},
+    "x20": {"team": (95, 60, 145), "skin": None, "metal": (110, 100, 140), "leather": (80, 60, 50)},
+}
+
+
+def classify(rgb):
+    """What a unit's pixel is made of, by its colour: metal, skin, leather, or None (outlines, the rest)."""
+    r, g, b = [v / 255.0 for v in rgb[:3]]
+    mx, mn = max(r, g, b), min(r, g, b)
+    if mx < 0.16:
+        return None
+    sat = (mx - mn) / mx if mx else 0
+    if sat < 0.18:
+        return "metal"
+    if mx == r:
+        hue = (60 * ((g - b) / (mx - mn))) % 360
+    elif mx == g:
+        hue = 60 * ((b - r) / (mx - mn)) + 120
+    else:
+        hue = 60 * ((r - g) / (mx - mn)) + 240
+    if 70 <= hue <= 150 and sat >= 0.2:
+        return "skin"                                    # an orc's green
+    if 10 <= hue <= 45:
+        return "skin" if mx >= 0.62 and sat < 0.66 else "leather"
+    return None
+
+
+def repaint(rgb, target, shade=None):
+    """target, at the brightness of the old pixel (or of the team-colour shade)."""
+    if shade is None:
+        k = max(rgb[:3]) / 255.0 / 0.62
+    else:
+        k = shade * 1.1
+    k = max(0.3, min(1.6, k))
+    return tuple(max(0, min(255, int(c * k))) for c in target)
+
+
+def recolour(frames, masks, recipe):
+    out = []
+    for f, fr in enumerate(frames):
+        mk = masks[f] if masks else None
+        rows = []
+        for y, line in enumerate(fr):
+            row = []
+            for x, p in enumerate(line):
+                if not p[3]:
+                    row.append(p)
+                    continue
+                m = mk[y][x] if mk else (0, 0, 0, 0)
+                if m[3] and recipe.get("team"):
+                    row.append(repaint(p, recipe["team"], m[0] / 255.0) + (255,))
+                    continue
+                kind = classify(p)
+                t = recipe.get(kind) if kind else None
+                row.append(repaint(p, t) + (255,) if t else p)
+            rows.append(row)
+        out.append(rows)
+    return out
 
 
 def icon_size(assets):
@@ -359,6 +447,25 @@ def sprite_entry(name, fw, fh, tw, th):
             "pages": [{"path": TEX + name, "tw": tw, "th": th, "row0": 0, "rows": 1}]}
 
 
+def write_sheet(out_dir, hid, idx, sh, pal):
+    """A whole sheet (palette indices) into the game's files, in pages; its sprite entry."""
+    nrows = -(-sh["count"] // sh["cols"])
+    per = max(1, 2048 // sh["fh"])
+    pages = []
+    for n, r0 in enumerate(range(0, nrows, per)):
+        name = hid + "_sheet" + ("" if n == 0 else str(n + 1))
+        part = idx[r0 * sh["fh"]:min(nrows, r0 + per) * sh["fh"]]
+        tw, th = write(os.path.join(out_dir, name + ".tga"), part, pal)
+        pages.append({"path": TEX + name, "tw": tw, "th": th, "row0": r0, "rows": min(per, nrows - r0)})
+    return {"fw": sh["fw"], "fh": sh["fh"], "cols": sh["cols"], "count": sh["count"], "pages": pages}
+
+
+def preview_of(idx, sh, art):
+    """The east-facing standing frame of a sheet, and the stand-in's, for preview.tga."""
+    east = min(2, sh["cols"] - 1)
+    return [r[east * sh["fw"]:(east + 1) * sh["fw"]] for r in idx[:sh["fh"]]], sheet_frames(art, sh)[east]
+
+
 # ---------------------------------------------------------------------------
 def convert(addon):
     src_root = os.path.join(addon, "ArtSource", "Secret")
@@ -415,21 +522,28 @@ def convert(addon):
                 if (w, h) != want:
                     raise ValueError("sheet.png should be %d x %d (the template's size), not %d x %d" % (want + (w, h)))
                 idx = [[TRANSPARENT if p[3] < 128 else find(p[:3]) for p in r] for r in px]
-                per = max(1, 2048 // sh["fh"])
-                pages = []
-                for n, r0 in enumerate(range(0, nrows, per)):
-                    name = hid + "_sheet" + ("" if n == 0 else str(n + 1))
-                    part = idx[r0 * sh["fh"]:min(nrows, r0 + per) * sh["fh"]]
-                    tw, th = write(os.path.join(out_dir, name + ".tga"), part, pal)
-                    pages.append({"path": TEX + name, "tw": tw, "th": th, "row0": r0, "rows": min(per, nrows - r0)})
-                entry["sheet"] = {"fw": sh["fw"], "fh": sh["fh"], "cols": sh["cols"], "count": sh["count"], "pages": pages}
-                east = min(2, sh["cols"] - 1)
-                frame = [r[east * sh["fw"]:(east + 1) * sh["fw"]] for r in idx[:sh["fh"]]]
-                ref = sheet_frames(art, sh)[east]
+                entry["sheet"], frame, ref = write_sheet(out_dir, hid, idx, sh, pal), *preview_of(idx, sh, art)
                 print("%s: sheet done" % hid)
             except (ValueError, OSError) as ex:
                 print("%s: %s" % (hid, ex))
         stand = os.path.join(folder, "stand.png")
+        # no art of your own: the stand-in, repainted in the hero's colours
+        if "sheet" not in entry and not os.path.exists(stand) and sh and hid in RECOLOR:
+            try:
+                frames = recolour(sheet_frames(art, sh), sheet_frames(art, sh, "mask") if any(pg.get("mask") for pg in sh["pages"]) else None, RECOLOR[hid])
+                cols, nrows = sh["cols"], -(-sh["count"] // sh["cols"])
+                idx = []
+                for r in range(nrows):
+                    for y in range(sh["fh"]):
+                        line = []
+                        for c in range(cols):
+                            f = r * cols + c
+                            line += [TRANSPARENT if not p[3] else find(p[:3]) for p in frames[f][y]] if f < len(frames) else [TRANSPARENT] * sh["fw"]
+                        idx.append(line)
+                entry["sheet"], frame, ref = write_sheet(out_dir, hid, idx, sh, pal), *preview_of(idx, sh, art)
+                print("%s: recoloured" % hid)
+            except (ValueError, OSError) as ex:
+                print("%s: %s" % (hid, ex))
         if not os.path.exists(stand) and "sheet" not in entry:
             if set(os.listdir(folder)) - {"template.png"}:
                 print("%s: no sheet.png or stand.png, skipped" % hid)

@@ -3647,10 +3647,46 @@ ev:SetScript("OnEvent", function(_, event, arg1)
   end
 end)
 
+-- a found hero's voice line: one you set with /tides voice, else the codex's
+function ns.SecretVoice(id)
+  local mine = DB() and DB().voices and DB().voices[id]
+  if mine then return mine end
+  local C = ns.SURV and ns.SURV.Codex and ns.SURV.Codex() or {}
+  local v = C[id] and tonumber(type(C[id].voice) == "table" and C[id].voice[1] or C[id].voice)
+  return v and v > 0 and v or nil
+end
+local function VoiceCommand(msg)
+  local id, arg = msg:match("^voice%s+(x%d%d)%s*(%S*)$")
+  if not id then
+    local list = {}
+    for k, v in pairs(DB().voices or {}) do list[#list + 1] = k .. " " .. v end
+    table.sort(list)
+    Print("Voice lines: /tides voice x01 123456 plays sound file 123456 and keeps it for hero x01; /tides voice x01 plays it again; /tides voice x01 clear forgets it.")
+    if #list > 0 then Print("Kept: " .. table.concat(list, ", ")) end
+    return
+  end
+  if not (ns.SURV and ns.SURV.HEROES and ns.SURV.HEROES[id]) then Print("There's no hero " .. id .. ".") return end
+  DB().voices = DB().voices or {}
+  if arg == "clear" then DB().voices[id] = nil; Print(id .. ": back to the default.") return end
+  local n = tonumber(arg)
+  if arg ~= "" and not n then Print("That should be a number: the sound's file ID.") return end
+  n = n or ns.SecretVoice(id)
+  if not n then Print(id .. " has no voice line yet.") return end
+  local fine, will = pcall(PlaySoundFile, n, "Dialog")
+  if not fine or will == false then
+    Print(("Sound file %d didn't play: this game client may not have it. Try another ID."):format(n))
+    return
+  end
+  if arg ~= "" then DB().voices[id] = n; Print(("Playing %d. Kept for %s; /tides voice %s clear if it's the wrong line."):format(n, id, id))
+  else Print(("Playing %d."):format(n)) end
+end
+
 SLASH_TIDESALOFT1 = "/tides"
 SlashCmdList.TIDESALOFT = function(msg)
   msg = (msg or ""):lower()
-  if msg == "survreset" then
+  if msg:match("^voice") then
+    VoiceCommand(msg)
+  elseif msg == "survreset" then
     Print("Survivors: this starts the profile you're using over (a backup is kept). Type /tides survreset confirm to do it.")
   elseif msg == "survreset confirm" then
     if ns.SURV and ns.SURV.ResetProfile and ns.SURV.ResetProfile() then
@@ -5326,7 +5362,7 @@ local function DrawEnt(e, color, top)
   if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); m:SetDrawLayer("ARTWORK", sub + 1); t.sub = sub end
   if m.vc ~= color then m:SetVertexColor(color[1], color[2], color[3]); m.vc = color end
   t:SetAlpha(e.alpha or 1)
-  local fl = (e.critT and not e.dead) and "c" or (e.flash and "f" or (e.frozen and "i" or (e.marked and "m" or (e.elite and "e" or (e.k and e.k.tint and "t" or (e.tint and "p" or ""))))))
+  local fl = (e.critT and not e.dead) and "c" or (e.flash and "f" or (e.frozen and "i" or (e.marked and "m" or (e.elite and "e" or (e.k and e.k.tint and not sheet and "t" or (e.tint and "p" or ""))))))
   if t.fl ~= fl or fl == "p" then
     if fl == "i" then t:SetVertexColor(0.55, 0.85, 1)   -- frozen solid
     elseif fl == "m" then t:SetVertexColor(0.8, 0.6, 1)   -- marked
@@ -5867,9 +5903,12 @@ local function ShowReveal(run, id, after)
     reveal.unit:Show()
     if k >= 1 and not spoke then
       spoke = true
-      local voice = C[id] and C[id].voice or {}
+      local voice = ns.SecretVoice and ns.SecretVoice(id)
       local ok = false
-      if voice[1] and PlaySoundFile then ok = pcall(PlaySoundFile, voice[1], "Dialog") end
+      if voice and PlaySoundFile then
+        local fine, will = pcall(PlaySoundFile, voice, "Dialog")
+        ok = fine and will ~= false
+      end
       if not ok and ns.PlaySoundGroup then
         ns.PlaySoundGroup(H.race == "human" and "basic human voices ready" or "basic orc voices ready", false, 0.5, nil, 2)
       end
