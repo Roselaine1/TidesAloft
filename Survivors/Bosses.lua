@@ -19,11 +19,13 @@ S.ROUND_BOSSES = {
 }
 S.BOSS_ENRAGE = 90       -- seconds into the fight
 -- on top of the tier's own health and damage: harder tiers make the boss the wall
-S.BOSS_TIER = {hp = {1, 2, 2.5, 3.5, 5, 24}, dmg = {1, 1.25, 1.35, 1.45, 1.55, 1.9}}
+S.BOSS_TIER = {hp = {1, 2.2, 2.8, 3.5, 5, 24}, dmg = {1, 1.4, 1.5, 1.5, 1.55, 1.9}}
 -- (the tier's extra grows over the run: none on round 1's boss, all of it on round 6's)
 function S.BossTierMul(R, kind)
   local m = S.BOSS_TIER[kind][R.tier or 1]
-  return 1 + (m - 1) * (((R.round or 1) - 1) / (S.ROUNDS - 1)) ^ 1.5   -- (mostly in the late rounds)
+  local f = ((R.round or 1) - 1) / (S.ROUNDS - 1)
+  if kind == "dmg" then f = f ^ 1.5 end   -- (the hits grow mostly in the late rounds)
+  return 1 + (m - 1) * f
 end
 S.BOSS_TIER_POW = 0.6
 S.ENRAGE_STEP, S.ENRAGE_GROW = 15, 0.2   -- past the enrage, every 15 s it hits 25% harder
@@ -36,7 +38,9 @@ function S.BossDmg(R)
   local e = R.boss
   local rage = 1
   if e and e.enraged then rage = 1 + S.ENRAGE_GROW * floor(max(0, (R.bossT or 0) - S.BOSS_ENRAGE) / S.ENRAGE_STEP) end
-  return (12 + 6 * (R.round or 1) + S.BOSS_HIT_SHARE * (R.hero.maxhp or 100)) * S.BossTierMul(R, "dmg") * rage
+  -- (the tier's own foe damage applies in HurtHero; a boss takes only the square root of it)
+  local fd = R.T and R.T.foeDmg or 1
+  return (12 + 6 * (R.round or 1) + S.BOSS_HIT_SHARE * (R.hero.maxhp or 100)) * S.BossTierMul(R, "dmg") * rage / math.sqrt(fd)
 end
 function S.BossCdMul(e) return e.enraged and S.BOSS_ENRAGE_CD or 1 end
 

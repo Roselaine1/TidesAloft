@@ -803,7 +803,10 @@ local function SpawnWave(R, dt)
   local w = S.WAVES[min(#S.WAVES, floor(pace / 60) + 1)]
   -- Doom's overtime: the last wave, 40% stronger and denser every minute past 15:00 (never with rounds)
   local grow = (not R.round and pace > S.RUNTIME) and 1.4 ^ floor((pace - S.RUNTIME) / 60 + 1) or 1
-  R.spawnAcc = R.spawnAcc + w.perSecond * grow * (R.T and R.T.spawnMul or 1) * dt
+  -- rounds: each round's horde is tougher and thicker than the last (the hero comes back stronger from every camp)
+  local roundUp = R.round and (R.tier or 1) >= 2 and (R.round - 1) or 0
+  grow = grow * (1 + S.ROUND_HORDE_HP * roundUp)
+  R.spawnAcc = R.spawnAcc + w.perSecond * grow * (R.T and R.T.spawnMul or 1) * (1 + S.ROUND_HORDE_RATE * roundUp) / (1 + S.ROUND_HORDE_HP * roundUp) * dt
   local h = R.hero
   local foes = R.H.foes
   while R.spawnAcc >= 1 do
