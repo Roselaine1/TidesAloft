@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tides Aloft Sprite Maker</title>
+<!-- Draw a hero's full sprite sheet over a Warcraft II unit's frames. Works offline in any
+     browser: open this file, nothing is downloaded and nothing is sent anywhere. -->
+<style>
+  :root { --bg: #1d1b18; --panel: #2a2722; --line: #4a443a; --text: #e8dfc8; --dim: #a39a85; --gold: #e0b84a; --sel: #7fb0ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; color: var(--gold); }
+  button, select, input[type=number] { background: #3a352d; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--gold); }
+  button.on { background: #5a4a22; border-color: var(--gold); }
+  button.big { background: #5a4a22; border-color: var(--gold); font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+  main { display: grid; grid-template-columns: 330px 1fr 300px; gap: 0; height: calc(100vh - 50px); }
+  section { overflow: auto; padding: 10px; border-right: 1px solid var(--line); }
+  section:last-child { border-right: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); margin: 14px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  .frames { border-collapse: collapse; }
+  .frames td, .frames th { padding: 1px; text-align: center; font-size: 11px; color: var(--dim); font-weight: normal; }
+  .frames th.row { text-align: right; padding-right: 6px; white-space: nowrap; }
+  .frames canvas { display: block; width: 48px; height: 48px; image-rendering: pixelated; background: #3d5a2e; border: 2px solid transparent; cursor: pointer; }
+  .frames canvas.cur { border-color: var(--sel); }
+  .frames canvas.empty { opacity: .55; }
+  #stage { display: flex; flex-direction: column; align-items: center; }
+  #wrap { position: relative; margin-top: 6px; }
+  #edit { image-rendering: pixelated; cursor: crosshair; border: 1px solid var(--line); touch-action: none; }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  .note { color: var(--dim); font-size: 12px; }
+  #pal { display: grid; grid-template-columns: repeat(12, 20px); gap: 2px; }
+  #pal div { width: 20px; height: 20px; border: 1px solid #000; cursor: pointer; }
+  #pal div.cur { outline: 2px solid var(--sel); }
+  #cur { width: 40px; height: 40px; border: 2px solid var(--line); display: inline-block; vertical-align: middle; }
+  #prev1, #prev3 { image-rendering: pixelated; background: #3d5a2e; border: 1px solid var(--line); }
+  #welcome { max-width: 640px; margin: 40px auto; padding: 20px 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #welcome h2 { color: var(--gold); font-size: 15px; text-transform: none; letter-spacing: 0; }
+  #welcome ol { padding-left: 20px; }
+  #welcome li { margin: 6px 0; }
+  code { background: #111; padding: 1px 5px; border-radius: 3px; }
+  #drop { position: fixed; inset: 0; background: rgba(224,184,74,.15); border: 4px dashed var(--gold); display: none; align-items: center; justify-content: center; font-size: 28px; color: var(--gold); pointer-events: none; }
+  #msg { margin-left: auto; color: var(--gold); }
+  kbd { background: #111; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
+  label { white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tides Aloft Sprite Maker</h1>
+  <button class="big" id="openBtn">Open template or sheet…</button>
+  <input type="file" id="file" accept=".png,image/png" multiple hidden>
+  <button id="saveBtn" class="big" disabled>Save sheet.png</button>
+  <span id="hero" class="note"></span>
+  <span id="msg"></span>
+</header>
+
+<div id="welcome">
+  <h2>Make a hero's sprite sheet</h2>
+  <ol>
+    <li>Run <code>tools\secretart.py</code> once (double-click it). It makes a <code>template.png</code> in each hero's folder,
+        <code>ArtSource\Secret\x01</code> to <code>x20</code>: the Warcraft II unit that hero stands in for, every frame.</li>
+    <li>Click <b>Open template or sheet…</b> (or drop the file on this page) and pick that hero's <code>template.png</code>.
+        To carry on with one you saved before, open its <code>sheet.png</code> too.</li>
+    <li>Draw each frame over the faint unit underneath. Every row is a pose (standing, the steps of a walk, the swing of an attack,
+        the fall); every column a direction. Only five directions are drawn: the game mirrors them for the other three.</li>
+    <li>Watch it move in <b>Preview</b> on the right.</li>
+    <li>Click <b>Save sheet.png</b> and put the file in the same hero folder, next to its template. Run <code>tools\secretart.py</code>
+        again, then <code>/reload</code> in the game.</li>
+  </ol>
+  <p class="note">Tip: <b>Start from the unit</b> copies the Warcraft II frames in, so you can repaint them instead of drawing from nothing.
+     <b>Paste a picture</b> drops an image into the frame to trace. Your work is also kept in this browser as you go.</p>
+</div>
+
+<main id="app" hidden>
+  <section>
+    <h2>Frames</h2>
+    <div class="note">Click a frame to edit it. Columns: the way the hero faces.</div>
+    <table class="frames" id="frames"></table>
+  </section>
+
+  <section id="stage">
+    <div class="bar">
+      <button data-tool="pen" class="on" title="Pencil (B)">Pencil</button>
+      <button data-tool="erase" title="Eraser (E)">Eraser</button>
+      <button data-tool="fill" title="Fill (G)">Fill</button>
+      <button data-tool="pick" title="Pick a colour (I)">Pick colour</button>
+      <label>Brush <select id="brush"><option>1</option><option>2</option><option>3</option></select></label>
+      <button id="undo" title="Ctrl+Z">Undo</button>
+      <button id="redo" title="Ctrl+Y">Redo</button>
+      <label>Zoom <select id="zoom"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option></select></label>
+    </div>
+    <div class="bar">
+      <label><input type="checkbox" id="ghost" checked> Unit underneath</label>
+      <input type="range" id="ghostA" min="5" max="80" value="30" title="How faint">
+      <label><input type="checkbox" id="onion"> Previous pose</label>
+      <label><input type="checkbox" id="grid" checked> Grid</label>
+    </div>
+    <div class="bar">
+      <button id="fromUnit" title="Copy the Warcraft II unit's frame into this one">Start from the unit</button>
+      <button id="fromUnitAll" title="Copy every Warcraft II frame in">…all frames</button>
+      <button id="copy">Copy</button>
+      <button id="paste">Paste</button>
+      <button id="flip">Flip ↔</button>
+      <button id="clear">Clear frame</button>
+      <button id="pic">Paste a picture…</button>
+      <input type="file" id="picFile" accept="image/*" hidden>
+    </div>
+    <div class="note" id="where"></div>
+    <div id="wrap"><canvas id="edit"></canvas></div>
+    <div class="note" style="margin-top:6px">
+      <kbd>[</kbd> <kbd>]</kbd> previous / next pose · <kbd>,</kbd> <kbd>.</kbd> turn · arrow keys move the whole frame by a pixel ·
+      right-click erases · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo
+    </div>
+  </section>
+
+  <section>
+    <h2>Colour</h2>
+    <div class="bar"><span id="cur"></span> <input type="color" id="picker" value="#c0a060"> <span class="note">any colour; the game picks its nearest</span></div>
+    <div id="pal"></div>
+    <h2>Preview</h2>
+    <div class="bar">
+      <select id="pAnim"></select>
+      <select id="pDir">
+        <option value="0">North</option><option value="1">North-east</option><option value="2" selected>East</option>
+        <option value="3">South-east</option><option value="4">South</option><option value="5">South-west</option>
+        <option value="6">West</option><option value="7">North-west</option>
+      </select>
+      <label><input type="checkbox" id="pUnit"> the unit</label>
+    </div>
+    <div class="bar"><canvas id="prev1"></canvas> <canvas id="prev3"></canvas></div>
+    <div class="note">Left: the size it is in the game. Right: three times bigger.</div>
+    <h2>Help</h2>
+    <div class="note">
+      A Warcraft II unit stands in the middle of its frame with its feet near the bottom: keep yours in the same place so it lines up.
+      Pixels are either there or not (no soft edges): a partly see-through pixel turns solid or vanishes in the game.
+    </div>
+  </section>
+</main>
+<div id="drop">Drop template.png or sheet.png</div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------------------------
+// PNG text chunks (the layout rides inside the file) and a CRC for writing them
+// ---------------------------------------------------------------------------------------------
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function pngText(buf) {
+  const d = new Uint8Array(buf), v = new DataView(buf), out = {};
+  let i = 8;
+  while (i + 8 <= d.length) {
+    const n = v.getUint32(i), type = String.fromCharCode(...d.slice(i + 4, i + 8));
+    if (type === "tEXt") {
+      const body = d.slice(i + 8, i + 8 + n), z = body.indexOf(0);
+      out[String.fromCharCode(...body.slice(0, z))] = new TextDecoder("latin1").decode(body.slice(z + 1));
+    }
+    if (type === "IEND") break;
+    i += 12 + n;
+  }
+  return out;
+}
+function withText(buf, key, value) {
+  const d = new Uint8Array(buf);
+  const body = new Uint8Array([...new TextEncoder().encode(key), 0, ...Array.from(value, ch => ch.charCodeAt(0) & 255)]);
+  const type = new TextEncoder().encode("tEXt");
+  const chunk = new Uint8Array(12 + body.length), cv = new DataView(chunk.buffer);
+  cv.setUint32(0, body.length); chunk.set(type, 4); chunk.set(body, 8);
+  cv.setUint32(8 + body.length, crc32(new Uint8Array([...type, ...body])));
+  const at = 8 + 25;   // after the signature and IHDR
+  const out = new Uint8Array(d.length + chunk.length);
+  out.set(d.slice(0, at)); out.set(chunk, at); out.set(d.slice(at), at + chunk.length);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// state
+// ---------------------------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const DIRS = ["N", "NE", "E", "SE", "S"];
+let meta = null;          // {hero, fw, fh, cols, rows, count, anims}
+let tmpl = null;          // ImageData of the whole template
+let sheet = null;         // ImageData of the whole sheet being drawn
+let cur = 0;              // frame index
+let tool = "pen", color = [192, 160, 96, 255], clip = null;
+const undo = [], redo = [];
+let dirty = false;
+
+function msg(t) { $("msg").textContent = t; clearTimeout(msg.t); msg.t = setTimeout(() => $("msg").textContent = "", 5000); }
+function storeKey() { return meta ? "tidesaloft-sprite-" + meta.hero : null; }
+
+async function loadImage(file) {
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+  const g = c.getContext("2d"); g.drawImage(bmp, 0, 0);
+  return g.getImageData(0, 0, c.width, c.height);
+}
+function hardEdges(img) { const p = img.data; for (let i = 3; i < p.length; i += 4) p[i] = p[i] < 128 ? 0 : 255; return img; }
+
+async function openFiles(files) {
+  const list = [...files].sort((a, b) => (/template/i.test(a.name) ? -1 : 0) - (/template/i.test(b.name) ? -1 : 0));
+  for (const f of list) {
+    const buf = await f.arrayBuffer();
+    const txt = pngText(buf);
+    let m = null;
+    try { m = txt.TidesAloft ? JSON.parse(txt.TidesAloft) : null; } catch (e) { m = null; }
+    const img = hardEdges(await loadImage(f));
+    if (m && m.kind !== "sheet") {           // a template from secretart.py
+      if (img.width !== m.cols * m.fw || img.height !== m.rows * m.fh) { msg("That template's size doesn't match its own notes."); continue; }
+      meta = m; tmpl = img;
+      let restored = false;
+      try {
+        const saved = localStorage.getItem(storeKey());
+        if (saved && (!sheet || sheet.width !== img.width) && confirm("Carry on with the sheet you were drawing for " + m.hero + " in this browser?")) {
+          const im = new Image(); im.src = saved; await im.decode();
+          const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+          const g = c.getContext("2d"); g.drawImage(im, 0, 0); sheet = g.getImageData(0, 0, c.width, c.height); restored = true;
+        }
+      } catch (e) { /* storage can be off; that's fine */ }
+      if (!restored && (!sheet || sheet.width !== img.width || sheet.height !== img.height)) sheet = new ImageData(img.width, img.height);
+      msg("Template for " + m.hero + " opened.");
+    } else {                                   // a sheet: ours (notes inside) or from another editor (needs the template first)
+      if (m && m.kind === "sheet" && !meta) { meta = m; }
+      if (!meta) { msg("Open the hero's template.png first: it knows the layout."); continue; }
+      if (img.width !== meta.cols * meta.fw || img.height !== meta.rows * meta.fh) {
+        msg("That sheet is " + img.width + " x " + img.height + "; this hero's is " + meta.cols * meta.fw + " x " + meta.rows * meta.fh + "."); continue;
+      }
+      sheet = img; msg("Sheet opened.");
+    }
+  }
+  if (meta && sheet && !tmpl) { tmpl = new ImageData(sheet.width, sheet.height); msg("Open the template.png too, to see the unit underneath."); }
+  if (meta && sheet) start();
+}
+
+// ---------------------------------------------------------------------------------------------
+// frames: names from the animations, pixels in and out of the whole sheet
+// ---------------------------------------------------------------------------------------------
+function rowNames() {
+  const names = new Array(meta.rows).fill(null);
+  const labels = { Move: "Walk", Attack: "Attack", Death: "Fall", SpellCast: "Cast", Still: "Still" };
+  names[0] = "Stand";
+  for (const key of ["Move", "Attack", "Death", "SpellCast", "Still"]) {
+    const seq = (meta.anims || {})[key];
+    if (!seq) continue;
+    let n = 0;
+    const seen = new Set();
+    for (const [f] of seq) {
+      const r = Math.floor(f / meta.cols);
+      if (r === 0 || seen.has(r)) continue;
+      seen.add(r); n++;
+      if (!names[r]) names[r] = labels[key] + " " + n;
+    }
+  }
+  return names.map((n, r) => n || "Extra " + r);
+}
+function frameXY(f) { return [(f % meta.cols) * meta.fw, Math.floor(f / meta.cols) * meta.fh]; }
+function getFrame(img, f) {
+  const [x0, y0] = frameXY(f), out = new ImageData(meta.fw, meta.fh);
+  for (let y = 0; y < meta.fh; y++) {
+    const s = ((y0 + y) * img.width + x0) * 4;
+    out.data.set(img.data.subarray(s, s + meta.fw * 4), y * meta.fw * 4);
+  }
+  return out;
+}
+function putFrame(img, f, fr) {
+  const [x0, y0] = frameXY(f);
+  for (let y = 0; y < meta.fh; y++) img.data.set(fr.data.subarray(y * meta.fw * 4, (y + 1) * meta.fw * 4), ((y0 + y) * img.width + x0) * 4);
+}
+function isEmpty(fr) { for (let i = 3; i < fr.data.length; i += 4) if (fr.data[i]) return false; return true; }
+
+function snapshot() { undo.push({ f: cur, d: getFrame(sheet, cur) }); if (undo.length > 200) undo.shift(); redo.length = 0; }
+function changed() {
+  dirty = true; drawEdit(); drawThumb(cur);
+  clearTimeout(changed.t);
+  changed.t = setTimeout(() => {
+    try {
+      const c = document.createElement("canvas"); c.width = sheet.width; c.height = sheet.height;
+      c.getContext("2d").putImageData(sheet, 0, 0);
+      localStorage.setItem(storeKey(), c.toDataURL("image/png"));
+    } catch (e) { /* full or off: the saved file is what counts */ }
+  }, 800);
+}
+
+// ---------------------------------------------------------------------------------------------
+// the page
+// ---------------------------------------------------------------------------------------------
+const thumbs = [];
+function start() {
+  $("welcome").hidden = true; $("app").hidden = false; $("saveBtn").disabled = false;
+  $("hero").textContent = "Hero folder: " + meta.hero + " · frame " + meta.fw + " x " + meta.fh;
+  const t = $("frames"); t.innerHTML = "";
+  const head = t.insertRow(); head.insertCell().outerHTML = "<th></th>";
+  for (let c = 0; c < meta.cols; c++) { const th = document.createElement("th"); th.textContent = DIRS[c] || c; head.appendChild(th); }
+  const names = rowNames();
+  thumbs.length = 0;
+  for (let r = 0; r < meta.rows; r++) {
+    const row = t.insertRow();
+    const th = document.createElement("th"); th.className = "row"; th.textContent = names[r]; row.appendChild(th);
+    for (let c = 0; c < meta.cols; c++) {
+      const f = r * meta.cols + c, td = row.insertCell();
+      if (f >= meta.count) continue;
+      const cv = document.createElement("canvas"); cv.width = meta.fw; cv.height = meta.fh;
+      cv.title = names[r] + ", facing " + (DIRS[c] || c);
+      cv.onclick = () => select(f);
+      td.appendChild(cv); thumbs[f] = cv;
+    }
+  }
+  for (let f = 0; f < meta.count; f++) drawThumb(f);
+  const pa = $("pAnim"); pa.innerHTML = "";
+  for (const k of ["Stand", "Move", "Attack", "Death", "SpellCast", "Still"]) {
+    if (k !== "Stand" && !(meta.anims || {})[k]) continue;
+    const o = document.createElement("option"); o.value = k;
+    o.textContent = { Stand: "Standing", Move: "Walking", Attack: "Attacking", Death: "Falling", SpellCast: "Casting", Still: "Still" }[k];
+    pa.appendChild(o);
+  }
+  pa.value = meta.anims && meta.anims.Move ? "Move" : "Stand";
+  buildPalette();
+  select(Math.min(cur, meta.count - 1));
+}
+function drawThumb(f) {
+  const cv = thumbs[f]; if (!cv) return;
+  const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+  const fr = getFrame(sheet, f);
+  if (isEmpty(fr)) { g.globalAlpha = 0.35; g.putImageData(getFrame(tmpl, f), 0, 0); cv.classList.add("empty"); }
+  else { g.putImageData(fr, 0, 0); cv.classList.remove("empty"); }
+  cv.classList.toggle("cur", f === cur);
+}
+function select(f) {
+  const old = cur; cur = f;
+  drawThumb(old); drawThumb(f);
+  const names = rowNames(), r = Math.floor(f / meta.cols), c = f % meta.cols;
+  $("where").textContent = names[r] + ", facing " + ({ N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south" }[DIRS[c]] || c) +
+    "  (frame " + f + ")";
+  drawEdit();
+}
+function buildPalette() {
+  const count = new Map(), p = tmpl.data;
+  for (let i = 0; i < p.length; i += 4) if (p[i + 3]) { const k = (p[i] << 16) | (p[i + 1] << 8) | p[i + 2]; count.set(k, (count.get(k) || 0) + 1); }
+  const cols = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 96).map(e => e[0]);
+  cols.sort((a, b) => lum(a) - lum(b));
+  const el = $("pal"); el.innerHTML = "";
+  for (const k of cols) {
+    const d = document.createElement("div"), rgb = [(k >> 16) & 255, (k >> 8) & 255, k & 255];
+    d.style.background = "rgb(" + rgb + ")"; d.title = "#" + k.toString(16).padStart(6, "0");
+    d.onclick = () => setColor([...rgb, 255]);
+    el.appendChild(d);
+  }
+  setColor(color);
+}
+function lum(k) { const r = (k >> 16) & 255, g = (k >> 8) & 255, b = k & 255; return 0.3 * r + 0.59 * g + 0.11 * b; }
+function setColor(c) {
+  color = c; $("cur").style.background = "rgb(" + c.slice(0, 3) + ")";
+  $("picker").value = "#" + c.slice(0, 3).map(v => v.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------------------------------------------------------------------------------------------
+// the big canvas
+// ---------------------------------------------------------------------------------------------
+const edit = $("edit");
+function Z() { return +$("zoom").value; }
+function prevPose(f) {
+  // the frame shown just before this one in its animation, same direction
+  const r = Math.floor(f / meta.cols), c = f % meta.cols;
+  for (const seq of Object.values(meta.anims || {})) {
+    const rows = [];
+    for (const [fr] of seq) { const rr = Math.floor(fr / meta.cols); if (rows[rows.length - 1] !== rr) rows.push(rr); }
+    const i = rows.indexOf(r);
+    if (i > 0) return rows[i - 1] * meta.cols + c;
+  }
+  return r > 0 ? (r - 1) * meta.cols + c : null;
+}
+function drawEdit() {
+  if (!meta) return;
+  const z = Z(), w = meta.fw, h = meta.fh;
+  edit.width = w * z; edit.height = h * z;
+  const g = edit.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = "#3d5a2e"; g.fillRect(0, 0, edit.width, edit.height);
+  const layer = (img, a) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").putImageData(img, 0, 0);
+    g.globalAlpha = a; g.drawImage(c, 0, 0, w * z, h * z); g.globalAlpha = 1;
+  };
+  if ($("ghost").checked) layer(getFrame(tmpl, cur), $("ghostA").value / 100);
+  if ($("onion").checked) { const p = prevPose(cur); if (p !== null && p < meta.count) layer(getFrame(sheet, p), 0.3); }
+  layer(getFrame(sheet, cur), 1);
+  if ($("grid").checked && z >= 6) {
+    g.strokeStyle = "rgba(0,0,0,.18)"; g.lineWidth = 1; g.beginPath();
+    for (let x = 0; x <= w; x++) { g.moveTo(x * z + .5, 0); g.lineTo(x * z + .5, h * z); }
+    for (let y = 0; y <= h; y++) { g.moveTo(0, y * z + .5); g.lineTo(w * z, y * z + .5); }
+    g.stroke();
+    g.strokeStyle = "rgba(255,255,255,.25)"; g.beginPath(); g.moveTo(w / 2 * z + .5, 0); g.lineTo(w / 2 * z + .5, h * z); g.stroke();
+  }
+}
+function px(fr, x, y) { const i = (y * meta.fw + x) * 4; return [fr.data[i], fr.data[i + 1], fr.data[i + 2], fr.data[i + 3]]; }
+function setPx(fr, x, y, c) { if (x < 0 || y < 0 || x >= meta.fw || y >= meta.fh) return; fr.data.set(c, (y * meta.fw + x) * 4); }
+function cellAt(e) {
+  const r = edit.getBoundingClientRect(), z = Z();
+  return [Math.floor((e.clientX - r.left) / z), Math.floor((e.clientY - r.top) / z)];
+}
+function paint(fr, x, y, c) {
+  const b = +$("brush").value, o = Math.floor((b - 1) / 2);
+  for (let dy = 0; dy < b; dy++) for (let dx = 0; dx < b; dx++) setPx(fr, x + dx - o, y + dy - o, c);
+}
+function line(fr, x0, y0, x1, y1, c) {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= n; i++) paint(fr, Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), c);
+}
+function fill(fr, x, y, c) {
+  const want = px(fr, x, y).join(), seen = new Uint8Array(meta.fw * meta.fh), st = [[x, y]];
+  if (want === c.join()) return;
+  while (st.length) {
+    const [cx, cy] = st.pop();
+    if (cx < 0 || cy < 0 || cx >= meta.fw || cy >= meta.fh || seen[cy * meta.fw + cx]) continue;
+    seen[cy * meta.fw + cx] = 1;
+    if (px(fr, cx, cy).join() !== want) continue;
+    setPx(fr, cx, cy, c);
+    st.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+  }
+}
+let drag = null;
+edit.addEventListener("contextmenu", e => e.preventDefault());
+edit.addEventListener("pointerdown", e => {
+  if (!meta) return;
+  const [x, y] = cellAt(e);
+  const erase = e.button === 2 || tool === "erase";
+  if (tool === "pick" && e.button !== 2) {
+    const fr = getFrame(sheet, cur); let c = px(fr, x, y);
+    if (!c[3]) c = px(getFrame(tmpl, cur), x, y);
+    if (c[3]) setColor(c);
+    return;
+  }
+  snapshot();
+  const fr = getFrame(sheet, cur);
+  if (tool === "fill" && e.button !== 2) { fill(fr, x, y, color); putFrame(sheet, cur, fr); changed(); return; }
+  drag = { fr, x, y, c: erase ? [0, 0, 0, 0] : color };
+  paint(fr, x, y, drag.c); putFrame(sheet, cur, fr); changed();
+  edit.setPointerCapture(e.pointerId);
+});
+edit.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const [x, y] = cellAt(e);
+  if (x === drag.x && y === drag.y) return;
+  line(drag.fr, drag.x, drag.y, x, y, drag.c); drag.x = x; drag.y = y;
+  putFrame(sheet, cur, drag.fr); changed();
+});
+edit.addEventListener("pointerup", () => { drag = null; });
+
+// ---------------------------------------------------------------------------------------------
+// buttons and keys
+// ---------------------------------------------------------------------------------------------
+document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+function setTool(t) { tool = t; document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t)); }
+$("openBtn").onclick = () => $("file").click();
+$("file").onchange = e => { openFiles(e.target.files); e.target.value = ""; };
+$("picker").oninput = e => { const v = e.target.value; setColor([1, 3, 5].map(i => parseInt(v.substr(i, 2), 16)).concat(255)); };
+["zoom", "ghost", "ghostA", "onion", "grid"].forEach(id => $(id).oninput = drawEdit);
+function doUndo(from, to) {
+  const u = from.pop(); if (!u) return;
+  to.push({ f: u.f, d: getFrame(sheet, u.f) });
+  putFrame(sheet, u.f, u.d); drawThumb(u.f);
+  if (u.f !== cur) select(u.f); else changed();
+}
+$("undo").onclick = () => doUndo(undo, redo);
+$("redo").onclick = () => doUndo(redo, undo);
+$("fromUnit").onclick = () => { snapshot(); putFrame(sheet, cur, getFrame(tmpl, cur)); changed(); };
+$("fromUnitAll").onclick = () => {
+  if (!confirm("Copy every frame of the Warcraft II unit in? Frames you've drawn are replaced (Undo puts back only this frame).")) return;
+  snapshot(); sheet = new ImageData(new Uint8ClampedArray(tmpl.data), tmpl.width, tmpl.height);
+  for (let f = 0; f < meta.count; f++) drawThumb(f);
+  changed();
+};
+$("copy").onclick = () => { clip = getFrame(sheet, cur); msg("Frame copied."); };
+$("paste").onclick = () => { if (!clip) return msg("Copy a frame first."); snapshot(); putFrame(sheet, cur, clip); changed(); };
+$("clear").onclick = () => { snapshot(); putFrame(sheet, cur, new ImageData(meta.fw, meta.fh)); changed(); };
+$("flip").onclick = () => {
+  snapshot();
+  const fr = getFrame(sheet, cur), out = new ImageData(meta.fw, meta.fh);
+  for (let y = 0; y < meta.fh; y++) for (let x = 0; x < meta.fw; x++) setPx(out, meta.fw - 1 - x, y, px(fr, x, y));
+  putFrame(sheet, cur, out); changed();
+};
+function nudge(dx, dy) {
+  snapshot();
+  const fr = getFrame(sheet, cur), out = new ImageData(meta.fw, meta.fh);
+  for (let y = 0; y < meta.fh; y++) for (let x = 0; x < meta.fw; x++) setPx(out, x + dx, y + dy, px(fr, x, y));
+  putFrame(sheet, cur, out); changed();
+}
+// a picture into the frame: as tall as the unit's figure, standing where its feet are
+$("pic").onclick = () => $("picFile").click();
+$("picFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const bmp = await createImageBitmap(f);
+  const t = getFrame(tmpl, cur);
+  let top = meta.fh, bot = 0;
+  for (let y = 0; y < meta.fh; y++) for (let x = 0; x < meta.fw; x++) if (px(t, x, y)[3]) { top = Math.min(top, y); bot = Math.max(bot, y); }
+  if (bot <= top) { top = Math.floor(meta.fh * 0.2); bot = Math.floor(meta.fh * 0.8); }
+  const h = bot - top + 1, w = Math.max(1, Math.round(bmp.width * h / bmp.height));
+  const c = document.createElement("canvas"); c.width = meta.fw; c.height = meta.fh;
+  const g = c.getContext("2d"); g.imageSmoothingEnabled = true;
+  g.drawImage(bmp, Math.round((meta.fw - w) / 2), top, w, h);
+  const pic = hardEdges(g.getImageData(0, 0, meta.fw, meta.fh));
+  // (a flat background in the picture's corners goes)
+  const k = [px(pic, 0, top), px(pic, meta.fw - 1, top)].find(p => p[3]);
+  if (k) for (let y = 0; y < meta.fh; y++) for (let x = 0; x < meta.fw; x++) { const p = px(pic, x, y); if (Math.abs(p[0] - k[0]) + Math.abs(p[1] - k[1]) + Math.abs(p[2] - k[2]) < 40) setPx(pic, x, y, [0, 0, 0, 0]); }
+  snapshot(); putFrame(sheet, cur, pic); changed();
+  msg("Picture placed. Tidy it up with the pencil and eraser.");
+};
+document.addEventListener("keydown", e => {
+  if (!meta || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const k = e.key;
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "z") { e.preventDefault(); return doUndo(undo, redo); }
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "y") { e.preventDefault(); return doUndo(redo, undo); }
+  if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "s") { e.preventDefault(); return save(); }
+  if (e.ctrlKey || e.metaKey) return;
+  const map = { b: "pen", p: "pen", e: "erase", g: "fill", i: "pick" };
+  if (map[k.toLowerCase()]) return setTool(map[k.toLowerCase()]);
+  if (k === "[" || k === "]") { const f = cur + (k === "]" ? meta.cols : -meta.cols); if (f >= 0 && f < meta.count) select(f); return; }
+  if (k === "," || k === ".") { const c = cur % meta.cols + (k === "." ? 1 : -1); if (c >= 0 && c < meta.cols) select(cur - cur % meta.cols + c); return; }
+  const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (arrows[k]) { e.preventDefault(); nudge(...arrows[k]); }
+});
+
+// ---------------------------------------------------------------------------------------------
+// preview: the animation as the game plays it (WC2 timing: a wait of 1 is 1/30 s)
+// ---------------------------------------------------------------------------------------------
+const p1 = $("prev1"), p3 = $("prev3");
+function seqFrame(seq, t) {
+  let total = 0; for (const s of seq) total += Math.max(1, s[1] || 0);
+  let c = (t * 30) % Math.max(1, total), acc = 0;
+  for (const s of seq) { acc += Math.max(1, s[1] || 0); if (c < acc) return s[0]; }
+  return seq[seq.length - 1][0];
+}
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!meta) return;
+  const a = $("pAnim").value, d = +$("pDir").value;
+  const seq = a === "Stand" ? [[0, 1]] : (meta.anims[a] || [[0, 1]]);
+  const col = d > 4 ? 8 - d : d, mirror = d > 4;
+  const f = Math.min(meta.count - 1, seqFrame(seq, now / 1000) + col);
+  const fr = getFrame($("pUnit").checked ? tmpl : sheet, f);
+  const c = document.createElement("canvas"); c.width = meta.fw; c.height = meta.fh; c.getContext("2d").putImageData(fr, 0, 0);
+  for (const [cv, s] of [[p1, 1], [p3, 3]]) {
+    cv.width = meta.fw * s; cv.height = meta.fh * s;
+    const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+    g.fillStyle = "#3d5a2e"; g.fillRect(0, 0, cv.width, cv.height);
+    g.save(); if (mirror) { g.translate(cv.width, 0); g.scale(-1, 1); }
+    g.drawImage(c, 0, 0, cv.width, cv.height); g.restore();
+  }
+}
+requestAnimationFrame(tick);
+
+// ---------------------------------------------------------------------------------------------
+// saving: sheet.png, with the layout written inside so it opens again on its own
+// ---------------------------------------------------------------------------------------------
+async function save() {
+  if (!sheet) return;
+  const c = document.createElement("canvas"); c.width = sheet.width; c.height = sheet.height;
+  c.getContext("2d").putImageData(sheet, 0, 0);
+  const blob = await new Promise(r => c.toBlob(r, "image/png"));
+  const bytes = withText(await blob.arrayBuffer(), "TidesAloft", JSON.stringify(Object.assign({}, meta, { kind: "sheet" })));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+  a.download = "sheet.png"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  dirty = false;
+  msg("Saved sheet.png (in your Downloads). Move it to ArtSource\\Secret\\" + meta.hero + "\\ and run tools\\secretart.py.");
+}
+$("saveBtn").onclick = save;
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// drop files anywhere
+let dropN = 0;
+window.addEventListener("dragenter", e => { e.preventDefault(); dropN++; $("drop").style.display = "flex"; });
+window.addEventListener("dragleave", () => { if (--dropN <= 0) { dropN = 0; $("drop").style.display = "none"; } });
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => { e.preventDefault(); dropN = 0; $("drop").style.display = "none"; openFiles(e.dataTransfer.files); });
+
+window.SpriteMaker = { openFiles, save, state: () => ({ meta, cur, sheet, tmpl }), select, setTool, setColor };
+</script>
+</body>
+</html>

@@ -5294,8 +5294,9 @@ local function DrawEnt(e, color, top)
   local px, py = IX(e) * 32 - camX, IY(e) * 32 - camY
   if px < -48 or py < -48 or px > SW + 48 or py > SH + 48 then return end
   local art = e.k and e.k.secret and TidesAloftData and TidesAloftData.secretArt and TidesAloftData.secretArt[e.kind]
-  if art and art.stand then return DrawPose(e, art, px, py, top) end
-  local sp = Sprite(e.u.file)
+  local sheet = art and art.sheet
+  if art and art.stand and not sheet then return DrawPose(e, art, px, py, top) end
+  local sp = sheet or Sprite(e.u.file)   -- (a sheet of your own frames, laid out like the stand-in's)
   local t, m = Use(field.units), Use(field.masks)
   drawn = drawn + 1
   if sp then
@@ -5319,6 +5320,7 @@ local function DrawEnt(e, color, top)
   else
     t:SetColorTexture(0.6, 0.6, 0.6, 1); t:SetSize(20, 20); t.w, t.path = nil, nil; m:Hide()
   end
+  if sheet then m:Hide() end
   Place(t, px, py); Place(m, px, py)
   local sub = top and 6 or max(-7, min(5, floor(py / SH * 13) - 7))
   if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); m:SetDrawLayer("ARTWORK", sub + 1); t.sub = sub end
@@ -5820,8 +5822,8 @@ local function ShowReveal(run, id, after)
   local C = S.Codex and S.Codex() or {}
   local t, spoke, done = 0, false, false
   local art = TidesAloftData and TidesAloftData.secretArt and TidesAloftData.secretArt[id]
-  local sp = (art and art.stand) or Sprite(R.units[H.unit].file)
-  local single = art and art.stand
+  local sp = (art and (art.sheet or art.stand)) or Sprite(R.units[H.unit].file)
+  local single = art and art.stand and not art.sheet
   reveal.name:SetText(""); reveal.title:SetText(""); reveal.joined:SetText("")
   reveal.unit:Hide(); reveal.mask:Hide(); reveal.portrait:Hide()
   if ns.StopMusic then ns.StopMusic() end
@@ -5852,12 +5854,14 @@ local function ShowReveal(run, id, after)
       f = (a and a.Move) and SeqFrame(a.Move, t, true) or 0
       f = f + (sp.cols == 5 and 2 or 0)   -- facing left: the west column, mirrored
     end
-    SetFrame(reveal.unit, sp, f, not single and sp.cols == 5, (not single) and reveal.mask or nil)
+    local own = art and art.sheet
+    SetFrame(reveal.unit, sp, f, not single and sp.cols == 5, (not single and not own) and reveal.mask or nil)
+    if own then reveal.mask:Hide() end
     reveal.unit:SetSize(sp.fw * scale, sp.fh * scale); reveal.mask:SetSize(sp.fw * scale, sp.fh * scale)
     local bob = (k < 1 and floor(t * 8) % 2 == 0) and 2 or 0
     reveal.unit:ClearAllPoints(); reveal.unit:SetPoint("CENTER", reveal, "TOPLEFT", x, -(cy - bob))
     reveal.mask:ClearAllPoints(); reveal.mask:SetPoint("CENTER", reveal, "TOPLEFT", x, -(cy - bob))
-    if H.tint and not single then reveal.unit:SetVertexColor(H.tint[1], H.tint[2], H.tint[3]) else reveal.unit:SetVertexColor(1, 1, 1) end
+    if H.tint and not single and not own then reveal.unit:SetVertexColor(H.tint[1], H.tint[2], H.tint[3]) else reveal.unit:SetVertexColor(1, 1, 1) end
     local col = ns.COLORS[H.race == "human" and 1 or 0]
     reveal.mask:SetVertexColor(col[1], col[2], col[3])
     reveal.unit:Show()

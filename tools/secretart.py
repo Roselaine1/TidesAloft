@@ -1,5 +1,11 @@
 """secretart.py - fit your own hero pictures to Tides Aloft's Warcraft II look.
 
+Full sprites: each run also writes ArtSource/Secret/<folder>/template.png, the stand-in unit's
+whole sprite sheet. Draw over it in tools/SpriteMaker.html (or any pixel editor, keeping the
+size), save it as sheet.png in the same folder, and run this again: the hero then walks,
+attacks and falls with your frames. A sheet.png wins over a stand.png.
+
+One picture instead:
 Put a stand.png (the whole figure, side-on, facing right) and a portrait.png
 (head and shoulders) on a plain background in ArtSource/Secret/<folder>/, then
 run this once (double-click, or: py tools/secretart.py). It writes the game's
@@ -123,6 +129,95 @@ def sprite_info(assets, key):
     path = re.search(r'path="([^"]+)"', body).group(1)
     name = path.replace("\\\\", "\\").split("\\")[-1]
     return {"fw": fw, "fh": fh, "file": name}
+
+
+def sprite_sheet(assets, key):
+    """A converted unit's whole sheet: frame size, columns, frame count and pages."""
+    m = re.search(r'\["%s"\]=\{' % re.escape(key), assets)
+    if not m:
+        return None
+    depth, i = 1, m.end()
+    while depth and i < len(assets):
+        depth += {"{": 1, "}": -1}.get(assets[i], 0)
+        i += 1
+    body = assets[m.end():i]
+    num = lambda k: int(re.search(r"\b%s=(\d+)" % k, body).group(1))
+    pages = []
+    for pm in re.finditer(r"\{([^{}]*path=[^{}]*)\}", body):
+        pb = pm.group(1)
+        path = re.search(r'path="([^"]+)"', pb).group(1)
+        pages.append({"file": path.replace("\\\\", "\\").split("\\")[-1],
+                      "row0": int(re.search(r"row0=(\d+)", pb).group(1)), "rows": int(re.search(r"\brows=(\d+)", pb).group(1))})
+    return {"fw": num("fw"), "fh": num("fh"), "cols": num("cols"), "count": num("count"), "pages": pages}
+
+
+def unit_anims(rules, sheet_key):
+    """The animations (frame, wait[, strike]) of the unit drawn with this sheet, from Rules.lua."""
+    anim = None
+    starts = [m.start() for m in re.finditer(r'\["unit-[^"]+"\]=\{', rules)]
+    for k, a0 in enumerate(starts):
+        seg = rules[a0:starts[k + 1] if k + 1 < len(starts) else len(rules)]
+        if 'file="%s"' % sheet_key in seg:
+            m = re.search(r'anim="([^"]+)"', seg)
+            if m:
+                anim = m.group(1)
+                break
+    if not anim:
+        return {}
+    a = re.search(r'\["%s"\]=\{' % re.escape(anim), rules)
+    if not a:
+        return {}
+    depth, i = 1, a.end()
+    while depth:
+        depth += {"{": 1, "}": -1}.get(rules[i], 0)
+        i += 1
+    body = rules[a.end() - 1:i]
+    body = re.sub(r"([A-Za-z_]\w*)=", r'"\1":', body)
+    body = re.sub(r"\{(?=\s*-?\d|\s*\{)", "[", body)
+    out, stack = [], []
+    for ch in body:
+        if ch in "[{":
+            stack.append(ch); out.append(ch)
+        elif ch == "}":
+            out.append("]" if stack.pop() == "[" else "}")
+        else:
+            out.append(ch)
+    import json
+    return json.loads("".join(out))
+
+
+def sheet_frames(art, sh):
+    """Every frame of a converted sheet, rows top first, (r, g, b, a)."""
+    frames = [None] * sh["count"]
+    fw, fh, cols = sh["fw"], sh["fh"], sh["cols"]
+    for pg in sh["pages"]:
+        _, _, rows = read_tga(os.path.join(art, pg["file"] + ".tga"))
+        for r in range(pg["rows"]):
+            for c in range(cols):
+                f = (pg["row0"] + r) * cols + c
+                if f < len(frames):
+                    frames[f] = [line[c * fw:(c + 1) * fw] for line in rows[r * fh:(r + 1) * fh]]
+    blank = [[(0, 0, 0, 0)] * fw for _ in range(fh)]
+    return [f or blank for f in frames]
+
+
+def write_png(path, rows, text=None):
+    """An 8-bit RGBA PNG; text: {key: value} as tEXt chunks."""
+    h, w = len(rows), len(rows[0])
+    raw = bytearray()
+    for r in rows:
+        raw.append(0)
+        for p in r:
+            raw += bytes(p)
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+    for k, v in (text or {}).items():
+        out += chunk(b"tEXt", k.encode("latin-1") + b"\0" + v.encode("latin-1"))
+    out += chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(out)
 
 
 def icon_size(assets):
@@ -280,28 +375,79 @@ def convert(addon):
     os.makedirs(out_dir, exist_ok=True)
     result, previews = {}, []
     iw, ih = icon_size(assets)
+    rules_path = os.path.join(addon, "Rules.lua")
+    rules = open(rules_path).read() if os.path.exists(rules_path) else ""
     for hid in sorted(STAND_IN):
         folder = os.path.join(src_root, hid)
+        sh = sprite_sheet(assets, STAND_IN[hid])
+        if sh and not all(os.path.exists(os.path.join(art, pg["file"] + ".tga")) for pg in sh["pages"]):
+            sh = None
+        # a template to draw over: the stand-in's own frames, with its layout written inside
+        if sh:
+            try:
+                frames = sheet_frames(art, sh)
+                cols, nrows = sh["cols"], -(-sh["count"] // sh["cols"])
+                blank = (0, 0, 0, 0)
+                rows = []
+                for r in range(nrows):
+                    for y in range(sh["fh"]):
+                        line = []
+                        for c in range(cols):
+                            f = r * cols + c
+                            line += frames[f][y] if f < len(frames) else [blank] * sh["fw"]
+                        rows.append(line)
+                meta = {"hero": hid, "fw": sh["fw"], "fh": sh["fh"], "cols": cols, "rows": nrows, "count": sh["count"],
+                        "anims": unit_anims(rules, STAND_IN[hid])}
+                os.makedirs(folder, exist_ok=True)
+                import json
+                write_png(os.path.join(folder, "template.png"), rows, {"TidesAloft": json.dumps(meta)})
+            except (ValueError, OSError) as ex:
+                print("%s: no template (%s)" % (hid, ex))
         if not os.path.isdir(folder):
             continue
+        entry, frame, pframe, ref = {}, None, None, None
+        sheet = os.path.join(folder, "sheet.png")
+        if os.path.exists(sheet) and sh:
+            try:
+                w, h, px = read_png(sheet)
+                nrows = -(-sh["count"] // sh["cols"])
+                want = (sh["cols"] * sh["fw"], nrows * sh["fh"])
+                if (w, h) != want:
+                    raise ValueError("sheet.png should be %d x %d (the template's size), not %d x %d" % (want + (w, h)))
+                idx = [[TRANSPARENT if p[3] < 128 else find(p[:3]) for p in r] for r in px]
+                per = max(1, 2048 // sh["fh"])
+                pages = []
+                for n, r0 in enumerate(range(0, nrows, per)):
+                    name = hid + "_sheet" + ("" if n == 0 else str(n + 1))
+                    part = idx[r0 * sh["fh"]:min(nrows, r0 + per) * sh["fh"]]
+                    tw, th = write(os.path.join(out_dir, name + ".tga"), part, pal)
+                    pages.append({"path": TEX + name, "tw": tw, "th": th, "row0": r0, "rows": min(per, nrows - r0)})
+                entry["sheet"] = {"fw": sh["fw"], "fh": sh["fh"], "cols": sh["cols"], "count": sh["count"], "pages": pages}
+                east = min(2, sh["cols"] - 1)
+                frame = [r[east * sh["fw"]:(east + 1) * sh["fw"]] for r in idx[:sh["fh"]]]
+                ref = sheet_frames(art, sh)[east]
+                print("%s: sheet done" % hid)
+            except (ValueError, OSError) as ex:
+                print("%s: %s" % (hid, ex))
         stand = os.path.join(folder, "stand.png")
-        if not os.path.exists(stand):
-            print("%s: no stand.png, skipped" % hid)
+        if not os.path.exists(stand) and "sheet" not in entry:
+            if set(os.listdir(folder)) - {"template.png"}:
+                print("%s: no sheet.png or stand.png, skipped" % hid)
             continue
         try:
-            info = sprite_info(assets, STAND_IN[hid])
-            ref = first_frame(art, info)
-            box = opaque_box(ref) or (0, 0, info["fw"] - 1, int(info["fh"] * 0.6))
-            target_h = box[3] - box[1] + 1
-            fig = crop(cut_background(read_png(stand)[2]))
-            fw_ = max(1, min(info["fw"] - 4, round(len(fig[0]) * target_h / len(fig))))
-            idx = outline([[TRANSPARENT] * (fw_ + 2)] + [[TRANSPARENT] + r + [TRANSPARENT] for r in
-                          to_indices(scale(fig, fw_, target_h), find)] + [[TRANSPARENT] * (fw_ + 2)], dark)
-            frame = place(idx, info["fw"], info["fh"], info["fw"] // 2, box[3] + 1)
-            tw, th = write(os.path.join(out_dir, hid + "_stand.tga"), frame, pal)
-            entry = {"stand": sprite_entry(hid + "_stand", info["fw"], info["fh"], tw, th)}
+            if os.path.exists(stand):
+                info = sprite_info(assets, STAND_IN[hid])
+                ref = first_frame(art, info)
+                box = opaque_box(ref) or (0, 0, info["fw"] - 1, int(info["fh"] * 0.6))
+                target_h = box[3] - box[1] + 1
+                fig = crop(cut_background(read_png(stand)[2]))
+                fw_ = max(1, min(info["fw"] - 4, round(len(fig[0]) * target_h / len(fig))))
+                idx = outline([[TRANSPARENT] * (fw_ + 2)] + [[TRANSPARENT] + r + [TRANSPARENT] for r in
+                              to_indices(scale(fig, fw_, target_h), find)] + [[TRANSPARENT] * (fw_ + 2)], dark)
+                frame = place(idx, info["fw"], info["fh"], info["fw"] // 2, box[3] + 1)
+                tw, th = write(os.path.join(out_dir, hid + "_stand.tga"), frame, pal)
+                entry["stand"] = sprite_entry(hid + "_stand", info["fw"], info["fh"], tw, th)
             portrait = os.path.join(folder, "portrait.png")
-            pframe = None
             if os.path.exists(portrait):
                 face = crop(cut_background(read_png(portrait)[2]))
                 k = min((iw - 4) / len(face[0]), (ih - 4) / len(face))
@@ -323,7 +469,8 @@ def convert(addon):
                 tw, th = write(os.path.join(out_dir, hid + "_portrait.tga"), pframe, pal)
                 entry["portrait"] = sprite_entry(hid + "_portrait", iw, ih, tw, th)
             result[hid] = entry
-            previews.append((hid, frame, pframe, ref))
+            if frame:
+                previews.append((hid, frame, pframe, ref))
             print("%s: done" % hid)
         except (ValueError, OSError, AttributeError) as ex:
             print("%s: %s" % (hid, ex))
@@ -379,7 +526,12 @@ def main():
     addon = os.path.dirname(HERE)
     if "--addon" in args:
         addon = args[args.index("--addon") + 1]
-    convert(addon)
+    try:
+        convert(addon)
+    finally:
+        # (double-clicked on Windows: keep the window open to read what happened)
+        if os.name == "nt" and not args:
+            input("\nPress Enter to close.")
 
 
 if __name__ == "__main__":
