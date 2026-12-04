@@ -34,14 +34,29 @@ function S.EventSpot(R, cx, cy, rMin, rMax)
   return EDGE + 1, EDGE + 1
 end
 
-local function Gate(id)
+-- a puzzle's gate: its tier (and hero, when it names one); one waits for every other find
+local function AllOthers(P, hero)
+  if not P then return false end
+  for _, id in ipairs(S.SECRET_ORDER or {}) do
+    if id ~= hero and not S.Unlocked(P, "hero:" .. id) then return false end
+  end
+  return true
+end
+local function Gate(hero)
   return function(R)
-    local c = S.CodexText and S.CodexText("x0" .. id:sub(3) .. ".puzzle") or {}
-    return (R.tier or 1) >= (c.tier or 99) and (not c.hero or R.heroKind == c.hero)
+    local c = S.CodexText and S.CodexText(hero .. ".puzzle") or {}
+    if (R.tier or 1) < (c.tier or 99) or (c.hero and R.heroKind ~= c.hero) then return false end
+    return not c.last or AllOthers(R.profile, hero)
   end
 end
 S.EVENTS = {}
-for i = 1, 5 do S.EVENTS["p0" .. i] = {hero = "x0" .. i, gate = Gate("p0" .. i)} end
+local ORDER = {}
+function S.AddPuzzle(id, hero)
+  S.EVENTS[id] = {hero = hero, gate = Gate(hero)}
+  ORDER[#ORDER + 1] = id
+  return S.EVENTS[id]
+end
+for i = 1, 5 do S.AddPuzzle(("p%02d"):format(i), ("x%02d"):format(i)) end
 local function Near(ax, ay, bx, by, r) return (ax - bx) ^ 2 + (ay - by) ^ 2 <= r * r end
 local function Gone(R, ev)
   R.carry, R.spawnSide = nil, nil
@@ -208,7 +223,6 @@ function S.EventKill(R, e)
   if ev and ev.pieces and not ev.fade and S.EVENTS[ev.id].kill then S.EVENTS[ev.id].kill(R, ev, e) end
 end
 
-local ORDER = {"p01", "p02", "p03", "p04", "p05"}
 for _, id in ipairs(ORDER) do
   local E = S.EVENTS[id]
   E.spawn = E.spawn or function(R, ev) ev.pieces = {{kind = "mark"}}; ev.pieces[1].x, ev.pieces[1].y = S.EventSpot(R) end

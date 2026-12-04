@@ -5457,6 +5457,15 @@ local function DrawProps(R, heroC)
       DrawEnt(p, heroC)
     end
   end
+  if S.KitDecor then
+    S.KitDecor(R, function(kind, a, b, c, d, e, f, g)
+      if kind == "pool" then Pool(a, b, c, d, e)
+      elseif kind == "unit" then
+        n = n + 1
+        DrawEnt(Prop(n, a, b, c, d, e, f), heroC)
+      end
+    end)
+  end
   local T = R.totems
   if T and #T > 0 then
     local tint = TOTEM_TINT[R.element or "fire"]
@@ -6382,9 +6391,24 @@ local function RefreshSecrets(p)
   if #found > 0 then town.tabs.secrets:Show() else town.tabs.secrets:Hide() end
   local has = {}
   for _, id in ipairs(found) do has[id] = true end
+  local pages = math.max(1, math.ceil(#found / 8))
+  town.secretPage = math.max(1, math.min(town.secretPage or 1, pages))
+  local slot = {}
+  for k, id in ipairs(found) do slot[id] = k end
   for id, c in pairs(town.secrets or {}) do
-    if has[id] then c:Show() else c:Hide() end
+    local k = slot[id]
+    local pg = k and math.ceil(k / 8)
+    if k and pg == town.secretPage then
+      local i = (k - 1) % 8
+      c:ClearAllPoints()
+      c:SetPoint("TOPLEFT", town.pages.secrets, "TOPLEFT", 12 + (i % 4) * 156, -(40 + math.floor(i / 4) * 178))
+      c:Show()
+    else c:Hide() end
     if c.bg.Trim then c.bg:Trim(p.hero == id) end
+  end
+  if town.secretPrev then
+    town.secretPrev:SetDisabled(town.secretPage <= 1); town.secretNext:SetDisabled(town.secretPage >= pages)
+    if pages > 1 then town.secretPrev:Show(); town.secretNext:Show() else town.secretPrev:Hide(); town.secretNext:Hide() end
   end
   if #found == 0 and town.tab == "secrets" then town.tab = "heroes" end
 end
@@ -6799,9 +6823,7 @@ BuildPhase3 = function(st, Panel, Btn)
   town.secrets = {}
   for i, id in ipairs(S.SECRET_ORDER or {}) do
     local H = S.HEROES[id]
-    local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
     local c = CreateFrame("Button", nil, sp)
-    c:SetPoint("TOPLEFT", sp, "TOPLEFT", 12 + col * 156, -(40 + row * 178))
     c:SetSize(148, 172)
     c.bg = Panel(c, 0, 0, 148, 172, true, 0.7)
     c.slot = IconSlot(c.bg, 8, 8); c.slot:Show(); U.SetSlot(c.slot, H.icon)
@@ -6829,6 +6851,11 @@ BuildPhase3 = function(st, Panel, Btn)
     c:Hide()
     town.secrets[id] = c
   end
+  -- eight to a page
+  town.secretPrev = Btn(sp, "thin-small", "~!< Prev", function() town.secretPage = math.max(1, (town.secretPage or 1) - 1); Refresh() end, "<")
+  town.secretPrev:SetPoint("TOPLEFT", sp, "TOPLEFT", 464, -402)
+  town.secretNext = Btn(sp, "thin-small", "Ne~!xt >", function() town.secretPage = (town.secretPage or 1) + 1; Refresh() end, ">")
+  town.secretNext:SetPoint("TOPLEFT", sp, "TOPLEFT", 548, -402)
 
   -- challenges page
   local cp = CreateFrame("Frame", nil, st); cp:SetAllPoints(st); cp:Hide()
@@ -7116,7 +7143,7 @@ function ns.BuildTown()
             equip = town.equip, unequip = town.unequip, sell = town.sell, sellJunk = town.sellJunk, shop = town.cards, buy = buy, start = town.start,
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, talentSlots = town.talentSlots, specBoxes = town.specBoxes, specMastery = town.specMastery, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
-            challengeRows = town.challengeRows, heroNote = town.heroNote, stats = town.stats, tipLines = town.tipLines, secrets = town.secrets, heroName = town.heroName,
+            challengeRows = town.challengeRows, heroNote = town.heroNote, stats = town.stats, tipLines = town.tipLines, secrets = town.secrets, secretPrev = town.secretPrev, secretNext = town.secretNext, heroName = town.heroName,
             resetUnlocks = town.resetUnlocks, profileBtn = town.profileBtn, wipeBtn = town.wipeBtn, factionBtns = town.factionBtns, heroPrev = town.heroPrev, heroNext = town.heroNext, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end

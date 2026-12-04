@@ -37,6 +37,7 @@ Survivors\Kits.lua
 Survivors\Events.lua
 Survivors\Arsenal.lua
 Survivors\Roster.lua
+Survivors\Kits2.lua
 TD\Data.lua
 TD\Sim.lua
 TD\Towers.lua

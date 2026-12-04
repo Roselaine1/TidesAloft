@@ -57,7 +57,17 @@ S.HEROES.x04 = {race = "human", unit = "unit-footman", skill = "s04", ability = 
                 foes = HORDE, hp = 160, secret = true, tint = {1, 0.85, 0.45}, style = ""}
 S.HEROES.x05 = {race = "human", unit = "unit-death-knight", skill = "s05", ability = "a05", passive = "q05", icon = "icon-death-knight",
                 foes = HORDE, hp = 150, secret = true, tint = {0.7, 0.9, 1}, style = ""}
-S.SECRET_ORDER = {"x01", "x02", "x03", "x04", "x05"}
+S.HEROES.x06 = {race = "orc", unit = "unit-grunt", skill = "s06", ability = "a06", passive = "q06", icon = "icon-battle-axe3",
+                foes = ALLIANCE, hp = 170, secret = true, tint = {0.8, 0.55, 0.4}, style = ""}
+S.HEROES.x07 = {race = "orc", unit = "unit-axethrower", skill = "s07", ability = "a07", passive = "q07", icon = "icon-berserker",
+                foes = ALLIANCE, hp = 120, secret = true, tint = {0.45, 0.75, 0.85}, style = ""}
+S.HEROES.x08 = {race = "human", unit = "unit-archer", skill = "s08", ability = "a08", passive = "q08", icon = "icon-ranger-marksmanship",
+                foes = HORDE, hp = 120, secret = true, tint = {0.72, 0.66, 1}, style = ""}
+S.HEROES.x09 = {race = "human", unit = "unit-mage", skill = "s09", ability = "a09", passive = "q09", icon = "icon-wise-man",
+                foes = HORDE, hp = 125, secret = true, tint = {0.5, 0.9, 0.55}, style = ""}
+S.HEROES.x10 = {race = "human", unit = "unit-footman", skill = "s10", ability = "a10", passive = "q10", icon = "icon-beast-cry",
+                foes = HORDE, hp = 155, secret = true, tint = {0.62, 0.62, 0.68}, style = ""}
+S.SECRET_ORDER = {"x01", "x02", "x03", "x04", "x05", "x06", "x07", "x08", "x09", "x10"}
 S.HERO_ORDER = {"footman", "grunt", "archer", "axethrower", "knight", "ogre", "mage", "death-knight",
                 "uther", "chogall", "lothar", "korgath", "kurdan", "deathwing"}
 
@@ -90,6 +100,11 @@ S.SKILLS = {
   s03 = {icon = "icon-longbow", max = 8, signature = "x03"},
   s04 = {icon = "icon-sword3", max = 8, signature = "x04"},
   s05 = {icon = "icon-touch-of-darkness", max = 8, signature = "x05"},
+  s06 = {icon = "icon-sharp-axe", max = 8, signature = "x06"},
+  s07 = {icon = "icon-ugly-guy", max = 8, signature = "x07", spell = true},
+  s08 = {icon = "icon-arrow3", max = 8, signature = "x08"},
+  s09 = {icon = "icon-runes", max = 8, signature = "x09", spell = true},
+  s10 = {icon = "icon-quick-blade", max = 8, signature = "x10"},
   -- signature weapons: only their hero is offered them
   cleave    = {name = "Cleave", icon = "icon-battle-axe1", max = 8, signature = "grunt", desc = "A wide, heavy axe swing."},
   lance     = {name = "Lance", icon = "icon-knight", max = 8, signature = "knight", desc = "Thrusts far ahead, through every foe."},

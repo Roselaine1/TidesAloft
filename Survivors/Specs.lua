@@ -348,6 +348,26 @@ T.x05 = {
   spec("x05a", nil, "pet", {"tough", "blades", "strikes", "regen"}, {"petCount", "petHp"}, {"keen", "plating", "ward", "fleet"}, {"petDmg", "chill"}, {"legion", "martyr"}, nil, true),
   spec("x05b", nil, "heal", {"blades", "keen", "regen", "tough"}, {"kills", "sigDmg"}, {"strikes", "execute", "plating", "ward"}, {"chill", "critDmg"}, {"shatter", "bloodpact"}),
 }
+T.x06 = {
+  spec("x06a", nil, "guard", {"tough", "plating", "thorns", "regen"}, {"guard", "abDmg"}, {"laststand", "ward", "blades", "recovery"}, {"kills", "elite"}, {"stand", "nova"}),
+  spec("x06b", nil, "skill", {"blades", "strikes", "tough", "keen"}, {"sigDmg", "sigCd"}, {"slayer", "execute", "plating", "regen"}, {"elite", "critDmg"}, {"duelist", "echo"}),
+}
+T.x07 = {
+  spec("x07a", nil, "skill", {"blades", "keen", "strikes", "precision"}, {"sigDmg", "sigCd"}, {"execute", "slayer", "escape", "tough"}, {"area", "critDmg"}, {"storm", "echo"}),
+  spec("x07b", nil, "heal", {"tough", "regen", "blades", "strikes"}, {"abCd", "guard"}, {"ward", "plating", "escape", "recovery"}, {"kills", "burn"}, {"bloodpact", "aura"}),
+}
+T.x08 = {
+  spec("x08a", nil, "crit", {"keen", "blades", "precision", "fleet"}, {"critDmg", "sigCd"}, {"slayer", "execute", "strikes", "tough"}, {"elite", "area"}, {"duelist", "echo"}),
+  spec("x08b", nil, "heal", {"tough", "regen", "blades", "strikes"}, {"abDmg", "abCd"}, {"ward", "plating", "escape", "fleet"}, {"burn", "kills"}, {"aura", "nova"}),
+}
+T.x09 = {
+  spec("x09a", nil, "area", {"barrage", "strikes", "keen", "reach"}, {"area", "sigCd"}, {"blades", "precision", "escape", "tough"}, {"burn", "crit"}, {"storm", "nova"}),
+  spec("x09b", nil, "guard", {"tough", "plating", "regen", "strikes"}, {"abCd", "guard"}, {"ward", "laststand", "blades", "recovery"}, {"chill", "elite"}, {"stand", "shatter"}),
+}
+T.x10 = {
+  spec("x10a", nil, "speed", {"blades", "keen", "fleet", "tough"}, {"sigDmg", "crit"}, {"strikes", "regen", "plating", "execute"}, {"kills", "critDmg"}, {"momentum", "duelist"}),
+  spec("x10b", nil, "crit", {"keen", "blades", "precision", "fleet"}, {"critDmg", "sigCd"}, {"slayer", "execute", "strikes", "tough"}, {"elite", "area"}, {"echo", "momentum"}),
+}
 
 ---------------------------------------------------------------------------
 -- the nodes of a spec, as the UI and the rules see them: {id, row, kind = "stat"|"fork"|"cap"|"training", ...}
