@@ -229,10 +229,11 @@ def write_png(path, rows, text=None):
 
 # Each hero's colours when there's no art of its own: its stand-in repainted. Keys: the team-colour
 # parts (cloaks, tabards), skin, metal, leather, gold (yellow hair, trim) and blue (cloth, gems);
-# missing or None keeps the unit's own. shave: the beard below the face becomes robe.
+# missing or None keeps the unit's own. shave: the beard below the face becomes robe
+# (or goes, where it sticks out); long_hair: hair falls that many pixels over the robe.
 RECOLOR = {
     "x01": {"team": (40, 70, 160), "skin": None, "metal": (70, 75, 85), "leather": (110, 80, 50)},
-    "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (215, 185, 95), "shave": True},
+    "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (215, 185, 95), "shave": True, "long_hair": 7},
     "x03": {"team": (70, 40, 95), "skin": (150, 160, 190), "metal": (55, 55, 65), "leather": (45, 38, 50), "gold": (95, 85, 115), "blue": (60, 40, 80)},
     "x04": {"team": (40, 60, 165), "skin": None, "metal": (185, 185, 195), "leather": (150, 115, 40)},
     "x05": {"team": (90, 150, 205), "skin": (175, 190, 210), "metal": (110, 130, 150), "leather": (40, 50, 70)},
@@ -322,14 +323,57 @@ def shave(orig, frame, robe):
                 q = (x + dx, y + dy)
                 if q in beard or q in face:
                     continue
-                if not (fx0 - 2 <= q[0] <= fx1 + 2 and fy0 + 2 <= q[1] <= fy1 + 9 and 0 <= q[0] < w and q[1] < h):
+                if not (fx0 - 5 <= q[0] <= fx1 + 5 and fy0 + 2 <= q[1] <= fy1 + 9 and 0 <= q[0] < w and q[1] < h):
                     continue
                 if brown(*q):
                     beard.add(q)
                     todo.append(q)
+    # on the chest (body above and below it, or both sides) it becomes robe; sticking out, it goes
+    def body(x, y):
+        return 0 <= x < w and 0 <= y < h and orig[y][x][3] and (x, y) not in beard
+
     out = [list(r) for r in frame]
     for (x, y) in beard:
-        out[y][x] = repaint(orig[y][x], robe, 0.62 + 0.3 * (max(orig[y][x][:3]) / 255.0)) + (255,)
+        inside = (any(body(x, yy) for yy in range(y - 1, -1, -1)) and any(body(x, yy) for yy in range(y + 1, h))) or \
+                 (any(body(xx, y) for xx in range(x - 1, -1, -1)) and any(body(xx, y) for xx in range(x + 1, w)))
+        out[y][x] = repaint(orig[y][x], robe, 0.62 + 0.3 * (max(orig[y][x][:3]) / 255.0)) + (255,) if inside else (0, 0, 0, 0)
+    return out
+
+
+def long_hair(orig, mask, frame, length):
+    """Hair from the head falls `length` pixels further, over the robe (never past the face)."""
+    h, w = len(orig), len(orig[0])
+    hair = {(x, y) for y in range(h) for x in range(w) if orig[y][x][3] and classify(orig[y][x]) == "leather"}
+    # the head: the biggest patch of hair at least four pixels wide (a staff is thinner)
+    seen, head = set(), set()
+    for p in sorted(hair, key=lambda q: q[1]):
+        if p in seen:
+            continue
+        comp, todo = set(), [p]
+        while todo:
+            q = todo.pop()
+            if q in comp or q not in hair:
+                continue
+            comp.add(q)
+            todo += [(q[0] + dx, q[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        seen |= comp
+        xs = [q[0] for q in comp]
+        if max(xs) - min(xs) >= 3 and len(comp) > len(head) and min(q[1] for q in comp) < h * 0.6:
+            head = comp
+    if not head:
+        return frame
+    skin = {(x, y) for y in range(h) for x in range(w) if orig[y][x][3] and classify(orig[y][x]) == "skin"}
+    face_cols = {x for (x, y) in skin if y <= max(q[1] for q in head) + 2 and y >= min(q[1] for q in head) - 2}
+    out = [list(r) for r in frame]
+    for x in {q[0] for q in head}:
+        if x in face_cols:
+            continue
+        yb = max(q[1] for q in head if q[0] == x)
+        for dy in range(1, length + 1):
+            y = yb + dy
+            if y >= h or not (mask and mask[y][x][3]):
+                break
+            out[y][x] = frame[yb][x] if dy < length else tuple(max(0, int(c * 0.7)) for c in frame[yb][x][:3]) + (255,)
     return out
 
 
@@ -354,6 +398,8 @@ def recolour(frames, masks, recipe):
             rows.append(row)
         if recipe.get("shave"):
             rows = shave(fr, rows, recipe.get("team") or (200, 200, 200))
+        if recipe.get("long_hair"):
+            rows = long_hair(fr, mk, rows, recipe["long_hair"])
         out.append(rows)
     return out
 
