@@ -14,7 +14,7 @@ local function Near(ax, ay, bx, by, r) return (ax - bx) ^ 2 + (ay - by) ^ 2 <= r
 local function Area(R) return R.areaMul or 1 end
 
 local MINE = {}
-for i = 6, 10 do MINE[("x%02d"):format(i)] = true end
+for i = 6, 15 do MINE[("x%02d"):format(i)] = true end
 local function Mine(R) return MINE[R.heroKind] end
 local function P(R) return R.H.passive end
 
@@ -379,23 +379,6 @@ function S.KitDecor(R, emit)
   if ev and ev.pieces and S.EVENTS[ev.id].decor then S.EVENTS[ev.id].decor(R, ev, emit) end
 end
 
--- names and words for the abilities and passives
-do
-  local C = S.Codex and S.Codex() or {}
-  for id in pairs(MINE) do
-    local n = id:sub(2)
-    local t = C[id]
-    local ab = AB["a" .. n]
-    if t and ab and t.ability then ab.name, ab.short, ab.desc = t.ability.name, t.ability.short, t.ability.desc end
-    if t and S.PASSIVE_INFO and t.passive then S.PASSIVE_INFO["q" .. n] = {name = t.passive.name, desc = t.passive.desc} end
-  end
-end
-for k, v in pairs({x06 = {"toughest-sunder", "hurt-rage-stacks", "shout-weaken"},
-                   x07 = {"spitting-wards", "charm-harmless", "cant-die-window"},
-                   x08 = {"split-on-hit", "night-cycle", "heal-burn-pool"},
-                   x09 = {"spiral-bursts", "still-sleep", "lift-drop"},
-                   x10 = {"two-form-weapon", "form-cycle", "sprint-bowl"}}) do S.MECHANICS[k] = v end
-
 ---------------------------------------------------------------------------
 -- their arena events (rare; nothing announces them)
 ---------------------------------------------------------------------------
@@ -572,3 +555,556 @@ E10.tick = function(R, ev)
   if Near(h.x, h.y, e.x, e.y, c.reach or 0.9) then Done(R, ev); return "solved" end
   if ev.t > (c.time or 60) or R.over then Done(R, ev); return "failed" end
 end
+
+---------------------------------------------------------------------------
+-- x11: a sweeping beam; a spirit once a round; a shell that bursts with what it soaked
+---------------------------------------------------------------------------
+local function SegDist(px, py, ax, ay, bx, by)
+  local vx, vy = bx - ax, by - ay
+  local l2 = vx * vx + vy * vy
+  local t = l2 > 0 and max(0, min(1, ((px - ax) * vx + (py - ay) * vy) / l2)) or 0
+  local qx, qy = ax + vx * t - px, ay + vy * t - py
+  return sqrt(qx * qx + qy * qy)
+end
+K.s11.cd = function(l) return 1.6 - 0.07 * (l - 1) end
+K.s11.info = function(l) return ("a beam %.1f long sweeps across, %d damage"):format(4.5 + 0.15 * l, 24 + 5 * (l - 1)) end
+K.s11.fire = function(R, l)
+  local h = R.hero
+  local t = S.Nearest(R, h.x, h.y, 5)
+  if not t then return false end
+  Face(R, t)
+  R.sweeps = R.sweeps or {}
+  if #R.sweeps >= 3 then table.remove(R.sweeps, 1) end
+  local a = atan2(t.y - h.y, t.x - h.x)
+  R.sweeps[#R.sweeps + 1] = {a = a - 0.8, a1 = a + 0.8, len = (4.5 + 0.15 * l) * Area(R), dmg = Spell(R, 24 + 5 * (l - 1)), hit = {}, src = R.src or "sk:s11"}
+  Sfx("holy vision")
+end
+local function SweepTick(R, dt)
+  local SW = R.sweeps
+  if not SW then return end
+  local h = R.hero
+  for i = #SW, 1, -1 do
+    local w = SW[i]
+    w.a = w.a + dt * 1.6 / 0.6
+    local tx, ty = h.x + cos(w.a) * w.len, h.y + sin(w.a) * w.len
+    w.tx, w.ty = tx, ty
+    S.ForNear(R, (h.x + tx) / 2, (h.y + ty) / 2, w.len / 2 + 0.5, function(e)
+      if not w.hit[e] and not e.harmless and SegDist(e.x, e.y, h.x, h.y, tx, ty) < 0.55 then
+        w.hit[e] = true
+        S.Hurt(R, e, w.dmg, w.src)
+      end
+    end)
+    if w.a >= w.a1 then table.remove(SW, i) end
+  end
+end
+AB.a11 = {cd = 16,
+  use = function(R)
+    local h = R.hero
+    R.shell = {hp = h.maxhp * 0.3, soaked = 0, t = 6}
+    Fx(R, h.x, h.y, "missile-normal-spell", 0.6, 1)
+    Sfx("holy vision")
+    return true
+  end}
+local function ShellBurst(R)
+  local b, h = R.shell, R.hero
+  R.shell = nil
+  local d = Spell(R, 20 + b.soaked * 2)
+  S.ForNear(R, h.x, h.y, 3 * Area(R), function(e) if not e.harmless then S.Hurt(R, e, d, "ab:a11") end end)
+  Fx(R, h.x, h.y, "missile-exorcism", 0.6, 3)
+end
+
+---------------------------------------------------------------------------
+-- x12: a halo out and back; a blessing a minute; three seconds back
+---------------------------------------------------------------------------
+K.s12.cd = function(l) return 2.4 - 0.1 * (l - 1) end
+K.s12.info = function(l) return ("a ring of light out to %.1f and back, %d damage each way"):format(5 * 1, 22 + 5 * (l - 1)) end
+K.s12.fire = function(R, l)
+  R.halos = R.halos or {}
+  if #R.halos >= 3 then table.remove(R.halos, 1) end
+  R.halos[#R.halos + 1] = {t = 0, out = {}, back = {}, reach = 5 * Area(R), dmg = Spell(R, 22 + 5 * (l - 1)), src = R.src or "sk:s12"}
+  Sfx("holy vision")
+end
+local function HaloTick(R, dt)
+  local HL = R.halos
+  if not HL then return end
+  local h = R.hero
+  for i = #HL, 1, -1 do
+    local o = HL[i]
+    o.t = o.t + dt
+    local f = o.t / 0.5
+    local r = (f <= 1 and f or max(0, 2 - f)) * o.reach
+    o.r = r
+    local list = f <= 1 and o.out or o.back
+    S.ForNear(R, h.x, h.y, r + 0.4, function(e)
+      if list[e] or e.harmless then return end
+      local d = sqrt((e.x - h.x) ^ 2 + (e.y - h.y) ^ 2)
+      if math.abs(d - r) < 0.6 then list[e] = true; S.Hurt(R, e, o.dmg, o.src) end
+    end)
+    if f >= 2 then table.remove(HL, i) end
+  end
+end
+local BLESS = {"wrath", "swift", "mend", "haste"}
+local function BlessTick(R, dt)
+  R.blessAt = R.blessAt or (R.t + 20)
+  if R.t >= R.blessAt then
+    R.blessAt = R.t + 60
+    R.bless, R.blessT = BLESS[random(#BLESS)], R.t + 20
+    Fx(R, R.hero.x, R.hero.y, "missile-heal-effect", 0.8, 1.5)
+    S.Recalc(R)
+  end
+  if R.bless and R.t >= R.blessT then R.bless = nil; S.Recalc(R) end
+  if R.bless == "mend" then S.Heal(R, R.hero.maxhp * 0.02 * dt) end
+end
+local function HistTick(R, dt)
+  local h = R.hero
+  R.hist = R.hist or {}
+  local H = R.hist
+  R.histT = (R.histT or 0) - dt
+  if R.histT <= 0 then
+    R.histT = 0.1
+    H[#H + 1] = {t = R.t, x = h.x, y = h.y, hp = h.hp}
+    while #H > 1 and R.t - H[1].t > 3.05 do table.remove(H, 1) end
+  end
+end
+AB.a12 = {cd = 15,
+  use = function(R)
+    local H = R.hist
+    local o = H and H[1]
+    if not o then return false end
+    local h = R.hero
+    Fx(R, h.x, h.y, "missile-normal-spell", 0.5)
+    h.x, h.y = o.x, o.y
+    h.hp = min(h.maxhp, max(h.hp, o.hp))
+    h.safe = max(h.safe or 0, R.t + 0.5)
+    R.moveTarget = nil
+    Fx(R, h.x, h.y, "missile-normal-spell", 0.5)
+    Sfx("holy vision")
+    return true
+  end}
+
+---------------------------------------------------------------------------
+-- x13: a thrown mace that sticks and pulls; tougher when healthy; rooted and untouchable
+---------------------------------------------------------------------------
+K.s13.cd = function(l) return 3 - 0.12 * (l - 1) end
+K.s13.info = function(l) return ("sticks for 2 s pulling foes in, then bursts for %d"):format(34 + 8 * (l - 1)) end
+K.s13.fire = function(R, l)
+  local h = R.hero
+  local t = S.Nearest(R, h.x, h.y, 7)
+  if not t then return false end
+  Face(R, t)
+  R.maces = R.maces or {}
+  if #R.maces >= 3 then table.remove(R.maces, 1) end
+  R.maces[#R.maces + 1] = {x = t.x, y = t.y, t = 2, r = 3 * Area(R), dmg = Dmg(R, 34 + 8 * (l - 1)), src = R.src or "sk:s13"}
+  Fx(R, t.x, t.y, "missile-hit", 0.3)
+  Sfx("axe throw")
+end
+local function MaceTick(R, dt)
+  local M = R.maces
+  if not M then return end
+  for i = #M, 1, -1 do
+    local m = M[i]
+    m.t = m.t - dt
+    S.ForNear(R, m.x, m.y, m.r, function(e)
+      if e.boss or e.harmless or e.lifted then return end
+      local dx, dy = m.x - e.x, m.y - e.y
+      local d = sqrt(dx * dx + dy * dy)
+      if d > 0.3 then e.x, e.y = Clamp(e.x + dx / d * 1.6 * dt), Clamp(e.y + dy / d * 1.6 * dt) end
+    end)
+    if m.t <= 0 then
+      S.ForNear(R, m.x, m.y, 2 * Area(R), function(e) if not e.harmless then S.Hurt(R, e, m.dmg, m.src) end end)
+      Fx(R, m.x, m.y, "missile-explosion", 0.5, 2)
+      table.remove(M, i)
+    end
+  end
+end
+AB.a13 = {cd = 25,
+  use = function(R)
+    R.rootT = R.t + 5
+    R.moveTarget = nil
+    S.Recalc(R)
+    Fx(R, R.hero.x, R.hero.y, "missile-heal-effect", 0.8, 1.2)
+    Sfx("heal")
+    return true
+  end}
+do
+  local dash = S.Dash
+  S.Dash = function(R, ...)
+    if R.rootT and R.rootT > R.t then return false end
+    return dash(R, ...)
+  end
+end
+
+---------------------------------------------------------------------------
+-- x14: arrows that tap speed; missiles that miss; the hunt
+---------------------------------------------------------------------------
+K.s14.cd = function(l) return 0.7 - 0.03 * (l - 1) end
+K.s14.info = function(l) return ("%d damage; each hit slows the foe and speeds you"):format(20 + 5 * (l - 1)) end
+K.s14.fire = function(R, l)
+  local h = R.hero
+  local t
+  local bd = 100
+  for _, e in ipairs(R.ents) do
+    if not e.dead and (e.huntT or 0) > R.t then
+      local d2 = (e.x - h.x) ^ 2 + (e.y - h.y) ^ 2
+      if d2 < bd then t, bd = e, d2 end
+    end
+  end
+  t = t or S.Nearest(R, h.x, h.y, 8)
+  if not t then return false end
+  Face(R, t)
+  for i = 1, 1 + (R.projBonus or 0) do
+    local s = S.ShootAt(R, t.x + (i - 1) * 0.4, t.y, 11, {dmg = Dmg(R, 20 + 5 * (l - 1)), radius = 0.3, life = 1.2, missile = "missile-arrow"})
+    if s and (t.huntT or 0) > R.t then s.home, s.turn = t, 10 end
+  end
+  Sfx("bow fire")
+end
+AB.a14 = {cd = 14,
+  use = function(R)
+    local h = R.hero
+    local list = {}
+    S.ForNear(R, h.x, h.y, 12, function(e) if not e.harmless then list[#list + 1] = e end end)
+    if #list == 0 then return false end
+    table.sort(list, function(a, b) return a.hp > b.hp end)
+    for i = 1, min(5, #list) do list[i].huntT = R.t + 8; Fx(R, list[i].x, list[i].y, "missile-rune", 0.6) end
+    Sfx("bow fire")
+    return true
+  end}
+
+---------------------------------------------------------------------------
+-- x15: a stomp that slows; a cup now and then; a bolt that stuns the biggest
+---------------------------------------------------------------------------
+K.s15.cd = function(l) return 2.2 - 0.1 * (l - 1) end
+K.s15.info = function(l) return ("%d damage around you; foes hit move slower for 3 s"):format(30 + 7 * (l - 1)) end
+K.s15.fire = function(R, l)
+  local h = R.hero
+  local any = false
+  local d = Dmg(R, 30 + 7 * (l - 1))
+  S.ForNear(R, h.x, h.y, 2.2 * Area(R), function(e) if not e.harmless then any = true; S.Hurt(R, e, d); e.slowT = 3 end end)
+  if not any then return false end
+  h.atkT = 0
+  Fx(R, h.x, h.y, "missile-explosion", 0.4, 2.2)
+  Sfx("explosion")
+end
+local function CupTick(R, dt)
+  local h = R.hero
+  R.cupAt = R.cupAt or (R.t + 30)
+  if R.t >= R.cupAt then
+    R.cupAt = R.t + 30
+    local a, r = random() * 2 * PI, 3 + random() * 3
+    R.cup = {x = Clamp(h.x + cos(a) * r), y = Clamp(h.y + sin(a) * r), t = 15}
+  end
+  local cup = R.cup
+  if cup then
+    cup.t = cup.t - dt
+    if Near(h.x, h.y, cup.x, cup.y, 0.8) then
+      R.cup = nil
+      S.Heal(R, h.maxhp * 0.2)
+      R.cupT = R.t + 10
+      Fx(R, h.x, h.y, "missile-heal-effect", 0.6)
+    elseif cup.t <= 0 then R.cup = nil end
+  end
+end
+AB.a15 = {cd = 12,
+  use = function(R)
+    local h = R.hero
+    local best, bh
+    S.ForNear(R, h.x, h.y, 7, function(e) if not e.harmless and (not bh or e.hp > bh) then best, bh = e, e.hp end end)
+    if not best then return false end
+    Face(R, best)
+    best.stun = max(best.stun or 0, best.boss and 1 or 4)
+    S.Hurt(R, best, Dmg(R, 40 + 5 * R.level))
+    S.ForNear(R, best.x, best.y, 2.5 * Area(R), function(e) if e ~= best and not e.harmless then S.Knock(R, e, best.x, best.y, 2) end end)
+    Fx(R, best.x, best.y, "missile-lightning", 0.6, 2.5)
+    Sfx("lightning")
+    return true
+  end}
+
+-- their hooks
+Wrap("RosterRecalc", function(prev, R)
+  if prev then prev(R) end
+  if R.bless == "swift" then R.speedMul = R.speedMul * 1.3 end
+  if R.bless == "haste" then R.cdMul = R.cdMul * 0.7 end
+  if R.rootT and R.rootT > R.t then R.speedMul = 0 end
+  if (R.tap or 0) > 0 then R.speedMul = R.speedMul * (1 + 0.03 * R.tap) end
+end)
+Wrap("RosterHurt", function(prev, R, e, dmg, src)
+  if prev then dmg = prev(R, e, dmg, src) end
+  if (e.huntT or 0) > R.t then dmg = dmg * 1.5 end
+  if R.bless == "wrath" then dmg = dmg * 1.3 end
+  if R.cupT and R.cupT > R.t then dmg = dmg * 1.2 end
+  return dmg
+end)
+Wrap("KitHit", function(prev, R, e, dmg, src)
+  if prev then prev(R, e, dmg, src) end
+  if src == "sk:s14" and not e.dead then
+    e.tapT = R.t + 3
+    R.tap, R.tapT = min(10, (R.tap or 0) + 1), R.t + 4
+    if R.tap ~= R.tapShown then R.tapShown = R.tap; S.Recalc(R) end
+  end
+end)
+Wrap("KitSteer", function(prev, R, e, mvx, mvy, dx, dy, d, dt)
+  if prev then mvx, mvy = prev(R, e, mvx, mvy, dx, dy, d, dt) end
+  if e.tapT and e.tapT > R.t then return mvx * 0.7, mvy * 0.7 end
+  return mvx, mvy
+end)
+Wrap("KitHeroHurt", function(prev, R, dmg)
+  if prev then dmg = prev(R, dmg) end
+  local h, p = R.hero, P(R)
+  if p == "q13" and h.hp > h.maxhp * 0.5 then dmg = dmg * 0.8 end
+  if p == "q14" and R.attacker and R.attacker.ranged and random() < 0.3 then
+    Fx(R, h.x, h.y, "missile-normal-spell", 0.2)
+    return 0
+  end
+  if R.rootT and R.rootT > R.t then return 0 end
+  if R.spiritT then return 0 end
+  local b = R.shell
+  if b then
+    local take = min(b.hp, dmg)
+    b.hp, b.soaked, dmg = b.hp - take, b.soaked + take, dmg - take
+    if b.hp <= 0 then ShellBurst(R) end
+  end
+  if p == "q11" and dmg >= h.hp then
+    local key = R.round or floor(R.t / 150)
+    if R.spiritKey ~= key then
+      R.spiritKey, R.spiritT = key, R.t + 8
+      Fx(R, h.x, h.y, "missile-heal-effect", 0.8, 1.5)
+      return max(0, h.hp - 1)
+    end
+  end
+  return dmg
+end)
+Wrap("KitTick", function(prev, R, dt)
+  if prev then prev(R, dt) end
+  if not Mine(R) then return end
+  local p, h = P(R), R.hero
+  SweepTick(R, dt)
+  HaloTick(R, dt)
+  MaceTick(R, dt)
+  if R.shell then R.shell.t = R.shell.t - dt; if R.shell.t <= 0 then ShellBurst(R) end end
+  if R.spiritT then
+    S.Heal(R, h.maxhp * 0.05 * dt)
+    if R.t >= R.spiritT then R.spiritT = nil end
+  end
+  if p == "q12" then BlessTick(R, dt) end
+  if R.H.ability == "a12" then HistTick(R, dt) end
+  if R.rootT then
+    S.Heal(R, h.maxhp * 0.06 * dt)
+    if R.t >= R.rootT then R.rootT = nil; S.Recalc(R) end
+  end
+  if R.tapT and R.t >= R.tapT then R.tap, R.tapT, R.tapShown = 0, nil, 0; S.Recalc(R) end
+  if p == "q15" then CupTick(R, dt) end
+end)
+do
+  local decor = S.KitDecor
+  S.KitDecor = function(R, emit)
+    decor(R, emit)
+    local h = R.hero
+    for _, w in ipairs(R.sweeps or {}) do
+      if w.tx then for k = 1, 4 do emit("pool", h.x + (w.tx - h.x) * k / 4, h.y + (w.ty - h.y) * k / 4, 0.5, {1, 0.95, 0.7}, 0.4) end end
+    end
+    for _, o in ipairs(R.halos or {}) do
+      if o.r and o.r > 0.3 then for k = 0, 11 do local a = k * PI / 6; emit("pool", h.x + cos(a) * o.r, h.y + sin(a) * o.r, 0.45, {1, 0.95, 0.75}, 0.4) end end
+    end
+    if R.shell then emit("pool", h.x, h.y, 1, {0.9, 0.9, 1}, 0.2 + 0.3 * R.shell.hp / max(1, h.maxhp * 0.3)) end
+    if R.spiritT then emit("pool", h.x, h.y, 1.1, {1, 1, 1}, 0.45) end
+    for _, m in ipairs(R.maces or {}) do emit("pool", m.x, m.y, m.r, {0.7, 0.55, 0.35}, 0.15); emit("unit", "unit-runestone", m.x, m.y, 0.35, {0.8, 0.6, 0.4}, 1) end
+    if R.rootT then emit("pool", h.x, h.y, 1.3, {0.5, 0.8, 0.4}, 0.35) end
+    if R.bless then emit("pool", h.x, h.y, 0.8, {0.8, 0.85, 1}, 0.25) end
+    if R.cup then emit("pool", R.cup.x, R.cup.y, 0.45, {0.95, 0.75, 0.3}, 0.6) end
+    if R.H.ability == "a14" then for _, e in ipairs(R.ents) do if (e.huntT or 0) > R.t and not e.dead then emit("pool", e.x, e.y, 0.6, {1, 0.5, 0.3}, 0.35) end end end
+  end
+end
+
+---------------------------------------------------------------------------
+-- their arena events
+---------------------------------------------------------------------------
+-- p11: three sigils, each entered at full health
+local E11 = S.AddPuzzle("p11", "x11")
+E11.spawn = function(R, ev)
+  ev.pieces = {}
+  local placed = {}
+  for i = 1, 3 do
+    local x, y
+    for _ = 1, 60 do
+      x, y = S.EventSpot(R)
+      local ok = true
+      for _, q in ipairs(placed) do if Near(x, y, q[1], q[2], 10) then ok = false end end
+      if ok then break end
+    end
+    placed[#placed + 1] = {x, y}
+    ev.pieces[i] = {kind = "sigil", x = x, y = y}
+  end
+end
+E11.tick = function(R, ev)
+  local c, h = Cfg(ev), R.hero
+  local left = 0
+  for _, s in ipairs(ev.pieces) do
+    if not s.lit then
+      if Near(h.x, h.y, s.x, s.y, 0.9) then
+        if h.hp < h.maxhp * (c.full or 0.99) then s.dim = true; return "failed" end
+        s.lit = true
+      else left = left + 1 end
+    end
+  end
+  if left == 0 then return "solved" end
+  if ev.t > (c.time or 180) then return "failed" end
+end
+E11.decor = function(R, ev, emit)
+  for _, s in ipairs(ev.pieces) do emit("pool", s.x, s.y, 0.9, s.lit and {1, 1, 0.7} or (s.dim and {0.4, 0.4, 0.4} or {0.85, 0.8, 0.55}), s.lit and 0.55 or 0.3) end
+end
+
+-- p12: a ghost of you; be where it stands when it takes shape, four times
+local E12 = S.AddPuzzle("p12", "x12")
+local function NextGhost(R, ev)
+  local h = R.hero
+  local x, y = S.EventSpot(R, h.x, h.y, 4, 7)
+  ev.pieces = {{kind = "ghost", x = x, y = y, at = ev.t + (Cfg(ev).wait or 4)}}
+end
+E12.spawn = function(R, ev) ev.n = 0; NextGhost(R, ev) end
+E12.tick = function(R, ev)
+  local c, h, g = Cfg(ev), R.hero, ev.pieces[1]
+  if ev.t < g.at then return end
+  if not Near(h.x, h.y, g.x, g.y, c.reach or 0.8) then return "failed" end
+  ev.n = ev.n + 1
+  if ev.n >= (c.times or 4) then return "solved" end
+  NextGhost(R, ev)
+end
+E12.decor = function(R, ev, emit)
+  local g = ev.pieces[1]
+  local f = max(0, min(1, 1 - (g.at - ev.t) / (Cfg(ev).wait or 4)))
+  emit("pool", g.x, g.y, 0.8, {0.75, 0.8, 1}, 0.15 + 0.4 * f)
+  emit("unit", R.H.unit, g.x, g.y, 1, {0.7, 0.75, 1}, 0.2 + 0.5 * f)
+end
+
+-- p13: four spirits to herd into the pen
+local E13 = S.AddPuzzle("p13", "x13")
+E13.spawn = function(R, ev)
+  local x, y = S.EventSpot(R)
+  x, y = max(9, min(S.ARENA - 9, x)), max(9, min(S.ARENA - 9, y))
+  ev.pieces = {{kind = "pen", x = x, y = y}}
+  local h = R.hero
+  for i = 1, (Cfg(ev).spirits or 4) do
+    local sx, sy = S.EventSpot(R, x, y, 5, 8)
+    local e = S.Spawn(R, "ogre", sx, sy)
+    e.flee, e.harmless, e.aloft = true, true, 1e9
+    e.tint, e.alpha, e.fleeR = {0.7, 0.9, 1}, 0.75, Cfg(ev).shy or 3
+    e.speed = h.speed * R.speedMul * 0.8 / 0.7
+    ev.pieces[#ev.pieces + 1] = {kind = "spirit", ent = e, x = sx, y = sy}
+  end
+end
+E13.tick = function(R, ev)
+  local c, pen = Cfg(ev), ev.pieces[1]
+  local left = 0
+  for i = 2, #ev.pieces do
+    local pc = ev.pieces[i]
+    local e = pc.ent
+    pc.x, pc.y = e.x, e.y
+    if not pc.penned then
+      if Near(e.x, e.y, pen.x, pen.y, c.pen or 1.5) then
+        pc.penned = true
+        e.flee, e.stun = nil, 1e9
+      else left = left + 1 end
+    end
+  end
+  if left == 0 then Done(R, ev); return "solved" end
+  if ev.t > (c.time or 180) or R.over then Done(R, ev); return "failed" end
+end
+E13.decor = function(R, ev, emit)
+  local pen = ev.pieces[1]
+  emit("pool", pen.x, pen.y, Cfg(ev).pen or 1.5, {0.6, 0.85, 0.5}, 0.25)
+end
+
+-- p14: seven motes in a row, each gone in twelve seconds
+local E14 = S.AddPuzzle("p14", "x14")
+local function NextMote(R, ev)
+  local h = R.hero
+  local c = Cfg(ev)
+  local x, y = S.EventSpot(R, h.x, h.y, c.near or 9, c.far or 14)
+  ev.pieces = {{kind = "mote", x = x, y = y, gone = ev.t + (c.life or 12)}}
+end
+E14.spawn = function(R, ev) ev.n = 0; NextMote(R, ev) end
+E14.tick = function(R, ev)
+  local c, h, m = Cfg(ev), R.hero, ev.pieces[1]
+  if Near(h.x, h.y, m.x, m.y, 0.8) then
+    ev.n = ev.n + 1
+    if ev.n >= (c.motes or 7) then return "solved" end
+    NextMote(R, ev)
+    return
+  end
+  if ev.t >= m.gone then return "failed" end
+end
+E14.decor = function(R, ev, emit)
+  local m = ev.pieces[1]
+  emit("pool", m.x, m.y, 0.5, {1, 0.6, 0.85}, 0.35 + 0.2 * math.sin(ev.t * 6))
+end
+
+-- p15: three kegs, three elites; each keg goes off when an elite steps on it
+local E15 = S.AddPuzzle("p15", "x15")
+E15.spawn = function(R, ev)
+  local c = Cfg(ev)
+  local x, y = S.EventSpot(R)
+  x, y = max(9, min(S.ARENA - 9, x)), max(9, min(S.ARENA - 9, y))
+  ev.pieces = {}
+  for i = 1, c.kegs or 3 do
+    local a = i * 2 * PI / (c.kegs or 3)
+    ev.pieces[#ev.pieces + 1] = {kind = "keg", x = x + cos(a) * 3, y = y + sin(a) * 3}
+  end
+  ev.brutes, ev.caught = {}, 0
+  for i = 1, c.elites or 3 do
+    local a = i * 2 * PI / (c.elites or 3) + 1
+    local e = S.Spawn(R, "ogre", Clamp(x + cos(a) * 7), Clamp(y + sin(a) * 7), c.hp or 3)
+    e.elite = true
+    ev.brutes[#ev.brutes + 1] = e
+  end
+end
+E15.tick = function(R, ev)
+  local c, h = Cfg(ev), R.hero
+  local left = 0
+  for _, k in ipairs(ev.pieces) do
+    if not k.gone then
+      local caught
+      for _, e in ipairs(ev.brutes) do if not e.dead and not e.caught and Near(e.x, e.y, k.x, k.y, 1) then caught = e end end
+      if caught then
+        k.gone, caught.caught = true, true
+        ev.caught = ev.caught + 1
+        caught.stun = 2
+        S.Hurt(R, caught, caught.maxhp * 0.3, "env:keg")
+        Fx(R, k.x, k.y, "missile-explosion", 0.6, 1.5)
+      elseif Near(h.x, h.y, k.x, k.y, 0.8) then
+        k.gone = true
+        Fx(R, k.x, k.y, "missile-explosion", 0.6, 1.5)
+      else left = left + 1 end
+    end
+  end
+  if ev.caught >= (c.elites or 3) then return "solved" end
+  for _, e in ipairs(ev.brutes) do if e.dead and not e.caught then return "failed" end end
+  if ev.caught + left < (c.elites or 3) then return "failed" end
+  if ev.t > (c.time or 180) then return "failed" end
+end
+E15.decor = function(R, ev, emit)
+  for _, k in ipairs(ev.pieces) do
+    if not k.gone then emit("pool", k.x, k.y, 0.6, {0.8, 0.55, 0.25}, 0.35); emit("unit", "unit-runestone", k.x, k.y, 0.35, {0.6, 0.4, 0.25}, 1) end
+  end
+end
+
+-- names and words for the abilities and passives
+do
+  local C = S.Codex and S.Codex() or {}
+  for id in pairs(MINE) do
+    local n = id:sub(2)
+    local t = C[id]
+    local ab = AB["a" .. n]
+    if t and ab and t.ability then ab.name, ab.short, ab.desc = t.ability.name, t.ability.short, t.ability.desc end
+    if t and S.PASSIVE_INFO and t.passive then S.PASSIVE_INFO["q" .. n] = {name = t.passive.name, desc = t.passive.desc} end
+  end
+end
+for k, v in pairs({x06 = {"toughest-sunder", "hurt-rage-stacks", "shout-weaken"},
+                   x07 = {"spitting-wards", "charm-harmless", "cant-die-window"},
+                   x08 = {"split-on-hit", "night-cycle", "heal-burn-pool"},
+                   x09 = {"spiral-bursts", "still-sleep", "lift-drop"},
+                   x10 = {"two-form-weapon", "form-cycle", "sprint-bowl"},
+                   x11 = {"sweeping-beam", "spirit-revive", "soak-burst-shell"},
+                   x12 = {"halo-out-and-back", "random-blessing", "time-rewind"},
+                   x13 = {"sticking-pull-burst", "high-health-guard", "rooted-sanctuary"},
+                   x14 = {"speed-tap", "dodge-missiles", "hunters-mark-homing"},
+                   x15 = {"stomp-slow", "cup-pickup", "bolt-stun-blast"}}) do S.MECHANICS[k] = v end

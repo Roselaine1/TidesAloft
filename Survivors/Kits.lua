@@ -377,7 +377,7 @@ function S.KitSteer(R, e, mvx, mvy, dx, dy, d, dt)
   if e.slowT then e.slowT = e.slowT - dt; if e.slowT <= 0 then e.slowT = nil end; mvx, mvy = mvx * 0.6, mvy * 0.6 end
   if e.flee then
     local sp = e.speed * 0.7
-    if d > 0.001 and d < 7 then return -dx / d * sp, -dy / d * sp end
+    if d > 0.001 and d < (e.fleeR or 7) then return -dx / d * sp, -dy / d * sp end
     return 0, 0
   end
   if e.fear and e.fear > 0 then
