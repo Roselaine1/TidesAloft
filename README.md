@@ -96,6 +96,7 @@ If the mouse pointer turns into a black square over the window, your client didn
 **The town** (between runs; *Survivors* on the main menu opens it):
 
 - **Equipment**: pick your hero (Footman or Grunt) and wear up to six pieces of gear: weapon, armor, helm, two trinkets and a relic. Click an item in your 60-slot stash to see what it does and how it compares with what you're wearing, then *Equip* or *Sell* it. Click a worn item to *Unequip* it.
+- **Quicker gear handling**: right-click an item in the stash to wear it, right-click a worn slot to take it off, shift-click a stash item to sell it at once. **Sell junk** (top of the stash) sells everything below Epic: the first click shows how many and for how much, a second click within 4 seconds sells.
 - **Shop**: six items to buy with your gold, restocked after every run.
 - Items come in **common**, **uncommon** (green), **rare** (blue) and **epic** (purple) and **legendary** (orange, from Champion difficulty up), with up to four random bonuses: damage, armor, health, speed, faster cooldowns, pickup range, regeneration, area, an extra axe or arrow (epics), and more gold found.
 - In a run, **elites** (bigger, tinted gold) show up at 1:00 and every 2½ minutes after. They drop a **chest** with an item.
@@ -136,6 +137,8 @@ Abilities aim where you're walking with the keys, or at the mouse cursor. Hover 
 **Specs and talents** (town → *Talents*): every hero has **two specs** of their own, such as Lothar's *Commander* (his footmen are many, and they last) or *Champion* (he fights alone), or Khadgar's *Frost* and *Fire*. Click a spec to switch (free; each keeps its own picks). A spec gives a **Mastery** effect for nothing (it grows with your Mastery stat), and has a tree of five rows: stat talents in rows 1 and 3, a **fork** in rows 2 and 4 (one of two tweaks to your weapon, ability or allies), and in row 5 a **capstone** that changes how you play (one of two: a weapon that strikes twice, a banner your army rallies to, three guards that never leave, standing your ground, damage that heals, a nova every 20 kills, and more), plus Mastery training. You earn **talent points** for your whole profile: 3 to start, 1 for each hero's first win on each difficulty tier, and 1 per challenge, up to 61, and every hero can spend the whole pool in their own tree. A row opens once you have 3 points per row above it. Left-click adds a rank; right-click takes one back, for 50 gold the first time on each visit to the page. (Builds from the old shared tree were cleared; the points are all there to spend again.)
 
 **Pet specs** (Lothar's Commander, Teron's Necromancer): allies have health and can be worn down, and the tree makes them tougher, stronger and more numerous.
+
+**Profiles** (town → *Challenges*, bottom row): three separate Survivors profiles, each with its own gold, gear, talents, unlocks and saved run. **Profile N** moves to the next one; **Wipe profile** starts the one you're using over (it asks first, and keeps a backup of the old one). From chat: `/tides survprofile 2` switches, `/tides survreset` wipes (it asks you to confirm).
 
 **Challenges** (town → *Challenges*): goals that count across all your runs, won or lost. They unlock the six heroes beyond the Footman and Grunt, the Chain Lightning and Blizzard skills, and two new items. Unlocks are announced on the results screen.
 

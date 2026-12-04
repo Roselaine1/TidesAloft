@@ -98,6 +98,42 @@ function S.Profile()
   return S.RepairProfile(P)
 end
 
+---------------------------------------------------------------------------
+-- profiles: three of them. The one in use lives at TidesAloftDB.surv (with its saved run at
+-- survSave); the others wait in survSlots. A reset starts the one in use over, keeping a backup.
+---------------------------------------------------------------------------
+S.PROFILE_SLOTS = 3
+function S.ProfileSlot()
+  local db = TidesAloftDB or {}
+  return type(db.survSlot) == "number" and db.survSlot or 1
+end
+local function Busy()
+  return (type(TidesAloftDB) == "table" and TidesAloftDB.survRestored) or (S.run and not S.run.over)
+end
+function S.SwitchProfile(n)
+  local db = TidesAloftDB
+  local cur = S.ProfileSlot()
+  if type(n) ~= "number" or n < 1 or n > S.PROFILE_SLOTS or n == cur or Busy() then return false end
+  db.survSlots = type(db.survSlots) == "table" and db.survSlots or {}
+  db.survSlots[cur] = {surv = db.surv, save = db.survSave}
+  local nxt = db.survSlots[n] or {}
+  db.survSlots[n] = nil
+  db.surv = type(nxt.surv) == "table" and nxt.surv or {v = S.PROFILE_V}
+  db.survSave = nxt.save
+  db.survSlot = n
+  S.run = nil
+  return true
+end
+function S.ResetProfile()
+  local db = TidesAloftDB
+  if Busy() then return false end
+  db.survResetBackup = {surv = db.surv, save = db.survSave, slot = S.ProfileSlot()}
+  db.surv = {v = S.PROFILE_V}
+  db.survSave = nil
+  S.run = nil
+  return true
+end
+
 function S.RepairProfile(P)
   P.gold = type(P.gold) == "number" and floor(P.gold) or S.START_GOLD
   P.nextId = type(P.nextId) == "number" and P.nextId or 1
@@ -204,6 +240,20 @@ function S.Sell(P, i)
   local v = I.SellValue(it)
   P.gold = P.gold + v
   return v
+end
+
+-- every stash item below a rarity, sold at once: how many and for how much
+function S.SellBelow(P, rarity)
+  local n, gold = 0, 0
+  for i = #P.stash, 1, -1 do
+    if P.stash[i].r < rarity then gold = gold + S.Sell(P, i); n = n + 1 end
+  end
+  return n, gold
+end
+function S.CountBelow(P, rarity)
+  local n, gold = 0, 0
+  for _, it in ipairs(P.stash) do if it.r < rarity then n, gold = n + 1, gold + I.SellValue(it) end end
+  return n, gold
 end
 
 -- false, "gold" | "full" | "none" when it can't be bought

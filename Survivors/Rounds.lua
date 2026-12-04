@@ -6,6 +6,8 @@ local floor, min, max, random = math.floor, math.min, math.max, math.random
 S.ROUNDS = 6
 S.ROUND_HORDE = 150      -- seconds of horde a round (six of them: the old 15 minutes of waves)
 S.ROUND_PACE = 150       -- each round moves the waves on this far (old 15-minute-run seconds)
+S.ROUND_SPAWN = {1.3, 1.3, 1.3, 1.15, 1.15, 1.15}   -- by tier: the horde comes thicker than the old 15-minute run (a round is short)
+S.ROUND_XP = 0.85         -- and each kill is worth a little less, so the hero keeps pace instead of running ahead
 S.ROUND_HORDE_HP = 0.15   -- Veteran and up: each round past the first, the horde has +15% health
 S.ROUND_HORDE_RATE = 0.08 -- and comes 8% faster
 

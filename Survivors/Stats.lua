@@ -90,7 +90,7 @@ function S.ApplyStats(R)
   R.projBonus = floor(T.proj)
   R.goldMul = 1 + T.gold
   R.pierceBonus = (P.pierce or 0) * S.PASSIVES.pierce.per
-  R.xpMul = (R.xpBase or 1) + (P.tome or 0) * S.PASSIVES.tome.per + T.xp
+  R.xpMul = ((R.xpBase or 1) + (P.tome or 0) * S.PASSIVES.tome.per + T.xp) * (R.round and S.ROUND_XP or 1)
   -- health: the hero's own, plus Stamina, times any bonus; a change keeps the share of health you had
   local maxhp = floor(((R.H.hp or S.HERO_HP) + T.sta) * (1 + T.hpMul) + 0.5)
   if h.maxhp and h.maxhp > 0 and maxhp ~= h.maxhp then

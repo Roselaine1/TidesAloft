@@ -3650,7 +3650,22 @@ end)
 SLASH_TIDESALOFT1 = "/tides"
 SlashCmdList.TIDESALOFT = function(msg)
   msg = (msg or ""):lower()
-  if msg == "survrestore" then
+  if msg == "survreset" then
+    Print("Survivors: this starts the profile you're using over (a backup is kept). Type /tides survreset confirm to do it.")
+  elseif msg == "survreset confirm" then
+    if ns.SURV and ns.SURV.ResetProfile and ns.SURV.ResetProfile() then
+      Print("Survivors: profile " .. ns.SURV.ProfileSlot() .. " starts over.")
+    else
+      Print("Survivors: finish or abandon your run first.")
+    end
+  elseif msg:match("^survprofile %d$") then
+    local n = tonumber(msg:match("(%d)$"))
+    if ns.SURV and ns.SURV.SwitchProfile and ns.SURV.SwitchProfile(n) then
+      Print("Survivors: now using profile " .. n .. ".")
+    else
+      Print("Survivors: profiles are 1 to 3, and not during a run.")
+    end
+  elseif msg == "survrestore" then
     -- the Survivors profile from before the fresh start, back in place for an older version
     if ns.SURV and ns.SURV.RestoreArchive and ns.SURV.RestoreArchive() then
       Print("Survivors: your old profile is back. Roll the addon back to version 1.1.43 in GitHub Desktop, then /reload.")
@@ -6212,7 +6227,8 @@ local function Cell(parent, x, y, onClick)
     end
   end
   function b:Select(on) for _, t in ipairs(self.selTex) do if on then t:Show() else t:Hide() end end end
-  b:SetScript("OnClick", function() onClick() end)
+  if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+  b:SetScript("OnClick", function(_, button) onClick(button) end)
   b.fn = onClick
   b:SetItem(nil)
   return b
@@ -6381,6 +6397,12 @@ local function Refresh()
   end
   -- stash
   town.stashTitle:SetText(("Stash  ~<%d~> / %d"):format(#p.stash, S.STASH_MAX))
+  do
+    local n, gold = S.CountBelow(p, 4)
+    if town.junkAsk and GetTime() >= town.junkAsk then town.junkAsk = nil end
+    town.sellJunk:SetLabel(town.junkAsk and ("Sell %d? %dg"):format(n, gold) or "Sell junk")
+    town.sellJunk:SetDisabled(n == 0)
+  end
   for i, c in ipairs(town.stash) do
     c:SetItem(p.stash[i])
     c:Select(sel and sel.kind == "stash" and sel.i == i)
@@ -6427,7 +6449,7 @@ local function Refresh()
     SetLines(town.cmpLines, cmp, nil, hov and TIP_H - 9 or TIP_H - 30)
   else
     town.tip:Hide()
-    SetLines(town.cmpLines, {{"Click an item in your stash, or a slot on your hero.", GREY}})
+    SetLines(town.cmpLines, {{"Click an item in your stash, or a slot on your hero.", GREY}, {"Right-click wears an item (or takes it off); shift-click sells it.", GREY}})
     town.equip:Hide(); town.sell:Hide(); town.unequip:Hide()
   end
   -- shop
@@ -6560,6 +6582,7 @@ RefreshExtra = function(p)
   local pages = math.ceil(#S.CHALLENGES / 10)
   town.chPage = math.max(1, math.min(town.chPage or 1, pages))
   if town.chPageText then town.chPageText:SetText(("Page %d of %d"):format(town.chPage, pages)) end
+  if town.profileBtn then town.profileBtn:SetLabel("Profile " .. S.ProfileSlot()) end
   if town.chPrev then town.chPrev:SetDisabled(town.chPage <= 1); town.chNext:SetDisabled(town.chPage >= pages) end
   for i, row in ipairs(town.challengeRows) do
     local c = S.CHALLENGES[(town.chPage - 1) * 10 + i]
@@ -6772,7 +6795,29 @@ BuildPhase3 = function(st, Panel, Btn)
   town.chPageNote = nil
   town.chNext = Btn(cp, "thin-small", "Ne~!xt >", function() town.chPage = (town.chPage or 1) + 1; Refresh() end, ">")
   town.chNext:SetPoint("TOPLEFT", cp, "TOPLEFT", 96, -404)
-  town.chPageText = Label(cp, "game", 270, 406, "", "CENTER")
+  town.chPageText = Label(cp, "game", 220, 406, "", "CENTER")
+  -- profiles: click to move to the next of the three; Wipe starts this one over (asks first; a backup is kept)
+  town.profileBtn = Btn(cp, "thin-small", "Profile 1", function()
+    local n = S.ProfileSlot() % S.PROFILE_SLOTS + 1
+    if S.SwitchProfile(n) then
+      sel, town.heroFaction, town.chPage = nil, nil, 1
+      if ns.PlayUI then ns.PlayUI("click") end
+    end
+    Refresh()
+  end)
+  town.profileBtn:SetPoint("TOPLEFT", cp, "TOPLEFT", 268, -404)
+  town.wipeBtn = Btn(cp, "thin-medium", "Wipe profile", function()
+    if not town.wipeArmed then
+      town.wipeArmed = true
+      town.wipeBtn:SetLabel("Sure? Click again")
+      return
+    end
+    town.wipeArmed = nil
+    town.wipeBtn:SetLabel("Wipe profile")
+    if S.ResetProfile() then sel, town.heroFaction, town.chPage = nil, nil, 1 end
+    Refresh()
+  end)
+  town.wipeBtn:SetPoint("TOPLEFT", cp, "TOPLEFT", 352, -404)
   -- start the challenges over (asks first); gold, gear, talents and opened tiers stay
   town.resetUnlocks = Btn(cp, "thin-medium", "Reset unlocks", function()
     if not town.resetArmed then
@@ -6786,8 +6831,11 @@ BuildPhase3 = function(st, Panel, Btn)
     town.heroFaction = nil
     Refresh()
   end)
-  town.resetUnlocks:SetPoint("TOPLEFT", cp, "TOPLEFT", 400, -404)
-  cp:SetScript("OnHide", function() town.resetArmed = nil; town.resetUnlocks:SetLabel("Reset unlocks") end)
+  town.resetUnlocks:SetPoint("TOPLEFT", cp, "TOPLEFT", 488, -404)
+  cp:SetScript("OnHide", function()
+    town.resetArmed = nil; town.resetUnlocks:SetLabel("Reset unlocks")
+    town.wipeArmed = nil; town.wipeBtn:SetLabel("Wipe profile")
+  end)
   for i = 1, 10 do
     local row = CreateFrame("Frame", nil, cp)
     row:SetPoint("TOPLEFT", cp, "TOPLEFT", 22, -(48 + (i - 1) * 35)); row:SetSize(596, 32)
@@ -6855,7 +6903,16 @@ function ns.BuildTown()
     U.SlotBorder(b)
     b:Show()
     b.label = Label(doll, "small", pos[1] + 23, pos[2] + 42, S.SLOT_NAMES[key], "CENTER")
-    b:SetScript("OnClick", function() sel = {kind = "slot", key = key}; Refresh() end)
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b:SetScript("OnClick", function(_, button)
+      if button == "RightButton" then   -- right-click: take it off
+        local p = P()
+        if p.equipped[key] and S.Unequip(p, key) then sel = {kind = "stash", i = #p.stash}; if ns.PlayUI then ns.PlayUI("place") end end
+      else
+        sel = {kind = "slot", key = key}
+      end
+      Refresh()
+    end)
     b:SetScript("OnEnter", function() if P().equipped[key] then hov = {kind = "slot", key = key}; Refresh() end end)
     b:SetScript("OnLeave", function() if hov then hov = nil; Refresh() end end)
     b.fn = function() sel = {kind = "slot", key = key}; Refresh() end
@@ -6869,12 +6926,37 @@ function ns.BuildTown()
   end
   local sp = Panel(eq, 272, 40, 356, 226)
   town.stashTitle = Label(sp, "game", 12, 6, "")
+  -- sell everything below Epic: the first click asks, a second within 4 s sells
+  town.sellJunk = Btn(sp, "thin-medium", "Sell junk", function()
+    local p = P()
+    local n, gold = S.CountBelow(p, 4)
+    if n == 0 then return end
+    if town.junkAsk and GetTime() < town.junkAsk then
+      town.junkAsk = nil
+      S.SellBelow(p, 4); sel = nil
+      if ns.PlayUI then ns.PlayUI("place") end
+    else
+      town.junkAsk = GetTime() + 4
+    end
+    Refresh()
+  end)
+  town.sellJunk:SetPoint("TOPLEFT", sp, "TOPLEFT", 218, -3)
   town.stash = {}
   for i = 1, S.STASH_MAX do
     local col, row = (i - 1) % 10, floor((i - 1) / 10)
-    town.stash[i] = Cell(sp, 12 + col * 34, 24 + row * 33, function()
-      if P().stash[i] then sel = {kind = "stash", i = i} else sel = nil end
+    town.stash[i] = Cell(sp, 12 + col * 34, 24 + row * 33, function(button)
+      local p = P()
       hov = nil
+      if not p.stash[i] then sel = nil; Refresh(); return end
+      if button == "RightButton" then   -- right-click: wear it
+        local ok, slot = S.Equip(p, i)
+        if ok then sel = {kind = "slot", key = slot}; if ns.PlayUI then ns.PlayUI("place") end end
+      elseif IsShiftKeyDown and IsShiftKeyDown() then   -- shift-click: sell it now
+        S.Sell(p, i); sel = nil
+        if ns.PlayUI then ns.PlayUI("place") end
+      else
+        sel = {kind = "stash", i = i}
+      end
       Refresh()
     end)
     town.stash[i]:SetScript("OnEnter", function() if P().stash[i] then hov = {kind = "stash", i = i}; Refresh() end end)
@@ -6976,7 +7058,7 @@ function ns.BuildTown()
   town.hint = town.tierLock
 
   function town:Refresh() Refresh(); town:RefreshTier() end
-  function town:Tick() local p = P(); if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero) .. ":" .. S.Spec(p, p.hero).id) then Refresh() end end
+  function town:Tick() local p = P(); if self.junkAsk and GetTime() >= self.junkAsk then Refresh() end; if self.sig ~= (p.gold .. ":" .. #p.stash .. ":" .. #p.shop .. ":" .. p.hero .. ":" .. S.PointsSpent(p, p.hero) .. ":" .. S.Spec(p, p.hero).id) then Refresh() end end
   town:SetScript("OnHide", function()
     sel, hov = nil, nil
     if not (screens.surv and screens.surv:IsShown()) then ns.uiRaceOverride = nil end   -- menus and games use your own race setting again
@@ -6986,11 +7068,11 @@ function ns.BuildTown()
     local buy = {}
     for i, c in ipairs(town.cards) do buy[i] = c.buy end
     return {screen = town, tabs = town.tabs, heroes = town.heroes, slots = town.slots, stash = town.stash, tip = town.tip,
-            equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
+            equip = town.equip, unequip = town.unequip, sell = town.sell, sellJunk = town.sellJunk, shop = town.cards, buy = buy, start = town.start,
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, talentSlots = town.talentSlots, specBoxes = town.specBoxes, specMastery = town.specMastery, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
             challengeRows = town.challengeRows, heroNote = town.heroNote, stats = town.stats, tipLines = town.tipLines, secrets = town.secrets, heroName = town.heroName,
-            resetUnlocks = town.resetUnlocks, factionBtns = town.factionBtns, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
+            resetUnlocks = town.resetUnlocks, profileBtn = town.profileBtn, wipeBtn = town.wipeBtn, factionBtns = town.factionBtns, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end
 

@@ -806,7 +806,7 @@ local function SpawnWave(R, dt)
   -- rounds: each round's horde is tougher and thicker than the last (the hero comes back stronger from every camp)
   local roundUp = R.round and (R.tier or 1) >= 2 and (R.round - 1) or 0
   grow = grow * (1 + S.ROUND_HORDE_HP * roundUp)
-  R.spawnAcc = R.spawnAcc + w.perSecond * grow * (R.T and R.T.spawnMul or 1) * (1 + S.ROUND_HORDE_RATE * roundUp) / (1 + S.ROUND_HORDE_HP * roundUp) * dt
+  R.spawnAcc = R.spawnAcc + w.perSecond * grow * (R.T and R.T.spawnMul or 1) * (1 + S.ROUND_HORDE_RATE * roundUp) / (1 + S.ROUND_HORDE_HP * roundUp) * (R.round and S.ROUND_SPAWN[R.tier or 1] or 1) * dt
   local h = R.hero
   local foes = R.H.foes
   while R.spawnAcc >= 1 do
