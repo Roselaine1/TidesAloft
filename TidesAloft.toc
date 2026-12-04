@@ -6,7 +6,7 @@
 ## AddonCompartmentFunc: TidesAloft_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: TidesAloft_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: TidesAloft_OnCompartmentLeave
-## Version: 1.1.56
+## Version: 1.1.57
 ## SavedVariables: TidesAloftDB
 
 Data\Assets.lua
