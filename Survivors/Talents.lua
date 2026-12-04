@@ -69,6 +69,7 @@ function S.TalentPoints(P)
   for _, c in ipairs(S.CHALLENGES or {}) do
     if S.ChallengeDone(P, c) or (type(P.chEver) == "table" and P.chEver[c.id]) then n = n + 1 end
   end
+  for _, v in pairs(P and type(P.secrets) == "table" and P.secrets or {}) do if v == true then n = n + 1 end end
   return math.min(n, S.TALENT_MAX)
 end
 

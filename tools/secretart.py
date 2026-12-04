@@ -1,0 +1,342 @@
+"""secretart.py - fit your own hero pictures to Tides Aloft's Warcraft II look.
+
+Put a stand.png (the whole figure, side-on, facing right) and a portrait.png
+(head and shoulders) on a plain background in ArtSource/Secret/<folder>/, then
+run this once (double-click, or: py tools/secretart.py). It writes the game's
+files into Art/Secret/ and Data/SecretArt.lua, plus Art/Secret/preview.tga to
+check them beside real Warcraft II units. Nothing is downloaded, nothing runs
+on its own, and the files stay on this PC (they're in .gitignore).
+
+Standard library only: run the Warcraft II converter first, since the colours
+and sizes come from its files.
+"""
+import os
+import re
+import struct
+import sys
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import war2convert as W  # noqa: E402  (write_tga, lua, pow2)
+
+# each folder's stand-in: the Warcraft II unit whose size it takes
+STAND_IN = {"x01": "orc/units/grunt", "x02": "human/units/mage", "x03": "human/units/elven_archer",
+            "x04": "human/units/footman", "x05": "orc/units/death_knight"}
+PALETTE_FROM = ["human/units/footman", "orc/units/grunt", "human/units/mage", "human/units/elven_archer",
+                "orc/units/death_knight", "orc/units/ogre", "human/units/knight"]
+TEX = "Interface\\AddOns\\TidesAloft\\Art\\Secret\\"
+TRANSPARENT = 255
+
+
+# ---------------------------------------------------------------------------
+# PNG in
+# ---------------------------------------------------------------------------
+def read_png(path):
+    """(w, h, rows): rows top first, each a list of (r, g, b, a)."""
+    d = open(path, "rb").read()
+    if d[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG file")
+    i, idat, hdr = 8, bytearray(), None
+    while i < len(d):
+        n = struct.unpack(">I", d[i:i + 4])[0]
+        t = d[i + 4:i + 8]
+        body = d[i + 8:i + 8 + n]
+        if t == b"IHDR":
+            hdr = struct.unpack(">IIBBBBB", body)
+        elif t == b"IDAT":
+            idat += body
+        elif t == b"IEND":
+            break
+        i += 12 + n
+    w, h, depth, ctype, _, _, inter = hdr
+    if depth != 8 or ctype not in (2, 6) or inter != 0:
+        raise ValueError("needs an 8-bit RGB or RGBA PNG (no 16-bit, no palette, not interlaced); "
+                         "re-save it as 8-bit RGBA")
+    bpp = 4 if ctype == 6 else 3
+    raw = zlib.decompress(bytes(idat))
+    stride = w * bpp
+    prev = bytearray(stride)
+    rows, p = [], 0
+    for _ in range(h):
+        f = raw[p]
+        line = bytearray(raw[p + 1:p + 1 + stride])
+        p += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b = prev[x]
+            c = prev[x - bpp] if x >= bpp else 0
+            if f == 1:
+                line[x] = (line[x] + a) & 255
+            elif f == 2:
+                line[x] = (line[x] + b) & 255
+            elif f == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[x] = (line[x] + pr) & 255
+        rows.append([tuple(line[x:x + bpp]) + ((255,) if bpp == 3 else ()) for x in range(0, stride, bpp)])
+        prev = line
+    return w, h, rows
+
+
+# ---------------------------------------------------------------------------
+# the converted files: sprite sizes, their pixels, the palette
+# ---------------------------------------------------------------------------
+def read_tga(path):
+    """(w, h, rows) of a 32bpp TGA as war2convert writes it; rows top first, (r, g, b, a)."""
+    d = open(path, "rb").read()
+    rle = d[2] == 10
+    w, h = struct.unpack("<HH", d[12:16])
+    px, i = [], 18 + d[0]
+    while len(px) < w * h:
+        if rle:
+            c = d[i]; i += 1
+            n = (c & 0x7f) + 1
+            if c & 0x80:
+                v = d[i:i + 4]; i += 4
+                px += [v] * n
+            else:
+                for _ in range(n):
+                    px.append(d[i:i + 4]); i += 4
+        else:
+            px.append(d[i:i + 4]); i += 4
+    rows = [[(p[2], p[1], p[0], p[3]) for p in px[r * w:(r + 1) * w]] for r in range(h)]
+    if not (d[17] & 0x20):
+        rows.reverse()
+    return w, h, rows
+
+
+def sprite_info(assets, key):
+    m = re.search(r'\["%s"\]=\{' % re.escape(key), assets)
+    if not m:
+        return None
+    body = assets[m.end():m.end() + 600]
+    fw = int(re.search(r"fw=(\d+)", body).group(1))
+    fh = int(re.search(r"fh=(\d+)", body).group(1))
+    path = re.search(r'path="([^"]+)"', body).group(1)
+    name = path.replace("\\\\", "\\").split("\\")[-1]
+    return {"fw": fw, "fh": fh, "file": name}
+
+
+def icon_size(assets):
+    m = re.search(r"icons=\{summer=\{", assets)
+    if m:
+        body = assets[m.end():m.end() + 400]
+        fw, fh = re.search(r"fw=(\d+)", body), re.search(r"fh=(\d+)", body)
+        if fw and fh:
+            return int(fw.group(1)), int(fh.group(1))
+    return 46, 38
+
+
+def first_frame(art, info):
+    w, h, rows = read_tga(os.path.join(art, info["file"] + ".tga"))
+    return [r[:info["fw"]] for r in rows[:info["fh"]]]
+
+
+def opaque_box(rows):
+    ys = [y for y, r in enumerate(rows) if any(p[3] for p in r)]
+    xs = [x for r in rows for x, p in enumerate(r) if p[3]]
+    if not ys:
+        return None
+    return min(xs), ys[0], max(xs), ys[-1]
+
+
+def build_palette(art, assets):
+    count = {}
+    for key in PALETTE_FROM:
+        info = sprite_info(assets, key)
+        if not info or not os.path.exists(os.path.join(art, info["file"] + ".tga")):
+            continue
+        _, _, rows = read_tga(os.path.join(art, info["file"] + ".tga"))
+        for r in rows:
+            for p in r:
+                if p[3]:
+                    c = p[:3]
+                    count[c] = count.get(c, 0) + 1
+    if not count:
+        raise SystemExit("No converted Warcraft II units found: run the Warcraft II converter first.")
+    return [c for c, _ in sorted(count.items(), key=lambda kv: -kv[1])][:255]
+
+
+# ---------------------------------------------------------------------------
+# shaping a picture
+# ---------------------------------------------------------------------------
+def cut_background(rows):
+    h, w = len(rows), len(rows[0])
+    corners = [rows[0][0], rows[0][w - 1], rows[h - 1][0], rows[h - 1][w - 1]]
+    bg = tuple(sum(c[k] for c in corners) // 4 for k in range(3))
+    out = []
+    for r in rows:
+        out.append([(0, 0, 0, 0) if p[3] < 128 or all(abs(p[k] - bg[k]) <= 24 for k in range(3)) else p for p in r])
+    return out
+
+
+def crop(rows):
+    box = opaque_box(rows)
+    if not box:
+        raise ValueError("the picture is empty once its background is taken away")
+    x0, y0, x1, y1 = box
+    return [r[x0:x1 + 1] for r in rows[y0:y1 + 1]]
+
+
+def scale(rows, w, h):
+    sh, sw = len(rows), len(rows[0])
+    return [[rows[min(sh - 1, y * sh // h)][min(sw - 1, x * sw // w)] for x in range(w)] for y in range(h)]
+
+
+def nearest(pal, cache):
+    def find(c):
+        if c in cache:
+            return cache[c]
+        best = min(range(len(pal)), key=lambda i: 2 * (pal[i][0] - c[0]) ** 2 + 4 * (pal[i][1] - c[1]) ** 2 + 3 * (pal[i][2] - c[2]) ** 2)
+        cache[c] = best
+        return best
+    return find
+
+
+def to_indices(rows, find):
+    return [[TRANSPARENT if not p[3] else find(p[:3]) for p in r] for r in rows]
+
+
+def outline(idx, dark):
+    h, w = len(idx), len(idx[0])
+    out = [r[:] for r in idx]
+    for y in range(h):
+        for x in range(w):
+            if idx[y][x] == TRANSPARENT:
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h and idx[ny][nx] != TRANSPARENT:
+                        out[y][x] = dark
+                        break
+    return out
+
+
+def place(idx, fw, fh, cx, bottom):
+    canvas = [[TRANSPARENT] * fw for _ in range(fh)]
+    h, w = len(idx), len(idx[0])
+    x0, y0 = cx - w // 2, bottom - h + 1
+    for y in range(h):
+        for x in range(w):
+            if idx[y][x] != TRANSPARENT and 0 <= x0 + x < fw and 0 <= y0 + y < fh:
+                canvas[y0 + y][x0 + x] = idx[y][x]
+    return canvas
+
+
+def write(path, idx, pal):
+    w = len(idx[0])
+    rows = [bytes(r) for r in idx]
+    full = list(pal) + [(0, 0, 0)] * (256 - len(pal))
+    return W.write_tga(path, rows, w, full, transparent=TRANSPARENT)
+
+
+def sprite_entry(name, fw, fh, tw, th):
+    return {"fw": fw, "fh": fh, "cols": 1, "count": 1,
+            "pages": [{"path": TEX + name, "tw": tw, "th": th, "row0": 0, "rows": 1}]}
+
+
+# ---------------------------------------------------------------------------
+def convert(addon):
+    src_root = os.path.join(addon, "ArtSource", "Secret")
+    art, data = os.path.join(addon, "Art"), os.path.join(addon, "Data")
+    out_dir = os.path.join(art, "Secret")
+    assets_path = os.path.join(data, "Assets.lua")
+    if not os.path.exists(assets_path):
+        raise SystemExit("Data/Assets.lua is missing: run the Warcraft II converter first.")
+    assets = open(assets_path).read()
+    pal = build_palette(art, assets)
+    find = nearest(pal, {})
+    dark = min(range(len(pal)), key=lambda i: sum(pal[i]))
+    light = max(range(len(pal)), key=lambda i: sum(pal[i]))
+    os.makedirs(out_dir, exist_ok=True)
+    result, previews = {}, []
+    iw, ih = icon_size(assets)
+    for hid in sorted(STAND_IN):
+        folder = os.path.join(src_root, hid)
+        if not os.path.isdir(folder):
+            continue
+        stand = os.path.join(folder, "stand.png")
+        if not os.path.exists(stand):
+            print("%s: no stand.png, skipped" % hid)
+            continue
+        try:
+            info = sprite_info(assets, STAND_IN[hid])
+            ref = first_frame(art, info)
+            box = opaque_box(ref) or (0, 0, info["fw"] - 1, int(info["fh"] * 0.6))
+            target_h = box[3] - box[1] + 1
+            fig = crop(cut_background(read_png(stand)[2]))
+            fw_ = max(1, min(info["fw"] - 4, round(len(fig[0]) * target_h / len(fig))))
+            idx = outline([[TRANSPARENT] * (fw_ + 2)] + [[TRANSPARENT] + r + [TRANSPARENT] for r in
+                          to_indices(scale(fig, fw_, target_h), find)] + [[TRANSPARENT] * (fw_ + 2)], dark)
+            frame = place(idx, info["fw"], info["fh"], info["fw"] // 2, box[3] + 1)
+            tw, th = write(os.path.join(out_dir, hid + "_stand.tga"), frame, pal)
+            entry = {"stand": sprite_entry(hid + "_stand", info["fw"], info["fh"], tw, th)}
+            portrait = os.path.join(folder, "portrait.png")
+            pframe = None
+            if os.path.exists(portrait):
+                face = crop(cut_background(read_png(portrait)[2]))
+                k = min((iw - 4) / len(face[0]), (ih - 4) / len(face))
+                pw, ph = max(1, int(len(face[0]) * k)), max(1, int(len(face) * k))
+                fidx = to_indices(scale(face, pw, ph), find)
+                pframe = [[dark] * iw for _ in range(ih)]
+                for y in range(ph):
+                    for x in range(pw):
+                        v = fidx[y][x]
+                        pframe[(ih - ph) // 2 + y][(iw - pw) // 2 + x] = dark if v == TRANSPARENT else v
+                for x in range(iw):
+                    for t in (0, 1):
+                        pframe[t][x] = light
+                        pframe[ih - 1 - t][x] = dark
+                for y in range(ih):
+                    for t in (0, 1):
+                        pframe[y][t] = light
+                        pframe[y][iw - 1 - t] = dark
+                tw, th = write(os.path.join(out_dir, hid + "_portrait.tga"), pframe, pal)
+                entry["portrait"] = sprite_entry(hid + "_portrait", iw, ih, tw, th)
+            result[hid] = entry
+            previews.append((hid, frame, pframe, ref))
+            print("%s: done" % hid)
+        except (ValueError, OSError, AttributeError) as ex:
+            print("%s: %s" % (hid, ex))
+    if previews:
+        # each hero beside its stand-in, then the other units for scale, portrait last
+        others = []
+        for key in PALETTE_FROM:
+            info = sprite_info(assets, key)
+            if info and os.path.exists(os.path.join(art, info["file"] + ".tga")):
+                others.append(first_frame(art, info))
+        cell = max(len(f[0]) for _, f, _, _ in previews)
+        cellh = max(len(f) for _, f, _, _ in previews)
+        width = cell * (2 + len(others)) + iw + 8
+        sheet = []
+        for _, frame, pframe, ref in previews:
+            band = [[TRANSPARENT] * width for _ in range(cellh)]
+            for col, f in enumerate([to_indices(ref, find)] + [frame] + [to_indices(o, find) for o in others]):
+                for y in range(min(cellh, len(f))):
+                    for x in range(min(cell, len(f[y]))):
+                        if f[y][x] != TRANSPARENT:
+                            band[y][col * cell + x] = f[y][x]
+            if pframe:
+                for y in range(min(cellh, len(pframe))):
+                    for x in range(iw):
+                        band[y][width - iw - 4 + x] = pframe[y][x]
+            sheet += band
+        write(os.path.join(out_dir, "preview.tga"), sheet, pal)
+    with open(os.path.join(data, "SecretArt.lua"), "w") as f:
+        f.write("-- generated by secretart.py from your own pictures\n")
+        f.write("TidesAloftData = TidesAloftData or {}\nTidesAloftData.secretArt = %s\n" % W.lua(result))
+    print("Wrote %d hero(es). Check Art/Secret/preview.tga, then /reload in game." % len(result))
+
+
+def main():
+    args = sys.argv[1:]
+    addon = os.path.dirname(HERE)
+    if "--addon" in args:
+        addon = args[args.index("--addon") + 1]
+    convert(addon)
+
+
+if __name__ == "__main__":
+    main()

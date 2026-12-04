@@ -7,3 +7,5 @@ Movies/
 tools/converter_log.txt
 __pycache__/
 *.pyc
+# your own hero pictures and what secretart.py makes from them
+ArtSource/

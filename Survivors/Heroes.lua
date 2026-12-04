@@ -25,6 +25,7 @@ end
 -- run every step, before Recalc: timers, momentum, regeneration, allies
 function S.HeroTick(R, dt)
   local h, p = R.hero, R.H.passive
+  if S.KitTick then S.KitTick(R, dt) end
   if R.abilityCD and R.abilityCD > 0 then R.abilityCD = max(0, R.abilityCD - dt) end
   if R.berserkT then R.berserkT = R.berserkT - dt; if R.berserkT <= 0 then R.berserkT = nil end end
   if p == "bloodlust" and R.lust then
@@ -102,6 +103,7 @@ function S.HeroRecalc(R)
   elseif p == "bladefist" then
     R.crit = (R.crit or 0) + 0.15
   end
+  if S.KitRecalc then S.KitRecalc(R) end
   if R.berserkT then
     R.speedMul = R.speedMul * 1.5
     R.cdMul = R.cdMul * 0.67
@@ -110,6 +112,7 @@ end
 
 -- a foe died
 function S.HeroKill(R, e)
+  if S.KitKill then S.KitKill(R, e) end
   local p = R.H.passive
   if p == "bloodlust" then
     R.lust = R.lust or {}
@@ -269,7 +272,7 @@ AB.deathdecay = {name = "Death and Decay", short = "Decay", cd = 8, desc = "Rott
 
 -- Space: the hero's own ability, aimed at (tx, ty)
 function S.Ability(R, tx, ty)
-  if R.over or R.paused or (R.abilityCD or 0) > 0 then return false end
+  if R.over or R.paused or (R.abilityCD or 0) > 0 or R.carry then return false end
   local ab = AB[R.H.ability]
   if not ab then return false end
   R.src = "ab:" .. R.H.ability

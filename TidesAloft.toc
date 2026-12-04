@@ -11,6 +11,7 @@
 
 Data\Assets.lua
 Data\Maps.lua
+Data\SecretArt.lua
 Data\Sounds.lua
 Data\Texts.lua
 Data\Movies.lua
@@ -20,6 +21,7 @@ Bezel.lua
 Campaigns.lua
 AIScripts.lua
 Survivors\Data.lua
+Survivors\Codex.lua
 Survivors\Items.lua
 Survivors\Profile.lua
 Survivors\Challenges.lua
@@ -28,6 +30,8 @@ Survivors\Tiers.lua
 Survivors\Sim.lua
 Survivors\Skills.lua
 Survivors\Heroes.lua
+Survivors\Kits.lua
+Survivors\Events.lua
 Survivors\Arsenal.lua
 TD\Data.lua
 TD\Sim.lua

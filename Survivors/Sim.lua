@@ -202,13 +202,15 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   R.hero.hp, R.hero.maxhp = hp, hp
   S.Recalc(R)
   S.run = R
+  if S.EventRoll then S.EventRoll(R) end
   return R
 end
 
 -- a save of a run's progress for the saved variables: the hero, the time, the build, the haul.
 -- Not the field: enemies, shots and effects are dropped (a boss that was out comes back).
 local RUN_SKIP = {src = true, nCritFx = true, acc = true, paused = true, menuPaused = true, over = true, inQuake = true,
-                  sec = true, lastHurtBy = true, nRanged = true, recorded = true, banked = true, bankedGold = true}
+                  sec = true, lastHurtBy = true, nRanged = true, recorded = true, banked = true, bankedGold = true,
+                  spawnSide = true, challengeT = true, veiled = true, veilT = true, frozenSeen = true, seizeAt = true}
 local RUN_TABLES = {"skills", "passives", "cds", "evolvedFrom", "counts", "found", "banished", "pending", "meter", "lust"}
 local function Plain(v, depth)
   local t = type(v)
@@ -238,6 +240,7 @@ end
 function S.LoadRun(s, P)
   if type(s) ~= "table" or s.v ~= 1 or not S.HEROES[s.heroKind] then return nil end
   local R = S.NewRun(s.heroKind, s.seed, s.gearItems, P, s.tier)
+  R.event = nil   -- a resumed run doesn't roll again, and a live event is gone
   for k, v in pairs(s.scalars or {}) do
     if not RUN_SKIP[k] and type(R[k]) ~= "table" and type(R[k]) ~= "function" then R[k] = v end
   end
@@ -376,7 +379,8 @@ function S.Hurt(R, e, dmg, src)
   end
   e.hp = e.hp - dmg
   e.flash = 0.12
-  if e.hp <= 0 then
+  if S.KitHit then S.KitHit(R, e, dmg, src) end
+  if e.hp <= 0 and not e.dead then
     e.dead = true
     e.ox, e.oy = nil, nil
     if e.ranged then R.nRanged = (R.nRanged or 1) - 1 end
@@ -407,6 +411,7 @@ function S.Hurt(R, e, dmg, src)
     if S.HeroKill then S.HeroKill(R, e) end
     if S.ArsenalKill then S.ArsenalKill(R, e) end
     if S.OnKill then S.OnKill(R, e) end
+    if S.EventKill then S.EventKill(R, e) end
   end
 end
 
@@ -415,8 +420,10 @@ function S.HurtHero(R, dmg, src)
   local h = R.hero
   if R.god or (h.safe or 0) > R.t then return end
   if S.HeroBlock and S.HeroBlock(R, dmg) then return end
+  R.hitCount = (R.hitCount or 0) + 1
   dmg = dmg * (R.T and R.T.foeDmg or 1)   -- harder tiers hit harder
   if R.H.passive == "aspect" then dmg = dmg * 0.85 end   -- Deathwing's hide
+  if S.KitHeroHurt then dmg = S.KitHeroHurt(R, dmg) end
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
@@ -791,7 +798,7 @@ local function SpawnWave(R, dt)
     end
     local x, y
     for _ = 1, 6 do
-      local a = random() * 2 * PI
+      local a = R.spawnSide and (R.spawnSide + (random() - 0.5) * 1.2) or random() * 2 * PI
       x, y = Clamp(h.x + cos(a) * S.RING), Clamp(h.y + sin(a) * S.RING)
       if (x - h.x) ^ 2 + (y - h.y) ^ 2 > 64 then break end
     end
@@ -832,6 +839,8 @@ local function MoveEnemies(R, dt)
                floor(WCDamage(e.u.dmg, e.u.pierce, h.armor) * 2.5), 0, e.kind)
       charging = true
     end
+    local held = S.KitHold and S.KitHold(R, e, dt)
+    if held then charging = true end
     if d > 0.001 and not charging then
       local want = true
       if e.ranged and d < e.range - 0.5 then want = false end
@@ -842,6 +851,7 @@ local function MoveEnemies(R, dt)
         mvx, mvy = dx / d * sp, dy / d * sp
       end
     end
+    if S.KitSteer and not held then mvx, mvy = S.KitSteer(R, e, mvx, mvy, dx, dy, d, dt) end
     e.dir = Facing(dx, dy, e.dir)
     -- separation from neighbours
     local px, py = 0, 0
@@ -854,10 +864,12 @@ local function MoveEnemies(R, dt)
         px, py = px - ox * push, py - oy * push
       end
     end)
+    if held then px, py = 0, 0 end
     e.moving = (mvx ~= 0 or mvy ~= 0)
     e.vx, e.vy = mvx, mvy
     e.x = Clamp(ex + mvx * dt + px * 0.5)
     e.y = Clamp(ey + mvy * dt + py * 0.5)
+    if S.KitAfterMove and not held then S.KitAfterMove(R, e, ex, ey) end
     -- don't stand inside the hero
     local qx, qy = e.x - hx, e.y - hy
     local q2 = qx * qx + qy * qy
@@ -871,7 +883,7 @@ local function MoveEnemies(R, dt)
     -- attacks: contact for melee, missiles for ranged
     e.hitCD = e.hitCD - dt
     if e.atkT then e.atkT = e.atkT + dt; if e.atkT > e.atkLen then e.atkT = nil end end
-    if e.hitCD <= 0 and not charging and not e.harmless then   -- critters never attack
+    if e.hitCD <= 0 and not charging and not e.harmless and not (S.KitCalm and S.KitCalm(R, e)) then   -- critters never attack
       if d2 < 1.0 and not e.ranged then
         e.hitCD = max(1.0, e.atkLen)
         e.atkT = 0
@@ -1140,6 +1152,7 @@ local function Step(R, dt)
   MoveHero(R, dt)
   UpdateZones(R, dt)
   if S.ArsenalTick then S.ArsenalTick(R, dt) end
+  if S.EventTick then S.EventTick(R, dt) end
   MoveEnemies(R, dt)
   BuildGrid(R)
   if S.HeroTick then S.HeroTick(R, dt) end

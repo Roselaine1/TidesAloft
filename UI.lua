@@ -4255,7 +4255,7 @@ local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13
 local GRASS = {356, 357, 358, 359}
 local DEBRIS = {360, 362, 363}
 
-local scr, pick, field, ground, hud, lv, pause, ended
+local scr, pick, field, ground, hud, lv, pause, ended, reveal
 local held = {}
 local texMade = 0
 
@@ -4907,6 +4907,23 @@ local function BuildScreens()
   pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -112)
   pause.abandon = WButton(pause.panel, "medium", "~!Abandon Run", function() ns.SURV.Abandon() end, "A")
   pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -152)
+  -- an entrance: the screen darkens, someone walks in, speaks, and their name stamps in
+  reveal = CreateFrame("Frame", nil, scr.stage)
+  reveal:SetAllPoints(scr.stage)
+  reveal:SetFrameLevel(scr.stage:GetFrameLevel() + 50)
+  reveal:EnableMouse(true)
+  reveal.shade = reveal:CreateTexture(nil, "BACKGROUND", nil, -8)
+  reveal.shade:SetAllPoints(); reveal.shade:SetColorTexture(0, 0, 0, 0)
+  reveal.unit = reveal:CreateTexture(nil, "ARTWORK", nil, 1)
+  reveal.mask = reveal:CreateTexture(nil, "ARTWORK", nil, 2)
+  reveal.portrait = reveal:CreateTexture(nil, "ARTWORK", nil, 1)
+  reveal.name = NewText(reveal, "large"); reveal.name:SetWrap(SW, "CENTER"); reveal.name:SetPoint("TOPLEFT", reveal, "TOPLEFT", 0, -floor(SH * 0.58))
+  reveal.name:SetColors({0.97, 0.89, 0.13})
+  reveal.title = NewText(reveal, "game"); reveal.title:SetWrap(SW, "CENTER"); reveal.title:SetPoint("TOPLEFT", reveal, "TOPLEFT", 0, -floor(SH * 0.58) - 30)
+  reveal.joined = NewText(reveal, "game"); reveal.joined:SetWrap(SW, "CENTER"); reveal.joined:SetPoint("TOPLEFT", reveal, "TOPLEFT", 0, -floor(SH * 0.58) - 64)
+  reveal.joined:SetColors({0.47, 1, 0.47})
+  reveal:SetScript("OnMouseDown", function() if reveal.finish then reveal.finish() end end)
+  reveal:Hide()
   -- the results: a row of three numbers, one line for tier and gold, one for news, the items, the unlocks
   ended = Overlay(scr.stage, 440, 340)
   ended.stats = {}
@@ -5057,9 +5074,38 @@ local drawn = 0
 local alpha = 1   -- how far we are between the last two simulation steps (smooth movement at any frame rate)
 local function IX(e) local o = e.ox or e.x; return o + (e.x - o) * alpha end
 local function IY(e) local o = e.oy or e.y; return o + (e.y - o) * alpha end
+-- a hero drawn from one converted pose: it bobs as it walks, faces left or right, lunges and
+-- flashes on a swing, and sinks away when it falls - in whole-pixel steps, like the rest
+local function DrawPose(e, art, px, py, top)
+  local t, m = Use(field.units), Use(field.masks)
+  drawn = drawn + 1
+  local sp = art.stand
+  local d = (e.atkT and e.atkDir) or e.dir or 4
+  SetFrame(t, sp, 0, d > 4 and d < 8)
+  if t.w ~= sp.fw then t:SetSize(sp.fw, sp.fh); t.w = sp.fw end
+  m:Hide()
+  local ox, oy, alpha = 0, 0, e.alpha or 1
+  if e.dead then
+    local k = math.min(1, (e.animT or 0) / 0.8)
+    oy, alpha = floor(6 * k), alpha * (1 - k)
+  else
+    if e.moving then oy = (floor((e.animT or 0) / 0.25) % 2 == 0) and -2 or 0; ox = (d > 4 and d < 8) and -1 or 1 end
+    if e.atkT and e.atkT < 0.15 then ox = ox + ((d > 4 and d < 8) and -3 or 3) end
+  end
+  Place(t, px + ox, py + oy); Place(m, px, py)
+  local sub = top and 6 or max(-7, min(5, floor(py / SH * 13) - 7))
+  if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); t.sub = sub end
+  local flash = (e.atkT and e.atkT < 0.1) or e.flash
+  if flash then t:SetVertexColor(1.6, 1.6, 1.6) else t:SetVertexColor(1, 1, 1) end
+  t.fl = nil
+  t:SetAlpha(alpha)
+end
+
 local function DrawEnt(e, color, top)
   local px, py = IX(e) * 32 - camX, IY(e) * 32 - camY
   if px < -48 or py < -48 or px > SW + 48 or py > SH + 48 then return end
+  local art = e.k and e.k.secret and TidesAloftData and TidesAloftData.secretArt and TidesAloftData.secretArt[e.kind]
+  if art and art.stand then return DrawPose(e, art, px, py, top) end
   local sp = Sprite(e.u.file)
   local t, m = Use(field.units), Use(field.masks)
   drawn = drawn + 1
@@ -5088,9 +5134,14 @@ local function DrawEnt(e, color, top)
   local sub = top and 6 or max(-7, min(5, floor(py / SH * 13) - 7))
   if t.sub ~= sub then t:SetDrawLayer("ARTWORK", sub); m:SetDrawLayer("ARTWORK", sub + 1); t.sub = sub end
   if m.vc ~= color then m:SetVertexColor(color[1], color[2], color[3]); m.vc = color end
-  local fl = (e.critT and not e.dead) and "c" or (e.flash and "f" or (e.elite and "e" or ""))
-  if t.fl ~= fl then
-    if fl == "c" then t:SetVertexColor(1, 0.95, 0.35)   -- a crit lights the foe up gold
+  t:SetAlpha(e.alpha or 1)
+  local fl = (e.critT and not e.dead) and "c" or (e.flash and "f" or (e.frozen and "i" or (e.marked and "m" or (e.elite and "e" or (e.k and e.k.tint and "t" or (e.tint and "p" or ""))))))
+  if t.fl ~= fl or fl == "p" then
+    if fl == "i" then t:SetVertexColor(0.55, 0.85, 1)   -- frozen solid
+    elseif fl == "m" then t:SetVertexColor(0.8, 0.6, 1)   -- marked
+    elseif fl == "t" then t:SetVertexColor(e.k.tint[1], e.k.tint[2], e.k.tint[3])
+    elseif fl == "p" then t:SetVertexColor(e.tint[1], e.tint[2], e.tint[3])
+    elseif fl == "c" then t:SetVertexColor(1, 0.95, 0.35)   -- a crit lights the foe up gold
     elseif fl == "f" then t:SetVertexColor(1, 0.45, 0.45)
     elseif fl == "e" then t:SetVertexColor(1, 0.82, 0.3)   -- elites shine gold
     else t:SetVertexColor(1, 1, 1) end
@@ -5132,6 +5183,79 @@ local function Bar(px, py, w, frac, r, g, b)
   fg:ClearAllPoints(); fg:SetPoint("TOPLEFT", field, "TOPLEFT", floor(px - w / 2), -floor(py) - 1); fg.px = nil
 end
 
+-- what an event or a kit leaves on the ground: WC2 sprites, tinted, never labelled
+local PIECE = {
+  anvil = {unit = "unit-runestone", size = 0.6, tint = {0.55, 0.5, 0.45}},
+  grave = {unit = "unit-runestone", size = 0.45, tint = {0.75, 0.75, 0.8}},
+  cart  = {unit = "unit-pig-farm", size = 0.5, tint = {0.6, 0.75, 0.45}},
+  shard = {missile = "missile-rune", tint = {1, 0.6, 0.3}},
+  shield = {missile = "missile-rune", tint = {0.85, 0.85, 0.9}},
+}
+local TOTEM_TINT = {fire = {1, 0.55, 0.35}, frost = {0.6, 0.85, 1}, earth = {0.75, 0.6, 0.4}, air = {0.9, 0.95, 1}}
+local props = {}
+local function Prop(i, unit, x, y, size, tint, alpha)
+  local p = props[i]
+  if not p then p = {dir = 4, animT = 0}; props[i] = p end
+  p.u, p.x, p.y, p.ox, p.oy, p.size, p.tint, p.alpha = R.units[unit], x, y, x, y, size, tint, alpha
+  p.moving = nil
+  return p
+end
+local function Pool(x, y, r, c, a)
+  local px, py = x * 32 - camX, y * 32 - camY
+  local size = r * 64
+  if px < -size or py < -size or px > SW + size or py > SH + size then return end
+  local pool = Use(field.warn)
+  if pool.path ~= TELEGRAPH then pool:SetTexture(TELEGRAPH, nil, nil, "LINEAR"); pool.path = TELEGRAPH end
+  pool:SetTexCoord(0.5, 1, 0, 1)
+  pool:SetVertexColor(c[1], c[2], c[3]); pool:SetAlpha(a)
+  pool:SetSize(size, size)
+  Place(pool, px, py)
+end
+local function DrawProps(R, heroC)
+  local n = 0
+  for _, c in ipairs(R.ice or {}) do Pool(c.x + 0.5, c.y + 0.5, 0.6, {0.7, 0.9, 1}, 0.3) end
+  local ev = R.event
+  if ev and ev.pieces then
+    local fade = ev.fade and math.max(0, ev.fade) or 1
+    for _, pc in ipairs(ev.pieces) do
+      local def = PIECE[pc.kind]
+      if pc.kind == "anchor" then
+        Pool(pc.x, pc.y, pc.r, {0.25, 0.45, 0.9}, 0.28 * fade)
+        DrawMissile("missile-rune", pc.x, pc.y, 0, 1, R.t)
+      elseif pc.kind == "echo" then
+        n = n + 1
+        local h = R.hero
+        local p = Prop(n, R.H.unit, pc.x, pc.y, 1, {0.6, 0.65, 1}, 0.45 * fade)
+        p.dir, p.moving, p.animT = (8 - (h.dir or 4)) % 8, h.moving, h.animT
+        DrawEnt(p, heroC)
+      elseif pc.kind == "moon" then
+        Pool(pc.x, pc.y, 0.7, pc.done and {1, 1, 0.8} or {0.75, 0.8, 1}, (pc.done and 0.5 or 0.25) * fade)
+      elseif def and def.unit then
+        n = n + 1
+        DrawEnt(Prop(n, def.unit, pc.x, pc.y, def.size, def.tint, fade), heroC)
+      elseif def and def.missile and not pc.placed then
+        DrawMissile(def.missile, pc.x, pc.y, 0, 1, R.t)
+      end
+    end
+  end
+  local T = R.totems
+  if T and #T > 0 then
+    local tint = TOTEM_TINT[R.element or "fire"]
+    for i = 1, #T do
+      for j = i + 1, #T do
+        local a, b = T[i], T[j]
+        local dx, dy = b.x - a.x, b.y - a.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        if d <= 8 then
+          for k = 1, math.floor(d) do DrawMissile("missile-lightning", a.x + dx * k / d, a.y + dy * k / d, dx, dy, R.t + k) end
+        end
+      end
+      n = n + 1
+      DrawEnt(Prop(n, "unit-runestone", T[i].x, T[i].y, 0.4, tint, 1), heroC)
+    end
+  end
+end
+
 local function DrawWorld(R)
   local h = R.hero
   alpha = max(0, min(1, (R.acc or 0) / S.STEP))
@@ -5142,6 +5266,7 @@ local function DrawWorld(R)
   drawn = 0
   local heroC = ns.COLORS[R.H.race == "human" and 1 or 0]
   local foeC = ns.COLORS[R.H.race == "human" and 0 or 1]
+  DrawProps(R, heroC)
   for i = 1, #R.corpses do DrawEnt(R.corpses[i], foeC) end
   for i = 1, #R.ents do DrawEnt(R.ents[i], foeC) end
   for i = 1, #(R.allies or {}) do DrawEnt(R.allies[i], heroC) end
@@ -5163,6 +5288,7 @@ local function DrawWorld(R)
     Place(t, g.x * 32 - camX, g.y * 32 - camY)
   end
   Finish(field.ghost)
+  h.alpha = R.veiled and 0.45 or nil
   DrawEnt(h, heroC, true)
   Finish(field.units); Finish(field.masks)
   -- cursed ground (Champion and up): a purple pool that fades in, then drains while stood in
@@ -5229,15 +5355,16 @@ local function DrawWorld(R)
   for i = 1, #R.fx do
     local f = R.fx[i]
     if f.kind == "boom" then DrawMissile(f.missile, f.x, f.y, 0, 1, f.t)
-    elseif f.kind == "swing" or f.kind == "wave" then
+    elseif f.kind == "swing" or f.kind == "wave" or f.kind == "omen" then
+      if f.kind == "omen" then f.r, f.color = 3, {0.85, 1, 0.85} end
       -- the shape of a melee hit: a crescent (or the lance) turned toward the swing, or a growing ring
       local k = min(1, f.t / f.life)
-      local cell = f.kind == "wave" and 5 or (f.cell or 1)
+      local cell = (f.kind == "wave" or f.kind == "omen") and 5 or (f.cell or 1)
       local t = Use(field.swing)
       local path = SWING .. cell
       if t.path ~= path then t:SetTexture(path, nil, nil, "LINEAR"); t.path = path end
       local size, alpha
-      if f.kind == "wave" then size, alpha = 64 * f.r * (0.35 + 0.65 * k), 1 - k
+      if f.kind == "wave" or f.kind == "omen" then size, alpha = 64 * f.r * (0.35 + 0.65 * k), 1 - k
       else size, alpha = 64 * f.r * (0.92 + 0.08 * k), k < 0.3 and 1 or (1 - k) / 0.7 end
       t:SetSize(size, size)
       if t.SetRotation then t:SetRotation(-(f.ang or 0)) end
@@ -5447,8 +5574,87 @@ local function FillCards(R)
   end
 end
 
-local function ShowEnd(R)
-  if ended:IsShown() then return end
+local ShowEnd
+-- the entrance of a hero found this run: dark, silence, a walk in from the edge, a voice, the name
+local function ShowReveal(run, id, after)
+  local H = S.HEROES[id]
+  local C = S.Codex and S.Codex() or {}
+  local t, spoke, done = 0, false, false
+  local art = TidesAloftData and TidesAloftData.secretArt and TidesAloftData.secretArt[id]
+  local sp = (art and art.stand) or Sprite(R.units[H.unit].file)
+  local single = art and art.stand
+  reveal.name:SetText(""); reveal.title:SetText(""); reveal.joined:SetText("")
+  reveal.unit:Hide(); reveal.mask:Hide(); reveal.portrait:Hide()
+  if ns.StopMusic then ns.StopMusic() end
+  local function finish()
+    if done then return end
+    done = true
+    reveal.finish = nil
+    reveal:SetScript("OnUpdate", nil)
+    reveal:Hide()
+    after()
+  end
+  reveal.finish = finish
+  local cx, cy = floor(SW / 2), floor(SH * 0.42)
+  reveal:SetScript("OnUpdate", function(_, dt)
+    t = t + dt
+    reveal.shade:SetColorTexture(0, 0, 0, math.min(0.8, t * 1.6))
+    if t < 0.5 or not sp then
+      if t >= 8 then finish() end
+      return
+    end
+    -- the walk in, from the right edge to the middle in 1.6 s, in whole-pixel steps
+    local k = math.min(1, (t - 0.5) / 1.6)
+    local x = floor(SW + 40 - (SW + 40 - cx) * k)
+    local scale = 2
+    local f = 0
+    if not single and k < 1 then
+      local a = R.anims[R.units[H.unit].anim or ""]
+      f = (a and a.Move) and SeqFrame(a.Move, t, true) or 0
+      f = f + (sp.cols == 5 and 2 or 0)   -- facing left: the west column, mirrored
+    end
+    SetFrame(reveal.unit, sp, f, not single and sp.cols == 5, (not single) and reveal.mask or nil)
+    reveal.unit:SetSize(sp.fw * scale, sp.fh * scale); reveal.mask:SetSize(sp.fw * scale, sp.fh * scale)
+    local bob = (k < 1 and floor(t * 8) % 2 == 0) and 2 or 0
+    reveal.unit:ClearAllPoints(); reveal.unit:SetPoint("CENTER", reveal, "TOPLEFT", x, -(cy - bob))
+    reveal.mask:ClearAllPoints(); reveal.mask:SetPoint("CENTER", reveal, "TOPLEFT", x, -(cy - bob))
+    if H.tint and not single then reveal.unit:SetVertexColor(H.tint[1], H.tint[2], H.tint[3]) else reveal.unit:SetVertexColor(1, 1, 1) end
+    local col = ns.COLORS[H.race == "human" and 1 or 0]
+    reveal.mask:SetVertexColor(col[1], col[2], col[3])
+    reveal.unit:Show()
+    if k >= 1 and not spoke then
+      spoke = true
+      local voice = C[id] and C[id].voice or {}
+      local ok = false
+      if voice[1] and PlaySoundFile then ok = pcall(PlaySoundFile, voice[1], "Dialog") end
+      if not ok and ns.PlaySoundGroup then
+        ns.PlaySoundGroup(H.race == "human" and "basic human voices ready" or "basic orc voices ready", false, 0.5, nil, 2)
+      end
+      reveal.name:SetText(H.name or ""); reveal.title:SetText(H.title or "")
+      reveal.joined:SetText(C.ui and C.ui.joined or "")
+      if art and art.portrait then
+        SetFrame(reveal.portrait, art.portrait, 0, false)
+        reveal.portrait:SetSize(art.portrait.fw * 2, art.portrait.fh * 2)
+        reveal.portrait:ClearAllPoints(); reveal.portrait:SetPoint("CENTER", reveal, "TOPLEFT", cx - 120, -cy)
+        reveal.portrait:Show()
+      end
+      reveal.spokeT = t
+    end
+    if spoke and t - reveal.spokeT >= 6 then finish() end
+  end)
+  reveal:Show()
+end
+
+ShowEnd = function(R)
+  if ended:IsShown() or reveal:IsShown() then return end
+  -- a hero found this run: kept first, then their entrance, then the results
+  if R.secretSolved and not R.revealDone and S.HEROES[R.secretSolved] then
+    if S.GrantSecret and S.Profile then S.GrantSecret(S.Profile(), R.secretSolved) end
+    R.revealDone = true
+    lv:Hide(); pause:Hide()
+    ShowReveal(R, R.secretSolved, function() ShowEnd(R) end)
+    return
+  end
   DB().survSave = nil
   if DB().lastMode == "surv" then DB().lastMode = nil end
   lv:Hide(); pause:Hide()
@@ -5741,7 +5947,7 @@ function ns.BuildSurvivors()
   if ns.BuildTown then ns.BuildTown() end
   if ns.BuildTD then ns.BuildTD() end
   ns.Debug.surv = function()
-    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, hud = hud, field = field, tip = tip, meter = meter}
+    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, reveal = reveal, hud = hud, field = field, tip = tip, meter = meter}
   end
   ns.Debug.screens = function() return screens end
 end
@@ -5914,6 +6120,19 @@ local function Coins()
   if not town.coinsOk then town.goldIcon:SetColorTexture(1, 0.85, 0, 1) end
 end
 
+local function RefreshSecrets(p)
+  if not town.tabs or not town.tabs.secrets then return end
+  local found = S.SecretsFound and S.SecretsFound(p) or {}
+  if #found > 0 then town.tabs.secrets:Show() else town.tabs.secrets:Hide() end
+  local has = {}
+  for _, id in ipairs(found) do has[id] = true end
+  for id, c in pairs(town.secrets or {}) do
+    if has[id] then c:Show() else c:Hide() end
+    if c.bg.Trim then c.bg:Trim(p.hero == id) end
+  end
+  if #found == 0 and town.tab == "secrets" then town.tab = "heroes" end
+end
+
 local function Refresh()
   local p = P()
   Coins()
@@ -5928,6 +6147,7 @@ local function Refresh()
   -- hero (a saved hero that isn't unlocked falls back to the footman)
   if not S.Unlocked(p, "hero:" .. p.hero) then p.hero = "footman" end
   RefreshExtra(p)
+  RefreshSecrets(p)
   local H = S.HEROES[p.hero]
   town.heroName:SetText(H.name)
   local sp = Sprite(R.units[H.unit].file)
@@ -5935,6 +6155,7 @@ local function Refresh()
     SetFrame(town.unit, sp, 4, false, town.mask)
     local c = ns.COLORS[H.race == "human" and 1 or 0]
     town.mask:SetVertexColor(c[1], c[2], c[3])
+    if H.tint then town.unit:SetVertexColor(H.tint[1], H.tint[2], H.tint[3]) else town.unit:SetVertexColor(1, 1, 1) end
   end
   for i, row in ipairs(HeroStats(p)) do town.stats[i][1]:SetText(row[1]); town.stats[i][2]:SetText(row[2]) end
   -- slots
@@ -6242,6 +6463,43 @@ BuildPhase3 = function(st, Panel, Btn)
   town.heroNote = NewText(hp, "game"); town.heroNote:SetWrap(440, "CENTER"); town.heroNote:SetPoint("TOPLEFT", hp, "TOPLEFT", 188, -404)
   town.heroNote:SetText("Pick a hero. Each plays differently.")
 
+  -- found heroes: a card each, with how they were found
+  local sp = CreateFrame("Frame", nil, st); sp:SetAllPoints(st); sp:Hide()
+  town.pages.secrets = sp
+  town.secrets = {}
+  for i, id in ipairs(S.SECRET_ORDER or {}) do
+    local H = S.HEROES[id]
+    local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+    local c = CreateFrame("Button", nil, sp)
+    c:SetPoint("TOPLEFT", sp, "TOPLEFT", 12 + col * 156, -(40 + row * 178))
+    c:SetSize(148, 172)
+    c.bg = Panel(c, 0, 0, 148, 172, true, 0.7)
+    c.slot = IconSlot(c.bg, 8, 8); c.slot:Show(); U.SetSlot(c.slot, H.icon)
+    c.name = NewText(c.bg, "game"); c.name:SetWrap(88, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 57, -8)
+    c.name:SetColors(YELLOW); c.name:SetText(H.name or "")
+    local ny = 10 + math.max(15, c.name:Height())
+    c.title = NewText(c.bg, "small"); c.title:SetWrap(86, "LEFT"); c.title:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 57, -ny)
+    c.title:SetText(H.title or "")
+    local C = S.Codex and S.Codex()[id] or {}
+    c.riddle = NewText(c.bg, "small"); c.riddle:SetWrap(134, "LEFT"); c.riddle:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -60)
+    c.riddle:SetColors({0.75, 0.85, 1}); c.riddle:SetText(C.riddle or "")
+    local pinfo = S.PASSIVE_INFO[H.passive] or {name = "", desc = ""}
+    local ab = S.ABILITIES[H.ability] or {name = "", desc = ""}
+    local y = 60 + math.max(9, c.riddle:Height()) + 8
+    for _, l in ipairs({{S.SKILLS[H.skill].name or "", S.SKILLS[H.skill].desc or ""}, {pinfo.name, pinfo.desc}, {"Space: ~<" .. (ab.name or "") .. "~>", ab.desc or ""}}) do
+      local a = NewText(c.bg, "small"); a:SetWrap(134, "LEFT"); a:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -y); a:SetText(l[1])
+      y = y + 9 + 2
+    end
+    local function click()
+      local p = P()
+      if S.Unlocked(p, "hero:" .. id) then p.hero = id end
+      Refresh()
+    end
+    c:SetScript("OnClick", click); c.fn = click
+    c:Hide()
+    town.secrets[id] = c
+  end
+
   -- challenges page
   local cp = CreateFrame("Frame", nil, st); cp:SetAllPoints(st); cp:Hide()
   town.pages.challenges = cp
@@ -6310,8 +6568,9 @@ function ns.BuildTown()
     talents = Btn(st, "thin-small", "~!Talents", function() ShowTab("talents") end, "T"),
     heroes = Btn(st, "thin-small", "Hero~!es", function() ShowTab("heroes") end, "R"),
     challenges = Btn(st, "thin-small", "~!Challenges", function() ShowTab("challenges") end, "C"),
+    secrets = Btn(st, "thin-small", (S.Codex and S.Codex().ui and S.Codex().ui.secret) or "", function() ShowTab("secrets") end),
   }
-  for i, k in ipairs({"equipment", "shop", "talents", "heroes", "challenges"}) do
+  for i, k in ipairs({"equipment", "shop", "talents", "heroes", "challenges", "secrets"}) do
     town.tabs[k]:SetPoint("TOPLEFT", st, "TOPLEFT", 12 + (i - 1) * 86, -10)
   end
   local bar = CreateFrame("Frame", nil, st); bar:SetAllPoints(st)   -- above the background panel
@@ -6468,7 +6727,7 @@ function ns.BuildTown()
             equip = town.equip, unequip = town.unequip, sell = town.sell, shop = town.cards, buy = buy, start = town.start,
             gold = town.gold, cmp = town.cmpLines, talentNodes = town.talentNodes, tipName = town.tipName,
             talentHero = town.talentHero, talentPoints = town.talentPoints, talentInfo = town.talentInfo,
-            challengeRows = town.challengeRows, heroNote = town.heroNote,
+            challengeRows = town.challengeRows, heroNote = town.heroNote, secrets = town.secrets, heroName = town.heroName,
             resetUnlocks = town.resetUnlocks, factionBtns = town.factionBtns, tierPrev = town.tierPrev, tierNext = town.tierNext, tierText = town.tierText, tierLock = town.tierLock}
   end
 end

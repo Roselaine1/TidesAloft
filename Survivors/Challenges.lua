@@ -12,6 +12,8 @@ end
 
 function S.Unlocked(P, id)
   if ALWAYS[id] then return true end
+  local h = id:match("^hero:(.+)$")
+  if h and S.HEROES[h] and S.HEROES[h].secret then return P and type(P.secrets) == "table" and P.secrets[h] and true or false end
   if id:find("^item:") and S.ITEMS and S.ITEMS.BASES[id:sub(6)] and not S.ITEMS.BASES[id:sub(6)].locked then return true end
   return P and P.unlocks and P.unlocks[id] and true or false
 end
@@ -83,6 +85,7 @@ function S.RecordRun(P, R)
   st.goldEarned = st.goldEarned + (R.bankedGold or 0)
   st.maxLevel = max(st.maxLevel, R.level or 0)
   st.bestTime[R.heroKind] = max(st.bestTime[R.heroKind] or 0, floor(R.t or 0))
+  if R.secretSolved and S.GrantSecret then S.GrantSecret(P, R.secretSolved) end
   local done = {}
   for _, c in ipairs(S.CHALLENGES) do
     if not S.ChallengeDone(P, c) and c.value(P) >= c.goal then
@@ -102,6 +105,20 @@ function S.ResetUnlocks(P)
   for _, k in ipairs({"runs", "wins", "kills", "itemsFound", "goldEarned", "elites", "maxLevel"}) do st[k] = 0 end
   st.killsByKind, st.bestTime = {}, {}
   if not S.Unlocked(P, "hero:" .. (P.hero or "")) then P.hero = "footman" end
+end
+
+-- the ones found so far, in order; a find is kept through a reset
+function S.SecretsFound(P)
+  local out = {}
+  for _, id in ipairs(S.SECRET_ORDER) do if P and type(P.secrets) == "table" and P.secrets[id] then out[#out + 1] = id end end
+  return out
+end
+function S.GrantSecret(P, id)
+  if not (S.HEROES[id] and S.HEROES[id].secret) then return false end
+  P.secrets = type(P.secrets) == "table" and P.secrets or {}
+  if P.secrets[id] then return false end
+  P.secrets[id] = true
+  return true
 end
 
 function S.ChallengeById(id) for _, c in ipairs(S.CHALLENGES) do if c.id == id then return c end end end

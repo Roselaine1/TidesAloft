@@ -46,6 +46,18 @@ S.HEROES = {
   deathwing      = {race = "orc", unit = "unit-dragon", skill = "breath", name = "Deathwing", title = "Black Dragon", icon = "icon-fire-breeze",
                     foes = ALLIANCE, passive = "aspect", ability = "cataclysm", hp = 200, style = "Destroyer"},
 }
+-- five more, never in the hero order: their names and words come from the codex
+S.HEROES.x01 = {race = "orc", unit = "unit-grunt", skill = "s01", ability = "a01", passive = "q01", icon = "icon-grunt",
+                foes = ALLIANCE, hp = 160, secret = true, tint = {0.55, 0.75, 1}, style = ""}
+S.HEROES.x02 = {race = "human", unit = "unit-mage", skill = "s02", ability = "a02", passive = "q02", icon = "icon-mage",
+                foes = HORDE, hp = 110, secret = true, tint = {0.8, 0.95, 1}, style = ""}
+S.HEROES.x03 = {race = "orc", unit = "unit-archer", skill = "s03", ability = "a03", passive = "q03", icon = "icon-ranger",
+                foes = ALLIANCE, hp = 120, secret = true, tint = {0.55, 0.5, 0.75}, style = ""}
+S.HEROES.x04 = {race = "human", unit = "unit-footman", skill = "s04", ability = "a04", passive = "q04", icon = "icon-footman",
+                foes = HORDE, hp = 160, secret = true, tint = {1, 0.85, 0.45}, style = ""}
+S.HEROES.x05 = {race = "human", unit = "unit-death-knight", skill = "s05", ability = "a05", passive = "q05", icon = "icon-death-knight",
+                foes = HORDE, hp = 150, secret = true, tint = {0.7, 0.9, 1}, style = ""}
+S.SECRET_ORDER = {"x01", "x02", "x03", "x04", "x05"}
 S.HERO_ORDER = {"footman", "grunt", "archer", "axethrower", "knight", "ogre", "mage", "death-knight",
                 "uther", "chogall", "lothar", "korgath", "kurdan", "deathwing"}
 
@@ -69,6 +81,12 @@ S.SKILLS = {
   fireball  = {name = "Fireball", icon = "icon-fireball", max = 8, desc = "A fireball that bursts on impact."},
   deathcoil = {name = "Death Coil", icon = "icon-death-coil", max = 8, desc = "A homing coil that pierces foes."},
   whirlwind = {name = "Whirlwind", icon = "icon-whirlwind", max = 8, desc = "A storm that wanders and shreds."},
+  -- their own weapons (names and words from the codex)
+  s01 = {icon = "icon-runestone", max = 8, signature = "x01"},
+  s02 = {icon = "icon-ice-bringer", max = 8, signature = "x02", spell = true},
+  s03 = {icon = "icon-longbow", max = 8, signature = "x03"},
+  s04 = {icon = "icon-sword3", max = 8, signature = "x04"},
+  s05 = {icon = "icon-touch-of-darkness", max = 8, signature = "x05"},
   -- signature weapons: only their hero is offered them
   cleave    = {name = "Cleave", icon = "icon-battle-axe1", max = 8, signature = "grunt", desc = "A wide, heavy axe swing."},
   lance     = {name = "Lance", icon = "icon-knight", max = 8, signature = "knight", desc = "Thrusts far ahead, through every foe."},

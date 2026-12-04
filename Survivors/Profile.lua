@@ -76,6 +76,11 @@ function S.Profile()
   st.bestTime = type(st.bestTime) == "table" and st.bestTime or {}
   P.stats = st
   P.unlocks = type(P.unlocks) == "table" and P.unlocks or {}
+  local found = {}
+  for id, v in pairs(type(P.secrets) == "table" and P.secrets or {}) do
+    if v == true and S.HEROES[id] and S.HEROES[id].secret then found[id] = true end
+  end
+  P.secrets = found
   if S.Unlocked and not S.Unlocked(P, "hero:" .. P.hero) then P.hero = "footman" end
   -- the difficulty ladder: wins per hero and tier, and the last tier picked
   local tw = {}
