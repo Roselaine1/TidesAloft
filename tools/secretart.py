@@ -230,10 +230,10 @@ def write_png(path, rows, text=None):
 # Each hero's colours when there's no art of its own: its stand-in repainted. Keys: the team-colour
 # parts (cloaks, tabards), skin, metal, leather, gold (yellow hair, trim) and blue (cloth, gems);
 # missing or None keeps the unit's own. shave: the beard below the face becomes robe
-# (or goes, where it sticks out); long_hair: hair falls that many pixels over the robe.
+# (cut: it goes from the outline where it sticks out); long_hair: hair falls that many pixels over the robe.
 RECOLOR = {
     "x01": {"team": (40, 70, 160), "skin": None, "metal": (70, 75, 85), "leather": (110, 80, 50)},
-    "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (215, 185, 95), "shave": True, "long_hair": 7},
+    "x02": {"team": (205, 225, 245), "skin": None, "metal": (180, 190, 210), "leather": (215, 185, 95), "shave": True},
     "x03": {"team": (70, 40, 95), "skin": (150, 160, 190), "metal": (55, 55, 65), "leather": (45, 38, 50), "gold": (95, 85, 115), "blue": (60, 40, 80)},
     "x04": {"team": (40, 60, 165), "skin": None, "metal": (185, 185, 195), "leather": (150, 115, 40)},
     "x05": {"team": (90, 150, 205), "skin": (175, 190, 210), "metal": (110, 130, 150), "leather": (40, 50, 70)},
@@ -291,7 +291,7 @@ def repaint(rgb, target, shade=None):
     return tuple(max(0, min(255, int(c * k))) for c in target)
 
 
-def shave(orig, frame, robe):
+def shave(orig, frame, robe, cut=False):
     """Take the beard off a frame: the brown just below the face (its topmost patch of skin) becomes
     robe. orig gives what each pixel was; frame is what's drawn (maybe already repainted)."""
     h, w = len(orig), len(orig[0])
@@ -336,7 +336,7 @@ def shave(orig, frame, robe):
     for (x, y) in beard:
         inside = (any(body(x, yy) for yy in range(y - 1, -1, -1)) and any(body(x, yy) for yy in range(y + 1, h))) or \
                  (any(body(xx, y) for xx in range(x - 1, -1, -1)) and any(body(xx, y) for xx in range(x + 1, w)))
-        out[y][x] = repaint(orig[y][x], robe, 0.62 + 0.3 * (max(orig[y][x][:3]) / 255.0)) + (255,) if inside else (0, 0, 0, 0)
+        out[y][x] = repaint(orig[y][x], robe, 0.62 + 0.3 * (max(orig[y][x][:3]) / 255.0)) + (255,) if inside or not cut else (0, 0, 0, 0)
     return out
 
 
@@ -397,7 +397,7 @@ def recolour(frames, masks, recipe):
                 row.append(repaint(p, t) + (255,) if t else p)
             rows.append(row)
         if recipe.get("shave"):
-            rows = shave(fr, rows, recipe.get("team") or (200, 200, 200))
+            rows = shave(fr, rows, recipe.get("team") or (200, 200, 200), recipe.get("cut"))
         if recipe.get("long_hair"):
             rows = long_hair(fr, mk, rows, recipe["long_hair"])
         out.append(rows)
