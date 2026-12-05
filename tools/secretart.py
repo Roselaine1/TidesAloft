@@ -715,6 +715,15 @@ def convert(addon):
     with open(path, "w") as f:
         f.write(text + block)
     print("Wrote %d hero(es). Check Art/Secret/preview.tga, then /reload in game." % len(result))
+    # their sharper copies too (tools/hires.py; it skips what hasn't changed)
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("hires", os.path.join(HERE, "hires.py"))
+        hires = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hires)
+        hires.make(addon, quiet=True)
+    except Exception as ex:  # noqa - the game works without it
+        print("(sharper copies skipped: %s)" % ex)
 
 
 BLOCK_START = "-- secretart.py: your own pictures (begin)"

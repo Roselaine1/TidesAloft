@@ -126,6 +126,21 @@ local function PageFor(sp, f)
   return page, row
 end
 
+-- a tile's texture and corners: from the sharper pages when the game is using them
+ns.TEXF = ns.TEXF or "NEAREST"
+function ns.TileUV(ts, g, inset)
+  local col, row = g % 16, floor(g / 16)
+  local d = inset or 0
+  local tw, th, path, r0 = ts.tw, ts.th, ts.path, 0
+  if ts.pages then
+    for _, p in ipairs(ts.pages) do
+      if row >= p.row0 and row < p.row0 + p.rows then tw, th, path, r0 = p.tw, p.th, p.path, p.row0 break end
+    end
+  end
+  row = row - r0
+  return path, (col * 32 + d) / tw, ((col + 1) * 32 - d) / tw, (row * 32 + d) / th, ((row + 1) * 32 - d) / th
+end
+
 -- show frame f of sprite sp on texture t (and its team-colour mask on m)
 SetFrame = function(t, sp, f, mirror, m)
   f = max(0, min(f, sp.count - 1))
@@ -137,11 +152,11 @@ SetFrame = function(t, sp, f, mirror, m)
   local tp, b = y0 / page.th, (y0 + sp.fh) / page.th
   if mirror then l, r = r, l end
   -- a pooled texture may have shown another sprite last frame: a new file, or any changed edge, sets all four
-  if t.path ~= page.path then t:SetTexture(page.path, nil, nil, "NEAREST"); t.path = page.path; t.l = nil end
+  if t.path ~= page.path then t:SetTexture(page.path, nil, nil, ns.TEXF); t.path = page.path; t.l = nil end
   if t.l ~= l or t.tp ~= tp or t.r ~= r or t.b ~= b then t:SetTexCoord(l, r, tp, b); t.l, t.r, t.tp, t.b = l, r, tp, b end
   if m then
     if page.mask then
-      if m.path ~= page.mask then m:SetTexture(page.mask, nil, nil, "NEAREST"); m.path = page.mask; m.l = nil end
+      if m.path ~= page.mask then m:SetTexture(page.mask, nil, nil, ns.TEXF); m.path = page.mask; m.l = nil end
       if m.l ~= l or m.tp ~= tp or m.r ~= r or m.b ~= b then m:SetTexCoord(l, r, tp, b); m.l, m.r, m.tp, m.b = l, r, tp, b end
       m:Show()
     else
@@ -292,9 +307,9 @@ DrawTiles = function(force)
       if retile then
         if inside then
           local g = G.gfx[ty * G.w + tx + 1]
-          if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
-          local col, row = g % 16, floor(g / 16)
-          t:SetTexCoord(col * 32 / ts.tw, (col + 1) * 32 / ts.tw, row * 32 / ts.th, (row + 1) * 32 / ts.th)
+          local tp, l, r, tt, b = ns.TileUV(ts, g)
+          if t.path ~= tp then t:SetTexture(tp, nil, nil, ns.TEXF); t.path = tp end
+          t:SetTexCoord(l, r, tt, b)
           t:ClearAllPoints()
           t:SetPoint("TOPLEFT", world, "TOPLEFT", tx * TS, -ty * TS)
           t:Show()
@@ -676,13 +691,74 @@ local function RaceName()
   return DB().menuRace == 1 and "orc" or "human"
 end
 
+-- sharper art (tools\hires.py): 2x and 3x copies of the pictures. The game uses the one that
+-- fits how big it's drawing the pixels, so each texel lands on whole screen pixels; when the
+-- pixels aren't a whole size (Fill), it smooths only the small leftover.
+local HI0 = {}
+local function HiSwap(t, hp, k, ext)
+  if type(t) ~= "table" then return end
+  local o = HI0[t]
+  if not o then o = {pages = t.pages, path = t.path, tw = t.tw, th = t.th}; HI0[t] = o end
+  local function copy(list, div)
+    local out = {}
+    for i, p in ipairs(list) do
+      out[i] = {path = p.path .. ext, mask = p.mask and p.mask .. ext, tw = p.tw / div, th = p.th / div, row0 = p.row0, rows = p.rows}
+    end
+    return out
+  end
+  if hp and hp.pages then
+    t.pages = copy(hp.pages, k)
+  elseif hp and hp.path then
+    t.path, t.tw, t.th = hp.path .. ext, hp.tw / k, hp.th / k
+  else
+    t.pages = o.pages and (ext == "" and o.pages or copy(o.pages, 1)) or nil
+    if o.path then t.path, t.tw, t.th = o.path .. ext, o.tw, o.th end
+  end
+end
+function ns.HiresChoice(n, have, on)
+  local whole = abs(n - floor(n + 0.5)) < 0.02
+  local k = 1
+  if on then
+    for _, c in ipairs({3, 2}) do
+      if have[c] and ((whole and floor(n + 0.5) % c == 0) or (not whole and n >= c - 0.01)) then k = c; break end
+    end
+  end
+  return k, (not whole and k > 1) and "LINEAR" or "NEAREST"
+end
+function ns.UpdateHires(force)
+  local H = TidesAloftData and TidesAloftData.hires or {}
+  local k, filt = ns.HiresChoice(ns.pixelN or 1, H, DB() and DB().hires ~= false)
+  local ext = filt == "LINEAR" and ".tga" or ""
+  if not force and ns.hiK == k and ns.TEXF == filt then return end
+  ns.hiK, ns.TEXF = k, filt
+  local Hk = (k > 1 and H[k]) or {}
+  local A = assets or {}
+  for key, sp in pairs(A.sprites or {}) do HiSwap(sp, Hk.sprites and Hk.sprites[key], k, ext) end
+  for key, sp in pairs(A.icons or {}) do HiSwap(sp, Hk.icons and Hk.icons[key], k, ext) end
+  for key, ts in pairs(A.tilesets or {}) do HiSwap(ts, Hk.tilesets and Hk.tilesets[key], k, ext) end
+  local tex = Hk.tex or {}
+  local ui = A.ui or {}
+  for _, F in pairs(ui.fonts or {}) do HiSwap(F, tex[(HI0[F] or F).path], k, ext) end
+  for _, fr in pairs(ui.frames or {}) do HiSwap(fr, tex[(HI0[fr] or fr).path], k, ext) end
+  for _, set in pairs(ui.widgets or {}) do for _, w in pairs(set) do HiSwap(w, tex[(HI0[w] or w).path], k, ext) end end
+  for hid, art in pairs(TidesAloftData and TidesAloftData.secretArt or {}) do
+    local hs = Hk.secret and Hk.secret[hid] or {}
+    for _, part in ipairs({"sheet", "stand", "portrait"}) do
+      if type(art[part]) == "table" and art[part].pages then HiSwap(art[part], hs[part], k, ext) end
+    end
+  end
+  tileKey = nil
+  if ns.SurvRetile then ns.SurvRetile() end
+  if ns.TDRetile then ns.TDRetile() end
+end
+
 local function Img(key) return UIA.images and UIA.images[key] end
 
 -- put a converted image on a texture; false (and a plain colour) when missing
 local function Paint(tex, key, r, g, b)
   local im = Img(key)
   if im then
-    tex:SetTexture(im.path, nil, nil, "NEAREST")
+    tex:SetTexture(im.path, nil, nil, ns.TEXF)
     tex:SetTexCoord(0, im.w / im.tw, 0, im.h / im.th)
     tex:SetVertexColor(1, 1, 1, 1)
     return im
@@ -695,7 +771,7 @@ local function PaintFrame(tex, key, i)
   local fr = UIA.frames and UIA.frames[key]
   if not fr then return false end
   i = min(i or 0, fr.count - 1)
-  tex:SetTexture(fr.path, nil, nil, "NEAREST")
+  tex:SetTexture(fr.path, nil, nil, ns.TEXF)
   tex:SetTexCoord(0, fr.fw / fr.tw, i * fr.fh / fr.th, (i + 1) * fr.fh / fr.th)
   return fr
 end
@@ -708,7 +784,7 @@ end
 local function PaintWidget(tex, name)
   local w = Widget(name)
   if not w then return false end
-  tex:SetTexture(w.path, nil, nil, "NEAREST")
+  tex:SetTexture(w.path, nil, nil, ns.TEXF)
   tex:SetTexCoord(0, w.w / w.tw, 0, w.h / w.th)
   tex:SetVertexColor(1, 1, 1, 1)
   return w
@@ -836,10 +912,10 @@ function Text:SetText(s, force)
         local t = self.glyphs[n]
         if not t then
           t = self.f:CreateTexture(nil, self.layer)
-          t:SetTexture(F.path, nil, nil, "NEAREST")
+          t:SetTexture(F.path, nil, nil, ns.TEXF)
           self.glyphs[n] = t
         end
-        if t.path ~= F.path then t:SetTexture(F.path, nil, nil, "NEAREST"); t.path = F.path end
+        if t.path ~= F.path then t:SetTexture(F.path, nil, nil, ns.TEXF); t.path = F.path end
         local col, row = idx % 15, floor(idx / 15)
         t:SetTexCoord(col * F.cw / F.tw, (col + 1) * F.cw / F.tw, row * F.ch / F.th, (row + 1) * F.ch / F.th)
         t:SetSize(F.cw, F.ch)
@@ -2255,6 +2331,7 @@ do
     if not gw or gw < 1 then gw, gh = DB().win2W or 800, DB().win2H or 480 end
     local n, bz, pw, ph = ChooseScale(640, 480)
     ns.pixelN = n
+    if ns.UpdateHires then ns.UpdateHires() end
     local perUnit = ph / 768                              -- physical px per UI unit at effective scale 1
     local eff = n / perUnit
     main:SetScale(eff / UIParent:GetEffectiveScale())
@@ -3108,6 +3185,8 @@ local OPTIONS = {
     function() DB().bezel = cycle(MONITORS, DB().bezel or "beige"); ns.ApplyScale() end, 2},
   {"Scanlines:", function() return onoff(DB().scanlines) end,
     function() DB().scanlines = not DB().scanlines; ns.UpdateScanlines() end, 2},
+  {"Sharp Detail:", function() return onoff(DB().hires ~= false) end,
+    function() DB().hires = DB().hires == false and true or false; ns.UpdateHires(true) end, 2},
   -- Classic: hard rounded edges, out-of-sight ground evenly darkened.
   -- Smooth: soft, wavy edges like Remastered. Dithered: the DOS game's
   -- checkerboard of black pixels over out-of-sight ground.
@@ -3634,6 +3713,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     ns.RestoreVolumes()   -- in case WoW closed while the window was open
     assets = TidesAloftData and TidesAloftData.assets or {tilesets = {}, sprites = {}, icons = {}}
     UIA = assets.ui or {}
+    ns.UpdateHires(true)
     BuildFrames()
     ns.BuildMinimapButton()
     C_Timer.NewTicker(1, CheckTaxi)
@@ -3730,6 +3810,12 @@ SlashCmdList.TIDESALOFT = function(msg)
   elseif msg == "reset" then
     DB().win2W, DB().win2H, DB().pixelScale = nil, nil, nil
     Print("Window size reset. Type /reload to apply.")
+  elseif msg == "hires" or msg == "sharp" then
+    DB().hires = DB().hires == false and true or false
+    ns.UpdateHires(true)
+    local H = TidesAloftData and TidesAloftData.hires
+    Print("Sharp detail: " .. (DB().hires == false and "OFF" or "ON") .. (H and "" or " (run tools\\hires.py once to make it)") ..
+      ("  - now %dx art, %s"):format(ns.hiK or 1, ns.TEXF == "LINEAR" and "smoothed to fit" or "pixel-sharp"))
   elseif msg == "cursor" then
     DB().wc2cursor = DB().wc2cursor == false
     curKind = nil
@@ -4414,7 +4500,7 @@ local function StonePanel(parent, x, y, w, h, gold, dim)
     local im = Img("ui/" .. Race() .. "/panel_1")
     for _, t in ipairs(self.tiles) do
       if im then
-        t:SetTexture(im.path, nil, nil, "NEAREST")
+        t:SetTexture(im.path, nil, nil, ns.TEXF)
         local l, r = O / im.tw, (O + t.pw) / im.tw
         local tp, b = O / im.th, (O + t.ph) / im.th
         if t.mx then l, r = (O + iw) / im.tw, (O + iw - t.pw) / im.tw end
@@ -5264,6 +5350,7 @@ end
 -- drawing a frame
 ---------------------------------------------------------------------------
 local camX, camY, tileKey = 0, 0, nil
+function ns.SurvRetile() tileKey = nil end
 local function DrawGround()
   local bx, by = floor(camX / 32), floor(camY / 32)
   ground:ClearAllPoints()
@@ -5284,9 +5371,9 @@ local function DrawGround()
       local h = (tx * 92821 + ty * 68917 + tx * ty * 31) % 1009
       local g = (h % 23 == 0) and DEBRIS[floor(h / 23) % #DEBRIS + 1] or GRASS[floor(h / 7) % #GRASS + 1]
       if ts then
-        if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
-        local col, row = g % 16, floor(g / 16)
-        t:SetTexCoord(col * 32 / ts.tw, (col + 1) * 32 / ts.tw, row * 32 / ts.th, (row + 1) * 32 / ts.th)
+        local tp, l, r, tt, b = ns.TileUV(ts, g)
+        if t.path ~= tp then t:SetTexture(tp, nil, nil, ns.TEXF); t.path = tp end
+        t:SetTexCoord(l, r, tt, b)
         t:SetVertexColor(tint[1], tint[2], tint[3])
       else
         t:SetColorTexture(0.12, 0.3 + (h % 3) * 0.02, 0.1, 1)
@@ -5623,7 +5710,7 @@ local function DrawWorld(R)
       local t = Use(field.pick)
       local cell = p.kind == "gold" and 0 or (p.kind == "magnet" and 4 or (p.kind == "chest" and 5 or (p.value >= 10 and 3 or (p.value >= 3 and 2 or 1))))
       if t.cell ~= cell then
-        if t.path ~= PICKUPS then t:SetTexture(PICKUPS, nil, nil, "NEAREST"); t.path = PICKUPS end
+        if t.path ~= PICKUPS then t:SetTexture(PICKUPS, nil, nil, ns.TEXF); t.path = PICKUPS end
         t:SetTexCoord(cell * 0.125, (cell + 1) * 0.125, 0, 1); t:SetSize(32, 32); t.cell = cell
       end
       local red = p.kind == "blood"   -- Kilrogg's blood: a red orb
@@ -7456,10 +7543,10 @@ local function DrawGround(R)
         t.tint = tint
       end
       if ts then
-        if t.path ~= ts.path then t:SetTexture(ts.path, nil, nil, "NEAREST"); t.path = ts.path end
-        local col, row = g % 16, floor(g / 16)
         -- half a texel in from the edges, so neighbours in the sheet don't bleed in
-        t:SetTexCoord((col * 32 + 0.5) / ts.tw, ((col + 1) * 32 - 0.5) / ts.tw, (row * 32 + 0.5) / ts.th, ((row + 1) * 32 - 0.5) / ts.th)
+        local tp, l, r, tt, b = ns.TileUV(ts, g, 0.5)
+        if t.path ~= tp then t:SetTexture(tp, nil, nil, ns.TEXF); t.path = tp end
+        t:SetTexCoord(l, r, tt, b)
       else
         if road then t:SetColorTexture(0.42, 0.3, 0.16, 1) else t:SetColorTexture(0.12, 0.3, 0.1, 1) end
       end
@@ -7530,6 +7617,7 @@ local function DrawGround(R)
     critters[k] = {x = sp[1], y = sp[2], tx = sp[1], ty = sp[2], wait = k * 0.7, dir = (k * 3) % 8, animT = 0}
   end
 end
+function ns.TDRetile() if TD.run and TD.run.M then DrawGround(TD.run) end end
 
 -- a critter's next stroll: a few tiles off, on open ground
 local function CritterStep(R, c, dt)

@@ -1595,6 +1595,16 @@ def main():
             f.write(lua(mp) + ",\n")
         f.write("}\n")
     convert_texts(root, war)
+    # sharper 2x and 3x copies for big screens (tools/hires.py)
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("hires", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hires.py"))
+        hires = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hires)
+        log("Making the sharper art (a few minutes the first time)...")
+        hires.make(ADDON, quiet=True)
+    except Exception as ex:  # noqa - the game works without it
+        log("  sharper art skipped:", ex)
     log("Done. Wrote %d sprites, %d maps into %s" % (len(assets["sprites"]), len(maps), ADDON))
     if "--no-sounds" not in flags:
         convert_sounds(root, arc)
