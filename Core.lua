@@ -1333,6 +1333,14 @@ function ns.Order(e, o)
   if e.dead or (e.k.building and not (o and o.type == "rally")) then return end
   if e.hidden and not (o == nil) then return end
   if o and o.type == "rally" then e.rally = {o.x, o.y}; return end
+  -- Shift held when the order was given: it waits in line behind what the unit
+  -- is doing now (an idle or standing unit just takes it)
+  if ns.queueing and o and e.order and e.order.type ~= "stand" then
+    e.oq = e.oq or {}
+    if #e.oq < 16 then tinsert(e.oq, o) end
+    return
+  end
+  if o == nil then e.oq = nil end
   e.order = o
   e.path = nil
   e.repath = 0
@@ -2676,6 +2684,8 @@ local function UpdateUnit(e, dt)
        or e.cd > 0 or Dist(e, o.target) > Stat(e, "range") then return end
   end
   if e.stayT then return end
+  -- done: take the next order in line (Shift-queued)
+  if not e.order and e.oq and e.oq[1] then ns.Order(e, tremove(e.oq, 1)) end
   local o = e.order
   if not o then
     -- critters wander

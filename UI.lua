@@ -1189,7 +1189,7 @@ local function RunButton(b)
   elseif a == "stop" then
     for _, s in ipairs(sel) do if Mine(s) then ns.Order(s, nil) end end
   elseif a == "stand-ground" then
-    for _, s in ipairs(sel) do if Mine(s) and not s.k.building then ns.Order(s, {type="stand"}) end end
+    for _, s in ipairs(sel) do if Mine(s) and not s.k.building then s.oq = nil; ns.Order(s, {type="stand"}) end end
   elseif a == "return-goods" then
     for _, s in ipairs(sel) do
       if Mine(s) and s.carry then
@@ -1284,8 +1284,16 @@ local function Confirm(target, mx, my)
   if target then clickFlash = {unit = target, t = 0} else ns.ClickMark(mx, my) end
 end
 
+-- Shift held: orders go in line behind what each unit is doing (ns.Order);
+-- without it, a new order replaces the line
+local function StartQueue(on)
+  ns.queueing = on or nil
+  if not on then for _, e in ipairs(sel) do if Mine(e) then e.oq = nil end end end
+end
+
 local function IssueSmart(mx, my)
   local any
+  StartQueue(IsShiftKeyDown())
   local target = ns.UnitAt(mx, my)
   local spread = not target and Spread(mx, my)
   for _, e in ipairs(sel) do
@@ -1298,6 +1306,7 @@ local function IssueSmart(mx, my)
       end
     end
   end
+  ns.queueing = nil
   if any then ns.PlayAck(any); Confirm(target, mx, my) end
 end
 
@@ -1308,6 +1317,8 @@ local function ApplyTarget(mx, my)
   -- Attack on a wall goes for the wall, as in Warcraft II
   local wall = act == "attack" and not t and ns.WallTarget(floor(mx), floor(my))
   local spread = (act == "move" or act == "patrol" or (act == "attack" and not t and not wall)) and Spread(mx, my)
+  local queue = IsShiftKeyDown() and act ~= "cast"
+  StartQueue(queue)
   for _, e in ipairs(sel) do
     if Mine(e) and not e.k.building then
       local tx, ty = floor(mx), floor(my)
@@ -1336,8 +1347,10 @@ local function ApplyTarget(mx, my)
       any = any or e
     end
   end
+  ns.queueing = nil
   if any then ns.PlayAck(any); Confirm(t and act ~= "move" and act ~= "patrol" and t or nil, mx, my) end
-  targeting = nil
+  -- holding Shift keeps the command armed for the next waypoint
+  if not queue then targeting = nil end
 end
 
 local function OnViewDown(_, btn)
@@ -1412,6 +1425,9 @@ end
 
 local edgeT = 0
 local function Scroll(dt)
+  -- A held past a tap: now it scrolls
+  local tap = ns.wasdTap
+  if tap and not tap.held and GetTime() - tap.t >= 0.2 then tap.held = true; keysHeld[tap.key] = true end
   local sp = (DB().scrollSpeed or 900) * dt
   local dx, dy = 0, 0
   if keysHeld.LEFT or keysHeld.A then dx = dx - 1 end
@@ -1464,7 +1480,9 @@ local function Scroll(dt)
   ClampCam()
 end
 
+local mmPoint     -- (tests: a map spot to click instead of the cursor)
 local function MinimapPoint()
+  if mmPoint then return mmPoint[1], mmPoint[2] end
   local x, y = GetCursorPosition()
   local s = minimap:GetEffectiveScale()
   local scale = mmCell / mmStep
@@ -1494,12 +1512,17 @@ local function OnKeyDown(self, key)
     if KEYMAP.dir[key] then keysHeld[key] = true; use = true
     -- WASD scrolls (option); Shift+W/A/S/D then reaches those command hotkeys
     elseif KEYMAP.wasd[key] and DB().wasd and not IsShiftKeyDown() and not IsControlKeyDown() then
-      keysHeld[key] = true; use = true
-      -- a quick tap of a command key (A for Attack) still gives the command; holding it scrolls
-      UpdatePanel()
-      for _, b in ipairs(buttons) do
-        if b:IsShown() and b.hotkey == key and b.fn then ns.wasdTap = {key = key, t = GetTime(), x = camPX, y = camPY, b = b}; break end
+      use = true
+      -- A with Attack on the panel: a quick tap gives Attack, holding it scrolls
+      -- (after a moment, so a tap never moves the view). W, S and D just scroll
+      local atk
+      if key == "A" then
+        UpdatePanel()
+        for _, b in ipairs(buttons) do
+          if b:IsShown() and b.hotkey == key and b.fn and b.def and b.def.action == "attack" then atk = b; break end
+        end
       end
+      if atk then ns.wasdTap = {key = key, t = GetTime(), b = atk} else keysHeld[key] = true end
     elseif key == "F10" then ns.OpenGameMenu(); use = true
     elseif KEYMAP.mark[key] then
       G.bookmarks = G.bookmarks or {}
@@ -1547,8 +1570,7 @@ local function OnKeyUp(self, key)
   local tap = ns.wasdTap
   if tap and tap.key == key then
     ns.wasdTap = nil
-    if GetTime() - tap.t < 0.25 and tap.b:IsShown() and G and G.w and not G.over then
-      camPX, camPY = tap.x, tap.y; ClampCam()
+    if not tap.held and tap.b:IsShown() and G and G.w and not G.over then
       tap.b.fn(); UpdatePanel()
     end
   end
@@ -2696,7 +2718,7 @@ local function BuildFrames()
   end)
   main:SetScript("OnHide", function()
     if ns.StopMovie then ns.StopMovie(true) end
-    wipe(keysHeld); pan = nil; drag = nil
+    wipe(keysHeld); ns.wasdTap = nil; pan = nil; drag = nil
     ns.StopMusic(); ns.StopBriefing()
     ns.RestoreVolumes()
     SetCur(nil)
@@ -3677,6 +3699,12 @@ ns.Debug = {
   cursor = function() return curKind end,
   updateCursor = function(dt) UpdateCursor(dt or 0.016) end,
   redraw = function() DrawScene() end,
+  minimapClick = function(btn, x, y)
+    mmPoint = {x + 0.5, y + 0.5}
+    minimap:GetScript("OnMouseDown")(minimap, btn); minimap:GetScript("OnMouseUp")(minimap, btn)
+    mmPoint = nil
+  end,
+  issueSmart = function(x, y) IssueSmart(x + 0.5, y + 0.5) end,
 }
 
 ---------------------------------------------------------------------------
