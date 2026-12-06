@@ -161,10 +161,11 @@ S.SKILL_ORDER = {"sword", "axes", "arrows", "fireball", "deathcoil", "whirlwind"
 -- evolutions: a skill at its top level, plus the passive named here (any rank), offers the evolved
 -- skill at level-up; it replaces the skill and is far stronger (Arsenal.lua)
 -- evolutions open from this run level; their power is the higher of the run's damage multiplier
--- and this floor by time (seconds, multiplier; straight lines between), then +20% a rank up to 5
+-- and this floor by time (seconds, multiplier; straight lines between), then better a rank up to 5
 S.EVO_LEVEL = 20
 S.EVO_FLOOR = {{0, 1.0}, {300, 1.35}, {600, 1.8}, {900, 2.3}}
-S.EVO_RANKS, S.EVO_RANK = 5, 0.2
+-- (each rank past the first: +12% damage and fires 7% sooner)
+S.EVO_RANKS, S.EVO_RANK, S.EVO_HASTE = 5, 0.12, 0.07
 S.EVOLUTIONS = {
   {from = "sword",       passive = "damage", to = "runeblade",   name = "Runeblade",          icon = "icon-sword3",          desc = "Lothar's runed blade: two great sweeping arcs."},
   {from = "axes",        passive = "frenzy", to = "axestorm",    name = "Berserker Storm",    icon = "icon-berserker",       desc = "A whirl of axes that ricochet through the crowd."},

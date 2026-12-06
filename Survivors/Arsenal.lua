@@ -242,7 +242,7 @@ K.ringoffire.fire = function(R) FlameRing(R, 6, 2.2 * (R.areaMul or 1), Spell(R,
 K.ringoffire.cd = function() return 0.25 end
 
 -- how hard an evolution hits: stats, or the floor for this point in the run if that's higher
--- (a build that's behind is caught up), and +20% a rank
+-- (a build that's behind is caught up), and more a rank (S.EVO_RANK)
 local function Floor(t)
   local F = S.EVO_FLOOR
   if t <= F[1][1] then return F[1][2] end
@@ -259,9 +259,18 @@ function S.EvoMul(R, id)
   local rank = R.skills[id] or 1
   return max(R.dmgMul or 1, Floor(R.pace or R.t or 0)) * (1 + (S.EVO_RANK or 0.2) * (rank - 1))
 end
--- every evolution fires with that multiplier in place of the run's own
+-- every evolution fires with that multiplier in place of the run's own; each rank
+-- also fires sooner, and the card says what the rank gives
+local function RankText(r)
+  if r <= 1 then return "" end
+  return ("Rank %d: +%d%% damage, fires %d%% faster. "):format(r, floor((S.EVO_RANK or 0.12) * (r - 1) * 100 + 0.5),
+    floor((S.EVO_HASTE or 0.07) * (r - 1) * 100 + 0.5))
+end
 for _, ev in ipairs(S.EVOLUTIONS) do
   local sk = K[ev.to]
+  local cd, info = sk.cd, sk.info
+  sk.cd = function(l) return cd(l) * (1 - (S.EVO_HASTE or 0.07) * ((l or 1) - 1)) end
+  sk.info = function(l) return RankText(l or 1) .. info(l) end
   local fire = sk.fire
   sk.fire = function(R, l)
     local own = R.dmgMul
