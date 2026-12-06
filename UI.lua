@@ -1493,7 +1493,13 @@ local function OnKeyDown(self, key)
   elseif G and G.w and not G.over and menu and not menu:IsShown() then
     if KEYMAP.dir[key] then keysHeld[key] = true; use = true
     -- WASD scrolls (option); Shift+W/A/S/D then reaches those command hotkeys
-    elseif KEYMAP.wasd[key] and DB().wasd and not IsShiftKeyDown() and not IsControlKeyDown() then keysHeld[key] = true; use = true
+    elseif KEYMAP.wasd[key] and DB().wasd and not IsShiftKeyDown() and not IsControlKeyDown() then
+      keysHeld[key] = true; use = true
+      -- a quick tap of a command key (A for Attack) still gives the command; holding it scrolls
+      UpdatePanel()
+      for _, b in ipairs(buttons) do
+        if b:IsShown() and b.hotkey == key and b.fn then ns.wasdTap = {key = key, t = GetTime(), x = camPX, y = camPY, b = b}; break end
+      end
     elseif key == "F10" then ns.OpenGameMenu(); use = true
     elseif KEYMAP.mark[key] then
       G.bookmarks = G.bookmarks or {}
@@ -1538,6 +1544,14 @@ local function OnKeyUp(self, key)
   if ns.TD and ns.TD.Key then ns.TD.Key(key, false) end
   if ns.SURV and ns.SURV.Key then ns.SURV.Key(key, false) end
   if KEYMAP.dir[key] or KEYMAP.wasd[key] then keysHeld[key] = nil end
+  local tap = ns.wasdTap
+  if tap and tap.key == key then
+    ns.wasdTap = nil
+    if GetTime() - tap.t < 0.25 and tap.b:IsShown() and G and G.w and not G.over then
+      camPX, camPY = tap.x, tap.y; ClampCam()
+      tap.b.fn(); UpdatePanel()
+    end
+  end
 end
 
 

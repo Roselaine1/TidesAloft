@@ -1234,7 +1234,8 @@ local function Strike(e, t)
 end
 
 local function Attack(e, t, dt)
-  if not CanTarget(e, t) then e.order = nil; return end
+  -- target gone (killed, hidden): back to what it was doing (an attack-move carries on)
+  if not CanTarget(e, t) then e.order = e.order and e.order.next or nil; return end
   local range = Stat(e, "range")
   local d = Dist(e, t)
   local minr = e.k.minrange or 0
@@ -1306,6 +1307,24 @@ local function AutoTarget(e, radius)
   return best
 end
 ns.AutoTarget = AutoTarget
+
+-- the nearest enemy this unit can hit within r of a spot (and in sight, for a person)
+ns.SWEEP_RADIUS = 6
+function ns.AreaTarget(e, x, y, r)
+  local vis = not G.players[e.owner].ai and G.fog and G.vis
+  local best, bs
+  for _, t in pairs(G.units) do
+    if not t.dead and not t.hidden and Enemies(e.owner, t.owner) and CanTarget(e, t)
+       and (not vis or (vis[floor(t.y) * G.w + floor(t.x) + 1] or 0) > 0) then
+      local dx, dy = t.x - x, t.y - y
+      if dx * dx + dy * dy <= r * r then
+        local d = Dist(e, t) + (t.k.building and 6 or 0) + (t.k.canAttack and 0 or 2)
+        if not bs or d < bs then best, bs = t, d end
+      end
+    end
+  end
+  return best
+end
 
 ---------------------------------------------------------------------------
 -- orders
@@ -2708,14 +2727,25 @@ local function UpdateUnit(e, dt)
       e.gaveUp, e.gaveUpT = o.target, G.time
     end
   elseif t == "attackmove" then
-    local tgt = (e.scanT or 0) <= 0 and AutoTarget(e) or nil
+    -- look around twice a second of game time (this runs between steps, so count by the clock)
+    local tgt
+    if G.time >= (e.amScanAt or 0) then e.amScanAt = G.time + 0.5; tgt = AutoTarget(e) end
     -- (not straight back at the one it just gave up on)
     if tgt and tgt == e.gaveUp and G.time - (e.gaveUpT or 0) < 15 then tgt = nil end
-    e.scanT = (e.scanT or 0) <= 0 and 0.5 or (e.scanT - dt)
     local near = (e.blocks or 0) > 0 and e.tx and max(abs(e.tx - o.tx), abs(e.ty - o.ty)) <= 2 + (e.blocks or 0)
     if tgt then e.order = {type="attack", target=tgt, next=o}
-    elseif near or GoTo(e, dt, o.tx, o.ty, o.tx, o.ty, 1) then e.order = nil; if near then e.path = nil; e.blocks = 0 end end
+    elseif near or GoTo(e, dt, o.tx, o.ty, o.tx, o.ty, 1) then
+      -- there: clear the area of anything hostile before standing down
+      e.order = {type="sweep", tx=o.tx, ty=o.ty}
+      if near then e.path = nil; e.blocks = 0 end
+    end
     if (e.stuck or 0) > 5 then e.order = nil end
+  elseif t == "sweep" then
+    if G.time >= (e.amScanAt or 0) then
+      e.amScanAt = G.time + 0.5
+      local tgt = ns.AreaTarget(e, o.tx, o.ty, ns.SWEEP_RADIUS)
+      if tgt then e.order = {type="attack", target=tgt, next=o} else e.order = nil end
+    end
   elseif t == "ground" then
     AttackGround(e, o, dt)
   elseif t == "patrol" then
