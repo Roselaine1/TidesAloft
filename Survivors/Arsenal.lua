@@ -327,6 +327,30 @@ function S.ArsenalTick(R, dt)
       R.src = nil
     end
   end
+  if U.sargeras then
+    R.rainT = (R.rainT or 5) - dt
+    if R.rainT <= 0 then
+      local t = S.Nearest(R, h.x, h.y, 9)
+      if t then
+        R.rainT = 5
+        S.Danger(R, t.x, t.y, 1.8 * (R.areaMul or 1), 0.6, 0, Spell(R, 30 + 4 * R.level), "rain").src = "item:sargeras"
+      else R.rainT = 0.5 end
+    end
+  end
+  if U.dalaran then
+    R.mantleT = (R.mantleT or 12) - dt
+    if R.mantleT <= 0 then
+      R.mantleT = 12
+      local r = 3 * (R.areaMul or 1)
+      local fd = Spell(R, 10 + R.level)
+      S.ForNear(R, h.x, h.y, r, function(o)
+        if not o.boss then o.stun = max(o.stun or 0, 2) end
+        S.Hurt(R, o, fd, "item:dalaran")
+      end)
+      S.Wave(R, h.x, h.y, r, 0.5, {0.55, 0.8, 1})
+      Sfx("blizzard")
+    end
+  end
   if U.unholy then
     R.unholyT = (R.unholyT or 20) - dt
     if R.unholyT <= 0 then

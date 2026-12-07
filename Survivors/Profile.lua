@@ -151,9 +151,9 @@ function S.RepairProfile(P)
   for _, it in ipairs(type(P.shop) == "table" and P.shop or {}) do if Valid(it) then shop[#shop + 1] = it end end
   P.shop = shop
   for _, it in ipairs(P.stash) do if not it.id or it.id >= P.nextId then it.id = nil end end
-  for _, it in ipairs(P.stash) do Tag(P, it) end
-  for _, k in ipairs(S.SLOTS) do if eq[k] then Tag(P, eq[k]) end end
-  for _, it in ipairs(P.shop) do Tag(P, it) end
+  for _, it in ipairs(P.stash) do Tag(P, it); S.ITEMS.FitUnique(it) end
+  for _, k in ipairs(S.SLOTS) do if eq[k] then Tag(P, eq[k]); S.ITEMS.FitUnique(eq[k]) end end
+  for _, it in ipairs(P.shop) do Tag(P, it); S.ITEMS.FitUnique(it) end
   if #P.shop == 0 then S.RestockShop(P) end
   P.hero = S.HEROES[P.hero or ""] and P.hero or "footman"
   -- phase 3: career stats, unlocks and talents

@@ -84,18 +84,21 @@ I.AFFIX = {
 }
 I.AFFIX_ORDER = {"crit", "haste", "mastery", "vers", "speed", "leech", "avoid", "magnet", "regen", "area", "proj", "gold", "xp"}
 
--- legendary effects: every Legendary item carries one, for its slot (Arsenal.lua makes them work)
+-- legendary effects: every Legendary item carries one, for its slot (Arsenal.lua makes them work);
+-- bases: the items it can sit on (a longbow is a bow), so the icon and main stat fit the name
 I.UNIQUES = {
-  doomhammer = {slot = "weapon",  name = "Doomhammer",                 desc = "Every 10th hit shakes the earth"},
-  alleria    = {slot = "weapon",  name = "Alleria's Longbow",          desc = "+1 projectile on every skill"},
-  flamecloak = {slot = "armor",   name = "Cloak of Flames",            desc = "Fire circles you"},
-  unholy     = {slot = "helm",    name = "Helm of Unholy Armor",       desc = "Every 20 s, 2 s untouchable"},
-  gyro       = {slot = "trinket", name = "Gnomish Battle Gyro",        desc = "A gyrocopter guards you"},
-  charge     = {slot = "trinket", name = "Dwarven Demolition Charge",  desc = "Dashes and leaps leave a bomb"},
-  kilrogg    = {slot = "trinket", name = "Eye of Kilrogg",             desc = "+25% vs elites and bosses"},
-  guldan     = {slot = "relic",   name = "Skull of Gul'dan",           desc = "1 in 12 kills rises as your skeleton"},
+  doomhammer = {slot = "weapon",  bases = {"hammer", "axe"}, name = "Doomhammer",                 desc = "Every 10th hit shakes the earth"},
+  alleria    = {slot = "weapon",  bases = {"bow"}, name = "Alleria's Longbow",          desc = "+1 projectile on every skill"},
+  flamecloak = {slot = "armor",   bases = {"cloak"}, name = "Cloak of Flames",            desc = "Fire circles you"},
+  unholy     = {slot = "helm",    bases = {"hood", "horned", "helm"}, name = "Helm of Unholy Armor",       desc = "Every 20 s, 2 s untouchable"},
+  gyro       = {slot = "trinket", bases = {"gyro", "vision"}, name = "Gnomish Battle Gyro",        desc = "A gyrocopter guards you"},
+  charge     = {slot = "trinket", bases = {"vision", "token", "eye"}, name = "Dwarven Demolition Charge",  desc = "Dashes and leaps leave a bomb"},
+  kilrogg    = {slot = "trinket", bases = {"eye"}, name = "Eye of Kilrogg",             desc = "+25% vs elites and bosses"},
+  sargeras   = {slot = "weapon",  bases = {"staff"}, name = "Scepter of Sargeras",        desc = "Every 5 s, fire rains on the nearest foe"},
+  dalaran    = {slot = "armor",   bases = {"robe"}, name = "Mantle of Dalaran",          desc = "Every 12 s, frost freezes the foes around you"},
+  guldan     = {slot = "relic",   bases = {"skull"}, name = "Skull of Gul'dan",           desc = "1 in 12 kills rises as your skeleton"},
 }
-I.UNIQUE_ORDER = {"doomhammer", "alleria", "flamecloak", "unholy", "gyro", "charge", "kilrogg", "guldan"}
+I.UNIQUE_ORDER = {"doomhammer", "alleria", "flamecloak", "unholy", "gyro", "charge", "kilrogg", "guldan", "sargeras", "dalaran"}
 
 -- how each stat reads in a tooltip
 local FMT = {
@@ -156,13 +159,37 @@ function I.Roll(baseId, rarity, rng, P, il)
     local A = I.AFFIX[id]
     item.a[#item.a + 1] = {id, A.rating and max(1, each) or RollValue(A, rng)}
   end
-  -- Legendary: one effect for the item's slot
+  -- Legendary: one effect for the item's slot, one that fits this item when there is one
+  -- (otherwise the item becomes one it fits: a Longbow is always a bow)
   if rarity >= 5 then
-    local slot, upool = b.slot, {}
-    for _, u in ipairs(I.UNIQUE_ORDER) do if I.UNIQUES[u].slot == slot then upool[#upool + 1] = u end end
-    if #upool > 0 then item.u = upool[rng(#upool)] end
+    local slot, fit, any = b.slot, {}, {}
+    for _, u in ipairs(I.UNIQUE_ORDER) do
+      local U = I.UNIQUES[u]
+      if U.slot == slot then
+        any[#any + 1] = u
+        for _, k in ipairs(U.bases) do if k == baseId then fit[#fit + 1] = u end end
+      end
+    end
+    local upool = #fit > 0 and fit or any
+    if #upool > 0 then item.u = upool[rng(#upool)]; I.FitUnique(item, P, rng) end
   end
   return item
+end
+
+-- put a Legendary on an item its effect fits (also mends older saves: a Longbow that was a sword)
+function I.FitUnique(it, P, rng)
+  local U = it.u and I.UNIQUES[it.u]
+  if not U or not U.bases then return end
+  for _, k in ipairs(U.bases) do if k == it.k then return end end
+  local open = {}
+  for _, k in ipairs(U.bases) do
+    local B = I.BASES[k]
+    if B and (not B.locked or (P and S.Unlocked and S.Unlocked(P, "item:" .. k))) then open[#open + 1] = k end
+  end
+  if #open == 0 then for _, k in ipairs(U.bases) do if I.BASES[k] then open[#open + 1] = k end end end
+  if #open == 0 then return end
+  local k = rng and open[rng(#open)] or open[1]
+  it.k, it.ms = k, I.BASES[k].ms
 end
 
 -- rarity of a chest's item, by minute: starts 60/28/10/2 and moves 3 points a minute from common to the rest
