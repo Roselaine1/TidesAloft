@@ -179,15 +179,29 @@ S.BOONS = {
   evo      = {name = "Forged Anew",        desc = "Your evolution gains a rank (or +1 reroll)"},
 }
 S.BOON_ORDER = {"leech", "haste", "crit", "mastery", "vers", "health", "proj", "reroll", "banish", "evo"}
+-- each arena: a name, its rule (desc, and the numbers below that make it so), a look (its ground,
+-- from the UI's list, and a tint), and a key for the ground's pattern
+--   speed: your move speed, foeSpeed: the horde's, cd: skill cooldowns, regen: health a second,
+--   magnet: pickup range, gold: gold found, eliteGap: time between elites, barrage: catapult gaps
 S.ARENAS = {
-  fields   = {name = "Lordaeron Fields", desc = "Open ground. Nothing more.",               tint = {1, 1, 1},          key = 1e7},
-  steppes  = {name = "Burning Steppes",  desc = "Cursed pools burn the ground.",            tint = {1, 0.62, 0.45},    key = 2e7},
-  algaz    = {name = "Dun Algaz",        desc = "Catapult nests: barrages twice as often.", tint = {0.78, 0.76, 0.8},  key = 3e7},
-  spire    = {name = "Blackrock Spire",  desc = "Foes move 20% faster.",                    tint = {0.72, 0.6, 0.58},  key = 4e7},
-  tirisfal = {name = "Tirisfal Glades",  desc = "Fog: pickup range -30%.",                  tint = {0.62, 0.68, 0.78}, key = 5e7},
-  zuldare  = {name = "Zul'Dare",         desc = "More foes that fight from range.",         tint = {0.82, 1, 0.78},    key = 6e7},
+  fields     = {name = "Lordaeron Fields", desc = "Open ground. Nothing more.",                tint = {1, 1, 1},          key = 1e7},
+  steppes    = {name = "Burning Steppes",  desc = "Cursed pools burn the ground.",             tint = {1, 0.86, 0.78},    key = 2e7, ground = "wasteland"},
+  algaz      = {name = "Dun Algaz",        desc = "Catapult nests: barrages twice as often.",  tint = {0.78, 0.76, 0.8},  key = 3e7, barrage = 0.5},
+  spire      = {name = "Blackrock Spire",  desc = "Foes move 20% faster.",                     tint = {0.62, 0.52, 0.52}, key = 4e7, ground = "wasteland", foeSpeed = 1.2},
+  tirisfal   = {name = "Tirisfal Glades",  desc = "Fog: pickup range -30%.",                   tint = {0.8, 0.84, 0.92},  key = 5e7, ground = "swamp", magnet = 0.7},
+  zuldare    = {name = "Zul'Dare",         desc = "More foes that fight from range.",          tint = {0.82, 1, 0.78},    key = 6e7},
+  alterac    = {name = "Alterac Mountains", desc = "Deep snow: you and the horde move 10% slower.", tint = {1, 1, 1},     key = 7e7, ground = "winter", speed = 0.9, foeSpeed = 0.9},
+  eversong   = {name = "Eversong Woods",   desc = "Ley lines: skills recharge 10% faster.",    tint = {1, 0.82, 0.5},     key = 8e7, ground = "snow", cd = 0.9},
+  darkportal = {name = "The Dark Portal",  desc = "Elites come twice as often.",               tint = {0.78, 0.5, 0.75},  key = 9e7, ground = "wasteland", eliteGap = 0.5},
+  ashenvale  = {name = "Ashenvale",        desc = "Old groves: +1 health a second.",            tint = {0.42, 0.55, 1},    key = 10e7, regen = 1},
+  mulgore    = {name = "Mulgore",          desc = "Open plains: pickup range +50%.",           tint = {1, 0.92, 0.7},     key = 11e7, ground = "dirt", magnet = 1.5},
+  stormwind  = {name = "Stormwind",        desc = "The king's coffers: +50% gold.",            tint = {0.66, 0.66, 0.7},  key = 12e7, ground = "snow", gold = 1.5},
 }
-S.ARENA_ORDER = {"fields", "steppes", "algaz", "spire", "tirisfal", "zuldare"}
+S.ARENA_ORDER = {"fields", "steppes", "algaz", "spire", "tirisfal", "zuldare",
+                 "alterac", "eversong", "darkportal", "ashenvale", "mulgore", "stormwind"}
+function S.Arena(R) return S.ARENAS[R and R.arena or "fields"] or S.ARENAS.fields end
+function S.EliteGap(R) return S.ELITE.gap * (S.Arena(R).eliteGap or 1) end
+function S.FoeSpeedArena(R) return S.Arena(R).foeSpeed or 1 end
 S.CAMP_SHOP = 3
 S.CAMP_REROLL = 25       -- gold for a new shop, +25 each time in one camp
 
@@ -224,7 +238,16 @@ function S.CampOpen(R)
   end
   R.nRanged, R.dangers, R.shots = 0, {}, {}
   local avoid = {[R.arena or "fields"] = true}
-  R.camp = {shop = Stock(R), rerollCost = S.CAMP_REROLL, boons = Pick(S.BOON_ORDER, 3), arenas = Pick(S.ARENA_ORDER, 2, avoid)}
+  -- a secret waiting on its own arena: the camp always offers that one, marked
+  local home = S.EventWaiting and S.EventWaiting(R)
+  if home then avoid[home] = true end
+  local arenas = Pick(S.ARENA_ORDER, home and 1 or 2, avoid)
+  local secret
+  if home then
+    secret = random(2)
+    table.insert(arenas, secret, home)
+  end
+  R.camp = {shop = Stock(R), rerollCost = S.CAMP_REROLL, boons = Pick(S.BOON_ORDER, 3), arenas = arenas, secret = secret}
   if R.campBoon ~= R.round then R.campBoon = nil end
   if S.OnCamp then S.OnCamp(R) end
   return R.camp

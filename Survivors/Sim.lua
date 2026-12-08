@@ -249,7 +249,7 @@ end
 ---------------------------------------------------------------------------
 -- an enemy's speed: slower than the hero (80%); Veteran packs raise both, never past 95% of the hero
 function S.FoeSpeed(R, base)
-  local fs = (R.foeSpeed or 1) * (R.arena == "spire" and 1.2 or 1)
+  local fs = (R.foeSpeed or 1) * (S.FoeSpeedArena and S.FoeSpeedArena(R) or 1)
   return min(base * fs, R.hero.speed * min(0.95, 0.8 * fs))
 end
 
@@ -1189,7 +1189,7 @@ local function Step(R, dt)
   R.sec = floor(R.t)   -- the damage meter's clock
   local horde = not R.phase or R.phase == "horde"
   if horde and R.t >= (R.nextElite or 1e9) then
-    R.nextElite = R.nextElite + S.ELITE.gap
+    R.nextElite = R.nextElite + (S.EliteGap and S.EliteGap(R) or S.ELITE.gap)
     S.SpawnElite(R)
   end
   if not R.round and (R.tier or 1) >= 4 and R.t >= (R.nextBoss or 180) and (R.nextBoss or 180) <= 720 then
@@ -1204,7 +1204,8 @@ local function Step(R, dt)
   if horde and R.t >= R.nextBarrage then
     local lo, hi = S.BARRAGE.gapMin, S.BARRAGE.gapMax
     if (R.tier or 1) >= 3 then lo, hi = 22, 30 end   -- Champion and up: catapults fire more often
-    if R.arena == "algaz" then lo, hi = lo * 0.5, hi * 0.5 end   -- Dun Algaz: catapult nests
+    local bm = S.Arena and S.Arena(R).barrage   -- (Dun Algaz: catapult nests)
+    if bm then lo, hi = lo * bm, hi * bm end
     R.nextBarrage = R.t + lo + random() * (hi - lo)
     S.Barrage(R)
   end

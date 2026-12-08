@@ -1,11 +1,13 @@
--- TidesAloft Survivors: arena events (rare; nothing announces them)
+-- TidesAloft Survivors: arena events (one run in three hides one, on its own arena; the camp points the way)
 local ADDON, ns = ...
 local S = ns.SURV
 local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
 local cos, sin, PI = math.cos, math.sin, math.pi
 
-S.SECRET_CHANCE = 0.05
-local SPAWN_MIN, SPAWN_MAX, EDGE, FROM_CENTRE = 150, 560, 4, 20   -- (in pace: rounds 2 to 4)
+S.SECRET_CHANCE = 1 / 3
+local SPAWN_MIN, SPAWN_MAX, EDGE, FROM_CENTRE = 150, 560, 4, 20   -- (a forced one: in pace, rounds 2 to 4)
+-- a rolled one: on its home arena, this long into the horde there (seconds of pace), never before HOME_MIN
+local HOME_MIN, HOME_WAIT, HOME_SPREAD = 60, 20, 40
 
 local function Cfg(ev) return S.CodexText and S.CodexText(S.EVENTS[ev.id].hero .. ".puzzle") or {} end
 S.EventCfg = Cfg
@@ -237,6 +239,17 @@ end
 function S.EventForce(R, id)
   R.event = {id = id, at = SPAWN_MIN + Dice(R)() * (SPAWN_MAX - SPAWN_MIN)}
 end
+-- each secret's home arena (from the codex)
+function S.EventHome(id)
+  local E = S.EVENTS[id]
+  local c = E and S.CodexText and S.CodexText(E.hero .. ".puzzle") or {}
+  return c.arena and S.ARENAS and S.ARENAS[c.arena] and c.arena or nil
+end
+-- a rolled secret still waiting to show: its home arena (the camp offers it)
+function S.EventWaiting(R)
+  local ev = R.event
+  if ev and ev.home and not ev.pieces and not ev.fade then return ev.home end
+end
 function S.EventRoll(R)
   R.event = nil
   if (R.tier or 1) < 2 or Dice(R)() >= S.SECRET_CHANCE then return end
@@ -247,7 +260,8 @@ function S.EventRoll(R)
     if E.gate(R) and not (P and S.Unlocked(P, "hero:" .. E.hero)) then can[#can + 1] = id end
   end
   if #can == 0 then return end
-  S.EventForce(R, can[Dice(R)(#can)])
+  local id = can[Dice(R)(#can)]
+  R.event = {id = id, home = S.EventHome(id) or "fields"}
 end
 -- the units a puzzle put on the field are its own
 local function Mark(R, id0)
@@ -303,7 +317,16 @@ function S.EventTick(R, dt)
     return
   end
   if not ev.pieces then
-    if (R.pace or R.t) >= ev.at then S.EventSpawn(R) end
+    local now = R.pace or R.t
+    if ev.home then
+      -- only on its own arena: a while into the horde there
+      if (R.arena or "fields") ~= ev.home then ev.at = nil; return end
+      ev.at = ev.at or max(now, HOME_MIN) + HOME_WAIT + Dice(R)() * HOME_SPREAD
+    end
+    if now >= ev.at then
+      S.EventSpawn(R)
+      if ev.home and S.OnSecret then S.OnSecret(R, ev, S.ARENAS[ev.home]) end
+    end
     return
   end
   ev.t = ev.t + dt

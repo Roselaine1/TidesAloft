@@ -78,19 +78,20 @@ function S.ApplyStats(R)
   local Q, P, h = S.STAT_RULES, R.passives or {}, R.hero
   local g = R.gear or {}
   local tg = R.talGear or {}
+  local A = S.Arena and S.Arena(R) or {}   -- (the arena's own rule)
   h.armor = (h.u.armor or 0) + (P.armor or 0) * S.PASSIVES.armor.per + T.armor + (main == "str" and floor(T.str * Q.strArmor) or 0)
   R.dmgMul = 1 + T[main] * Q.mainDmg + (T.vers + T.mastery) * Q.rating + T.dmgPct
-  R.speedMul = 1 + T.speed * Q.rating
-  R.cdMul = 1 - T.haste * Q.rating - (main == "int" and T.int * Q.intCd or 0)
+  R.speedMul = (1 + T.speed * Q.rating) * (A.speed or 1)
+  R.cdMul = (1 - T.haste * Q.rating - (main == "int" and T.int * Q.intCd or 0)) * (A.cd or 1)
   R.crit = (R.critBase or 0) + T.crit * Q.rating + (main == "agi" and T.agi * Q.agiCrit or 0)
   R.versTaken = T.vers * Q.versTaken
   R.leech = T.leech * Q.leech
   R.avoid = min(Q.avoidCap, T.avoid * Q.rating)
-  R.magnet = (2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per + T.magnet) * (R.arena == "tirisfal" and 0.7 or 1)
-  R.regen = S.BASE_REGEN + (P.regen or 0) * S.PASSIVES.regen.per + T.regen
+  R.magnet = (2.0 + (P.magnet or 0) * S.PASSIVES.magnet.per + T.magnet) * (A.magnet or 1)
+  R.regen = S.BASE_REGEN + (P.regen or 0) * S.PASSIVES.regen.per + T.regen + (A.regen or 0)
   R.areaMul = 1 + T.area
   R.projBonus = floor(T.proj)
-  R.goldMul = 1 + T.gold
+  R.goldMul = (1 + T.gold) * (A.gold or 1)
   R.pierceBonus = (P.pierce or 0) * S.PASSIVES.pierce.per
   R.xpMul = ((R.xpBase or 1) + (P.tome or 0) * S.PASSIVES.tome.per + T.xp) * (R.round and S.ROUND_XP or 1)
   -- health: the hero's own, plus Stamina, times any bonus; a change keeps the share of health you had

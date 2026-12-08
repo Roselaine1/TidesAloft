@@ -4456,6 +4456,16 @@ local RARE = {new = {0.25, 0.55, 1}, up = {1, 1, 1}, passive = {0.97, 0.89, 0.13
 -- (most "grass" tiles in the sheet are halfway pieces between light and dark grass)
 local GRASS = {356, 357, 358, 359}
 local DEBRIS = {360, 362, 363}
+-- each tileset's plain ground and a little scatter (the arenas' own ground)
+local GROUND = {
+  summer = {"summer", GRASS, DEBRIS},
+  winter = {"winter", {349, 350, 351}, {352, 355, 363}},
+  wasteland = {"wasteland", {346, 347, 348, 351}, {353, 365, 349}},
+  swamp = {"swamp", {354, 355, 356}, {357, 359, 364}},
+  dirt = {"summer", {345, 346, 347}, {338, 342, 349}},       -- (plains)
+  snow = {"winter", {349, 350, 351}, {363, 364, 352}},       -- (plain snow, tinted: sand, paving)
+}
+ns.SURV_GROUND = GROUND
 
 local scr, pick, field, ground, hud, lv, pause, ended, reveal, camp
 local held = {}
@@ -5051,6 +5061,8 @@ local function CampBox(parent, x, y, w, h, onClick)
   c.name = NewText(c.bg, "game"); c.name:SetWrap(w - 16, "LEFT"); c.name:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -6)
   c.name:SetColors({0.97, 0.89, 0.13})
   c.desc = NewText(c.bg, "small"); c.desc:SetWrap(w - 16, "LEFT"); c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -24)
+  c.mark = NewText(c.bg, "small"); c.mark:SetWrap(w - 16, "RIGHT"); c.mark:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 8, -8)
+  c.mark:SetColors({0.7, 0.8, 1})
   c:SetScript("OnEnter", function(self) self.bg:Trim(true) end)
   c:SetScript("OnLeave", function(self) self.bg:Trim(self.chosen or false) end)
   c:SetScript("OnClick", function() onClick() end)
@@ -5179,7 +5191,9 @@ local function FillCamp(R)
   for i, c in ipairs(camp.arenas) do
     local A = S.ARENAS[C.arenas[i]]
     if A then
+      -- (a secret waits there)
       c.name:SetText(A.name); c.desc:SetText(A.desc); c:Show()
+      if c.mark then c.mark:SetText(C.secret == i and "Something stirs here..." or "") end
       c.chosen = camp.arena == i
       c.bg:Trim(c.chosen)
     else c:Hide() end
@@ -5403,7 +5417,10 @@ local function DrawGround()
   if key == tileKey then return end
   tileKey = key
   local tint = A and A.tint or {1, 1, 1}
-  local ts = assets.tilesets.summer
+  local G = GROUND[A and A.ground or "summer"] or GROUND.summer
+  if not assets.tilesets[G[1]] then G = GROUND.summer end
+  local ts = assets.tilesets[G[1]]
+  local GR, DB = G[2], G[3]
   local n = 0
   for j = 0, 15 do
     for i = 0, 20 do
@@ -5411,7 +5428,7 @@ local function DrawGround()
       local t = ground.tiles[n]
       local tx, ty = bx + i, by + j
       local h = (tx * 92821 + ty * 68917 + tx * ty * 31) % 1009
-      local g = (h % 23 == 0) and DEBRIS[floor(h / 23) % #DEBRIS + 1] or GRASS[floor(h / 7) % #GRASS + 1]
+      local g = (h % 23 == 0) and DB[floor(h / 23) % #DB + 1] or GR[floor(h / 7) % #GR + 1]
       if ts then
         local tp, l, r, tt, b = ns.TileUV(ts, g)
         if t.path ~= tp then t:SetTexture(tp, nil, nil, ns.TEXF); t.path = tp end
@@ -6181,6 +6198,7 @@ function S.Frame(dt)
   DrawWorld(R)
   DrawHUD(R, dt)
   DrawMeter(R, dt)
+  ns.SecretArrow(R)
   if R.over then camp:Hide(); ShowEnd(R)
   elseif R.pending[1] then FillCards(R); if not lv:IsShown() then lv:Show() end; camp:Hide()
   else
@@ -6190,6 +6208,33 @@ function S.Frame(dt)
       FillCamp(R)
     elseif camp:IsShown() then camp:Hide() end
   end
+end
+
+-- an announced secret off the screen: an arrow on the edge points the way
+function ns.SecretArrow(R)
+  local a = hud.secret
+  if not a then
+    a = CreateFrame("Frame", nil, hud); a:SetSize(24, 24); hud.secret = a
+    a.gem = a:CreateTexture(nil, "OVERLAY"); a.gem:SetSize(12, 12); a.gem:SetPoint("CENTER")
+    a.gem:SetColorTexture(0.7, 0.8, 1, 0.95); a.gem:SetRotation(math.pi / 4)
+    a.tip = a:CreateTexture(nil, "OVERLAY"); a.tip:SetSize(6, 6)
+    a.tip:SetColorTexture(1, 1, 1, 0.95); a.tip:SetRotation(math.pi / 4)
+  end
+  local ev = R.event
+  local pc = ev and ev.announced and ev.pieces and not ev.fade and ev.pieces[1]
+  if not pc or R.phase == "camp" then a:Hide(); a.at = nil; return end
+  local px, py = pc.x * 32 - camX, pc.y * 32 - camY
+  local m = 18
+  if px > m and py > m and px < SW - m and py < SH - m then a:Hide(); a.at = nil; return end
+  local cx, cy = SW / 2, SH / 2
+  local dx, dy = px - cx, py - cy
+  local k = math.min((SW / 2 - m) / math.max(math.abs(dx), 1e-6), (SH / 2 - m) / math.max(math.abs(dy), 1e-6))
+  local x, y = cx + dx * k, cy + dy * k
+  a:ClearAllPoints(); a:SetPoint("CENTER", hud, "TOPLEFT", floor(x + 0.5), -floor(y + 0.5))
+  local d = math.sqrt(dx * dx + dy * dy)
+  a.tip:ClearAllPoints(); a.tip:SetPoint("CENTER", a, "CENTER", dx / d * 9, -dy / d * 9)
+  a:SetAlpha(0.65 + 0.35 * math.abs(math.sin((R.t or 0) * 4)))
+  a:Show(); a.at = {x = x, y = y}
 end
 
 local SetupRunScreen
@@ -6235,6 +6280,11 @@ SetupRunScreen = function()
     elseif name == "won" then text, color = "Victory!", {0.97, 0.89, 0.13} end
     if text then hud.toast:SetColors(color); hud.toast:SetText(text); hud.toast:Show(); hud.toastT = 2 end
     if name == "boss" and ns.PlaySoundGroup then ns.PlaySoundGroup("explosion", false, 0.2, nil, 2) end
+  end
+  S.OnSecret = function(R_, ev, A)
+    ev.announced = true
+    hud.toast:SetColors({0.7, 0.8, 1}); hud.toast:SetText("Something stirs in " .. (A and A.name or "the field") .. "..."); hud.toast:Show(); hud.toastT = 3
+    if ns.PlaySoundGroup then ns.PlaySoundGroup("omen", false, 0.3, nil, 2) end
   end
   S.OnVacuum = function()
     hud.toast:SetColors({0.97, 0.89, 0.13}); hud.toast:SetText("Magnet!"); hud.toast:Show(); hud.toastT = 1.5
@@ -6399,7 +6449,7 @@ function ns.BuildSurvivors()
   if ns.BuildTown then ns.BuildTown() end
   if ns.BuildTD then ns.BuildTD() end
   ns.Debug.surv = function()
-    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, reveal = reveal, hud = hud, field = field, tip = tip, meter = meter, camp = camp}
+    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, reveal = reveal, hud = hud, field = field, tip = tip, meter = meter, camp = camp, ground = ground}
   end
   ns.Debug.screens = function() return screens end
 end
