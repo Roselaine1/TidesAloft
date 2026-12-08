@@ -192,8 +192,17 @@ S.PASSIVES = {
   keen   = {name = "Keen Eye", icon = "icon-ranger-marksmanship", max = 5, stat = "crit", per = 40, desc = "+40 Crit (+4% crit chance; crits deal double)"},
   pierce = {name = "Piercing Shots", icon = "icon-arrow3", max = 3, per = 1, desc = "Your missiles pass through 1 more foe"},
   tome   = {name = "Tome of Knowledge", icon = "icon-mage-tower", max = 5, per = 0.08, desc = "+8% experience"},
+  -- the schools' own (Themes.lua): +10% to that school's skills a rank, and a twist at rank 3
+  weaponry     = {name = "Weaponry",     icon = "icon-sword3",          max = 5, per = 0.10, school = "steel",  desc = "+10% Steel skill damage"},
+  pyromancy    = {name = "Pyromancy",    icon = "icon-fireball",        max = 5, per = 0.10, school = "fire",   desc = "+10% Fire skill damage"},
+  frostcraft   = {name = "Frostcraft",   icon = "icon-blizzard",        max = 5, per = 0.10, school = "frost",  desc = "+10% Frost skill damage"},
+  stormcalling = {name = "Stormcalling", icon = "icon-lightning",       max = 5, per = 0.10, school = "storm",  desc = "+10% Storm skill damage"},
+  arcana       = {name = "Arcana",       icon = "icon-runes",           max = 5, per = 0.10, school = "arcane", desc = "+10% Arcane skill damage"},
+  necromancy   = {name = "Necromancy",   icon = "icon-death-coil",      max = 5, per = 0.10, school = "shadow", desc = "+10% Shadow skill damage"},
+  faith        = {name = "Faith",        icon = "icon-holy-vision",     max = 5, per = 0.10, school = "holy",   desc = "+10% Holy skill damage"},
 }
-S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen", "keen", "pierce", "tome"}
+S.PASSIVE_ORDER = {"armor", "damage", "haste", "frenzy", "magnet", "regen", "keen", "pierce", "tome",
+                   "weaponry", "pyromancy", "frostcraft", "stormcalling", "arcana", "necromancy", "faith"}
 S.MAXOWNED = 6
 -- elites: one at 1:00, then every 2:30 (six in a full run), the wave's toughest kind with 8x health; they drop a chest
 S.ELITE = {start = 60, gap = 150, hpMul = 8, chestGold = 15}

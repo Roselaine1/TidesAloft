@@ -285,6 +285,7 @@ function S.RebuildGear(R)
   R.uniq = {}
   for _, it in ipairs(R.gearItems or {}) do if it.u then R.uniq[it.u] = true end end
   if R.uniq.alleria then R.gear.proj = (R.gear.proj or 0) + 1 end
+  R.pw = S.PowersFrom and S.PowersFrom(R.gearItems) or {}
   if R.tal and R.tal.barrage >= 3 then R.gear.proj = (R.gear.proj or 0) + 1 end
   S.Recalc(R)
 end

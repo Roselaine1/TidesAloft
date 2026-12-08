@@ -214,7 +214,7 @@ K.lightning.fire = function(R, l)
   local t = S.Nearest(R, h.x, h.y, 8)
   if not t then return false end
   local hit, dmg = {}, Spell(R, 20 + 7 * (l - 1))
-  for _ = 0, 2 + floor(l / 2) do
+  for _ = 0, 2 + floor(l / 2) + (S.PowerOn and S.PowerOn(R, "lightning") and 3 or 0) do
     hit[t] = true
     S.Hurt(R, t, dmg)
     S.AddFx(R, {kind = "boom", x = t.x, y = t.y, life = 0.3, missile = "missile-lightning"})

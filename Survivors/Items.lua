@@ -81,8 +81,19 @@ I.AFFIX = {
   proj    = {stat = "proj",   min = 1,    max = 1,    step = 1, minRarity = 4},
   gold    = {stat = "gold",   min = 0.05, max = 0.15, step = 0.01},
   xp      = {stat = "xp",     min = 0.04, max = 0.10, step = 0.01},
+  -- build themes: a school's damage, missile speed, melee reach (Uncommon and up)
+  dsteel  = {stat = "dsteel",  min = 0.06, max = 0.15, step = 0.01, minRarity = 2},
+  dfire   = {stat = "dfire",   min = 0.06, max = 0.15, step = 0.01, minRarity = 2},
+  dfrost  = {stat = "dfrost",  min = 0.06, max = 0.15, step = 0.01, minRarity = 2},
+  dstorm  = {stat = "dstorm",  min = 0.06, max = 0.15, step = 0.01, minRarity = 2},
+  darcane = {stat = "darcane", min = 0.06, max = 0.15, step = 0.01, minRarity = 2},
+  dshadow = {stat = "dshadow", min = 0.06, max = 0.15, step = 0.01, minRarity = 2},
+  dholy   = {stat = "dholy",   min = 0.06, max = 0.15, step = 0.01, minRarity = 2},
+  mspeed  = {stat = "mspeed",  min = 0.10, max = 0.25, step = 0.05, minRarity = 2},
+  reach   = {stat = "reach",   min = 0.2,  max = 0.5,  step = 0.1,  minRarity = 2},
 }
-I.AFFIX_ORDER = {"crit", "haste", "mastery", "vers", "speed", "leech", "avoid", "magnet", "regen", "area", "proj", "gold", "xp"}
+I.AFFIX_ORDER = {"crit", "haste", "mastery", "vers", "speed", "leech", "avoid", "magnet", "regen", "area", "proj", "gold", "xp",
+                 "dsteel", "dfire", "dfrost", "dstorm", "darcane", "dshadow", "dholy", "mspeed", "reach"}
 
 -- legendary effects: every Legendary item carries one, for its slot (Arsenal.lua makes them work);
 -- bases: the items it can sit on (a longbow is a bow), so the icon and main stat fit the name
@@ -96,9 +107,11 @@ I.UNIQUES = {
   kilrogg    = {slot = "trinket", bases = {"eye"}, name = "Eye of Kilrogg",             desc = "+25% vs elites and bosses"},
   sargeras   = {slot = "weapon",  bases = {"staff"}, name = "Scepter of Sargeras",        desc = "Every 5 s, fire rains on the nearest foe"},
   dalaran    = {slot = "armor",   bases = {"robe"}, name = "Mantle of Dalaran",          desc = "Every 12 s, frost freezes the foes around you"},
+  spellblade = {slot = "weapon",  bases = {"sword", "bow", "staff"}, name = "Spellblade of Many Schools", desc = "Set bonuses need one fewer skill"},
+  focus      = {slot = "trinket", bases = {"vision", "token", "eye"}, name = "Prism of Focus", desc = "Your two biggest schools: +20% damage"},
   guldan     = {slot = "relic",   bases = {"skull"}, name = "Skull of Gul'dan",           desc = "1 in 12 kills rises as your skeleton"},
 }
-I.UNIQUE_ORDER = {"doomhammer", "alleria", "flamecloak", "unholy", "gyro", "charge", "kilrogg", "guldan", "sargeras", "dalaran"}
+I.UNIQUE_ORDER = {"doomhammer", "alleria", "flamecloak", "unholy", "gyro", "charge", "kilrogg", "guldan", "sargeras", "dalaran", "spellblade", "focus"}
 
 -- how each stat reads in a tooltip
 local FMT = {
@@ -109,12 +122,16 @@ local FMT = {
   area = "+%d%% area", proj = "+%d projectile", gold = "+%d%% gold found", xp = "+%d%% experience",
   -- older keys (talents)
   dmg = "+%d%% damage", hp = "+%d max health", cdr = "-%d%% cooldowns",
+  dsteel = "+%d%% Steel damage", dfire = "+%d%% Fire damage", dfrost = "+%d%% Frost damage", dstorm = "+%d%% Storm damage",
+  darcane = "+%d%% Arcane damage", dshadow = "+%d%% Shadow damage", dholy = "+%d%% Holy damage",
+  mspeed = "+%d%% missile speed", reach = "+%.1f melee reach",
 }
-local PCT = {area = true, gold = true, xp = true, dmg = true, cdr = true}
+local PCT = {area = true, gold = true, xp = true, dmg = true, cdr = true, mspeed = true,
+             dsteel = true, dfire = true, dfrost = true, dstorm = true, darcane = true, dshadow = true, dholy = true}
 function I.StatText(stat, v)
   if not FMT[stat] then return "" end
   if PCT[stat] then return FMT[stat]:format(floor(v * 100 + 0.5)) end
-  if stat == "magnet" or stat == "regen" then return FMT[stat]:format(v) end
+  if stat == "magnet" or stat == "regen" or stat == "reach" then return FMT[stat]:format(v) end
   return FMT[stat]:format(floor(v + 0.5))
 end
 
@@ -159,6 +176,8 @@ function I.Roll(baseId, rarity, rng, P, il)
     local A = I.AFFIX[id]
     item.a[#item.a + 1] = {id, A.rating and max(1, each) or RollValue(A, rng)}
   end
+  -- Rare and better: a chance of a skill power (Powers.lua)
+  if rarity >= 3 and S.POWER_ORDER and rng() < (S.POWER_CHANCE or 0.3) then item.pw = S.POWER_ORDER[rng(#S.POWER_ORDER)] end
   -- Legendary: one effect for the item's slot, one that fits this item when there is one
   -- (otherwise the item becomes one it fits: a Longbow is always a bow)
   if rarity >= 5 then
@@ -248,8 +267,9 @@ function I.SellValue(it) return floor(I.Price(it) * 0.3) end
 -- name, tooltip lines (item level, then main and Stamina, then the rest in green), colour;
 -- main: the hero's main stat, to mark one that isn't theirs
 local ORDER = {"str", "agi", "int", "sta", "armor", "crit", "haste", "mastery", "vers", "speed", "leech", "avoid",
-               "magnet", "regen", "area", "proj", "gold", "xp"}
-function I.Describe(it, main)
+               "magnet", "regen", "area", "proj", "gold", "xp",
+               "dsteel", "dfire", "dfrost", "dstorm", "darcane", "dshadow", "dholy", "mspeed", "reach"}
+function I.Describe(it, main, skills)
   local b, R = I.BASES[it.k], I.RARITY[it.r]
   local U = it.u and I.UNIQUES[it.u]
   local lines = {("%s %s  ·  Item level %d"):format(R.name, b.slot, it.il or 10)}
@@ -283,6 +303,16 @@ function I.Describe(it, main)
     end
   end
   if U then lines[#lines + 1] = "~<" .. U.desc .. "~>" end
+  -- a skill power (Powers.lua): plain and marked "(not held)" when you don't hold that skill
+  local P = it.pw and S.POWERS and S.POWERS[it.pw]
+  if P then
+    local on = not skills
+    if skills then for id in pairs(skills) do if (S.SkillBase and S.SkillBase(id) or id) == it.pw then on = true end end end
+    local sk = S.SKILLS[it.pw]
+    -- (held: highlighted; not held: plain, and said so - the tooltip font has no grey)
+    lines[#lines + 1] = on and ("Power: ~<" .. P.name .. "~>") or ("Power: " .. P.name .. " (not held)")
+    lines[#lines + 1] = on and ("~<" .. P.desc .. "~>") or P.desc
+  end
   return U and U.name or b.name, lines, R.color
 end
 

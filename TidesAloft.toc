@@ -35,7 +35,9 @@ Survivors\Skills.lua
 Survivors\Heroes.lua
 Survivors\Kits.lua
 Survivors\Events.lua
+Survivors\Themes.lua
 Survivors\Arsenal.lua
+Survivors\Powers.lua
 Survivors\Roster.lua
 Survivors\Kits2.lua
 TD\Data.lua

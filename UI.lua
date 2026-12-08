@@ -4627,7 +4627,7 @@ local function ChoiceInfo(R, ch)
   elseif ch.type == "passive" then
     local p = S.PASSIVES[ch.id]
     local new = not R.passives[ch.id]
-    return p.icon, p.name, new and "NEW" or ("Lv " .. (ch.level - 1) .. " > " .. ch.level), p.desc, RARE.passive, ch.level, p.max
+    return p.icon, p.name, new and "NEW" or ("Lv " .. (ch.level - 1) .. " > " .. ch.level), p.twist and (p.desc .. ". " .. p.twist) or p.desc, RARE.passive, ch.level, p.max
   elseif ch.type == "evolve" then
     local sk = S.SKILLS[ch.id]
     return sk.icon, sk.name, "EVOLVE", sk.desc .. " Replaces " .. S.SKILLS[ch.from].name .. ".", RARE.evolve, 1, 1
@@ -4690,7 +4690,7 @@ local function SkillTip(id, lv)
 end
 local function ItemTip(it)
   if not it then return end
-  local name, lines, color = S.ITEMS.Describe(it)
+  local name, lines, color = S.ITEMS.Describe(it, nil, S.run and S.run.skills)
   return name, color, table.concat(lines, "\n")
 end
 
@@ -4708,6 +4708,12 @@ local function BuildHUD(stage)
   hud.gold = Label(hud.top, "game", 590, 8, "0")
   hud.gold:SetColors({0.97, 0.89, 0.13})
   hud.bottom = StonePanel(hud, 0, SH - 52, SW, 52)
+  -- build themes: one badge per school you hold, top left of the field ("Fire 2/3", gold when its set is on)
+  hud.schools = {}
+  for i = 1, 7 do
+    local t = NewText(hud, "small"); t:SetWrap(120, "LEFT"); t:SetPoint("TOPLEFT", hud, "TOPLEFT", 8, -(34 + (i - 1) * 11))
+    hud.schools[i] = t
+  end
   hud.skills, hud.passives = {}, {}
   for i = 1, 6 do
     local b = IconSlot(hud.bottom, 10 + (i - 1) * 54, 7)
@@ -4780,6 +4786,7 @@ local METER_CATS = {
   {key = "hero",   name = "Hero",               color = {0.85, 0.75, 0.35}},
   {key = "item",   name = "Legendary items",    color = {0.9, 0.5, 0.15}},
   {key = "tal",    name = "Talents",            color = {0.45, 0.8, 0.45}},
+  {key = "set",    name = "School sets",        color = {0.8, 0.55, 1}},
   {key = "env",    name = "Enemy fire",         color = {0.6, 0.6, 0.6}},
 }
 local ITEM_ICON = {doomhammer = "icon-battle-axe2", flamecloak = "icon-flame-shield", gyro = "icon-gnomish-flying-machine",
@@ -4812,6 +4819,10 @@ local function MeterSource(R, src)
                    martyr = "Martyrs", legion = "Guards", dash = "Dash"}
     local c = S.SPEC_CAP and S.SPEC_CAP[id]
     return "tal", NAMES[id] or id, (c and c.icon) or "icon-fireball"
+  elseif kind == "set" then
+    local sc = S.SCHOOLS and S.SCHOOLS[id]
+    local pa = sc and S.PASSIVES[sc.passive]
+    return "set", (sc and sc.name or id) .. " set", pa and pa.icon
   elseif kind == "env" then
     return "env", id == "catapult" and "Their catapults" or "Their blasts", "icon-catapult"
   end
@@ -5029,6 +5040,9 @@ local function BuildLevelUp(stage)
       c.pips[p] = {fr, in_}
     end
     c.desc = NewText(c.bg, "game"); c.desc:SetWrap(140, "LEFT"); c.desc:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 12, -116)
+    -- build themes: the card's school (top right) and a note (the set it completes, or the gear that powers it)
+    c.school = NewText(c.bg, "small"); c.school:SetWrap(152, "RIGHT"); c.school:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -6)
+    c.note = NewText(c.bg, "small"); c.note:SetWrap(140, "LEFT"); c.note:SetColors({0.47, 1, 0.47})
     c.key = NewText(c.bg, "game"); c.key:SetWrap(152, "CENTER"); c.key:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 6, -180)
     c.key:SetColors({0.97, 0.89, 0.13}); c.key:SetText("[" .. i .. "]")
     c:SetScript("OnEnter", function(self) self.bg:Trim(true) end)
@@ -5939,6 +5953,20 @@ local function DrawHUD(R, dt)
     end
   end
   for k = i + 1, 6 do SetSlot(hud.skills[k], nil); hud.skills[k].lvl:SetText(""); hud.skills[k].skillId = nil end
+  if hud.schools and S.SCHOOL_ORDER then
+    local n = 0
+    for _, k in ipairs(S.SCHOOL_ORDER) do
+      local held = S.ThemeCount(R, k)
+      if held > 0 and n < #hud.schools then
+        n = n + 1
+        local t = hud.schools[n]
+        local tier = S.ThemeTier(R, k)
+        t:SetColors(tier > 0 and {0.97, 0.89, 0.13} or {0.75, 0.75, 0.75})
+        t:SetText(("%s %d/3"):format(S.SCHOOLS[k].name, math.min(3, held))); t:Show()
+      end
+    end
+    for k = n + 1, #hud.schools do hud.schools[k]:SetText(""); hud.schools[k]:Hide() end
+  end
   i = 0
   for _, id in ipairs(S.PASSIVE_ORDER) do
     if R.passives[id] then
@@ -6004,8 +6032,18 @@ local function FillCards(R)
           else in_:SetColorTexture(0.16, 0.16, 0.16, 1) end
         else fr:Hide(); in_:Hide() end
       end
+      -- the school and the note
+      local school = (ch.type == "skill" or ch.type == "evolve") and S.SkillSchool and S.SkillSchool(ch.id)
+        or (ch.type == "passive" and S.PASSIVES[ch.id] and S.PASSIVES[ch.id].school)
+      local sc = school and S.SCHOOLS and S.SCHOOLS[school]
+      c.school:SetText(sc and sc.name or ""); if sc then c.school:SetColors(sc.color) end
+      local note = S.OfferNote and S.OfferNote(R, ch) or ""
+      c.note:SetText(note)
       c.desc:SetFont("game"); c.desc:SetText(desc)
-      if y + c.desc:Height() > 178 then c.desc:SetFont("small") end   -- clear of the [1] key and Banish
+      local nh = note ~= "" and (c.note:Height() + 2) or 0
+      if y + c.desc:Height() + nh > 178 then c.desc:SetFont("small") end   -- clear of the [1] key and Banish
+      c.note:SetPoint("TOPLEFT", c.bg, "TOPLEFT", 12, -(y + c.desc:Height() + 2))
+      c.bottom = y + c.desc:Height() + nh
       c:Show()
     else
       c:Hide()

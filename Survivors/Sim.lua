@@ -179,6 +179,7 @@ function S.NewRun(heroKind, seed, gearItems, P, tier)
   R.uniq = {}
   for _, it in ipairs(R.gearItems or {}) do if it.u then R.uniq[it.u] = true end end
   if R.uniq.alleria then R.gear.proj = (R.gear.proj or 0) + 1 end
+  R.pw = S.PowersFrom and S.PowersFrom(R.gearItems) or {}
   R.evolvedFrom = {}
   R.iframes = S.IFRAMES + 0.1 * tal.recovery
   if tal.barrage >= 3 then R.gear.proj = (R.gear.proj or 0) + 1 end
@@ -282,6 +283,7 @@ function S.Heal(R, n)
   if not n or n <= 0 or h.hp <= 0 or R.noHeal then return end
   if R.H.passive == "devotion" then n = n * 1.5 end   -- Uther: every heal is stronger
   n = n * (R.healMul or 1)   -- a healing spec's Mastery
+  if S.ThemeHeal then n = S.ThemeHeal(R, n) end
   h.hp = min(h.maxhp, h.hp + n * S.HealMul(R))
 end
 
@@ -349,6 +351,7 @@ function S.Hurt(R, e, dmg, src)
     if (R.crit or 0) > 0 and random() < R.crit then dmg = dmg * (R.critMul or 2); e.crit = true; crit = true end
   end
   src = src or R.src or "other"
+  if S.ThemeHurt then dmg = S.ThemeHurt(R, e, dmg, src) end
   if R.spec then dmg = S.SpecHurt(R, e, dmg, src, crit) end
   if R.roster then dmg = S.RosterHurt(R, e, dmg, src) end
   if S.ArsenalHit then dmg = S.ArsenalHit(R, e, dmg) end
@@ -409,6 +412,8 @@ function S.Hurt(R, e, dmg, src)
     if R.spec then S.SpecKill(R, e) end
     if R.roster then S.RosterKill(R, e) end
     if S.ArsenalKill then S.ArsenalKill(R, e) end
+    if S.ThemeKill then S.ThemeKill(R, e) end
+    if S.PowerKill then S.PowerKill(R, e) end
     if S.OnKill then S.OnKill(R, e) end
     if S.EventKill then S.EventKill(R, e) end
   end
@@ -426,6 +431,7 @@ function S.HurtHero(R, dmg, src)
   if R.spec then dmg = S.SpecHeroHurt(R, dmg) end
   if R.roster then dmg = S.RosterHeroHurt(R, dmg); if dmg <= 0 then return end end
   if R.versTaken and R.versTaken > 0 then dmg = dmg * (1 - R.versTaken) end
+  if R.holyShield then dmg = S.ThemeShield(R, dmg) end
   h.hp = h.hp - dmg
   if src then R.hurtBy[src] = (R.hurtBy[src] or 0) + dmg; R.lastHurtBy = src end
   h.flash = 0.12
@@ -448,6 +454,7 @@ function S.Shot(R, s)
 end
 
 local function Explode(R, s)
+  if s.onBurst then s.onBurst(R, s) end
   local r = s.splash
   ForNear(R, s.x, s.y, r + 0.4, function(e) S.Hurt(R, e, s.dmg, s.src) end)
   if S.Sfx then S.Sfx("fireball hit") end
@@ -458,6 +465,13 @@ local function UpdateShot(R, s, dt)
   if s.foe and R.foeTime then dt = dt * R.foeTime end
   s.age = s.age + dt
   if s.onTick and s.onTick(R, s, dt) == false then return false end
+  -- (skill powers: a storm that walks with the hero, a whirl that circles him)
+  if s.follow then s.x, s.y = R.hero.x + s.follow[1], R.hero.y + s.follow[2] end
+  if s.orbit then
+    local o = s.orbit
+    o.a = o.a + o.w * dt
+    s.x, s.y, s.vx, s.vy = R.hero.x + cos(o.a) * o.r, R.hero.y + sin(o.a) * o.r, 0, 0
+  end
   if s.back then   -- a boomerang: out to its range, then home to the hero, hitting again on the way back
     if not s.returning and s.age >= s.back then
       s.returning, s.hit = true, {}
@@ -505,6 +519,7 @@ local function UpdateShot(R, s, dt)
   if s.x < 0 or s.y < 0 or s.x > S.ARENA or s.y > S.ARENA then s.life = 0 end
   if s.life <= 0 then
     if s.splash and s.burstOnEnd then Explode(R, s) end
+    if s.onEnd then s.onEnd(R, s) end
     return false
   end
   if s.foe then
@@ -532,6 +547,7 @@ local function UpdateShot(R, s, dt)
     if s.splash then Explode(R, s); alive = false; return true end
     s.hit[e] = true
     S.Hurt(R, e, S.ShotDamage(R, s, e), s.src)
+    if s.onHit then s.onHit(R, s, e) end
     if s.bounce and s.bounce > 0 then
       s.bounce = s.bounce - 1
       if s.ricochet then s.dmg = s.dmg * 1.15 end
@@ -574,6 +590,7 @@ end
 -- fire a shot from the hero toward (tx, ty)
 function S.ShootAt(R, tx, ty, speed, s)
   local h = R.hero
+  if R.mspeed and R.mspeed > 0 and R.src and R.src:sub(1, 3) == "sk:" then speed = speed * (1 + R.mspeed) end
   local dx, dy = tx - h.x, ty - h.y
   local d = max(0.01, sqrt(dx * dx + dy * dy))
   s.x, s.y = h.x, h.y
@@ -596,6 +613,13 @@ local function Blast(R, d)
   local dx, dy = h.x - d.x, h.y - d.y
   if d.heroDmg > 0 and dx * dx + dy * dy < (d.r + 0.25) ^ 2 then S.HurtHero(R, d.heroDmg * (1 - 0.06 * (R.tal and R.tal.ward or 0)) * (1 - (R.avoid or 0)), d.kind) end
   if d.foeDmg > 0 then ForNear(R, d.x, d.y, d.r + 0.3, function(e) S.Hurt(R, e, d.foeDmg, d.src) end) end
+  if d.chain then   -- (Chain Glyphs: a bursting rune sets off its neighbours)
+    for _, o in ipairs(R.dangers) do
+      if o ~= d and o.chain and o.t < o.delay and (o.x - d.x) ^ 2 + (o.y - d.y) ^ 2 <= 2.25 then
+        o.t, o.r, o.foeDmg = o.delay, o.r * 1.3, o.foeDmg * 1.2
+      end
+    end
+  end
   AddFx(R, {kind = "boom", x = d.x, y = d.y, life = 0.6, missile = "missile-explosion", r = d.r})
   if d.r > 1.3 then
     AddFx(R, {kind = "boom", x = d.x + d.r * 0.45, y = d.y - d.r * 0.3, life = 0.6, missile = "missile-explosion"})
@@ -737,8 +761,19 @@ local function MakeOffer(R)
   local offer = {}
   local evo = S.EvolutionOffers and S.EvolutionOffers(R) or {}
   if evo[1] then offer[1] = evo[random(#evo)] end   -- a ready evolution is always on offer
+  -- cards of the schools you hold weigh more (Themes.lua); the last card is always a fair draw
   while #offer < 3 and #cands > 0 do
-    offer[#offer + 1] = table.remove(cands, random(#cands))
+    local pick = random(#cands)
+    if #offer < 2 and S.OfferWeight then
+      local tot = 0
+      for _, c in ipairs(cands) do tot = tot + S.OfferWeight(R, c) end
+      local x = random() * tot
+      for i, c in ipairs(cands) do
+        x = x - S.OfferWeight(R, c)
+        if x <= 0 then pick = i break end
+      end
+    end
+    offer[#offer + 1] = table.remove(cands, pick)
   end
   if #offer < 3 then offer[#offer + 1] = {type = "gold", level = 25} end
   if #offer < 3 then offer[#offer + 1] = R.noHeal and {type = "gold", level = 30} or {type = "heal", level = 30} end
@@ -898,6 +933,7 @@ local function MoveEnemies(R, dt)
       if want then
         local sp = e.speed
         if R.slowR and d < R.slowR then sp = sp * R.slowMul end   -- the Slow aura
+        if e.chillT and e.chillT > 0 then sp = sp * S.ThemeSpeed(R, e) end   -- (a Frost chill)
         mvx, mvy = dx / d * sp, dy / d * sp
       end
     end
@@ -1136,9 +1172,12 @@ local function UpdateSkills(R, dt)
       cds[id] = (cds[id] or 0) - dt
       if cds[id] <= 0 then
         R.src = "sk:" .. id
+        local am = R.areaMul
+        if S.FormArea then R.areaMul = S.FormArea(R, id) end
         local ok = sk.fire(R, lv)
+        R.areaMul = am
         R.src = nil
-        cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul * ((sk.spell and R.H.passive == "twoheads") and 0.8 or 1)
+        cds[id] = ok == false and 0.2 or sk.cd(lv) * R.cdMul * ((sk.spell and R.H.passive == "twoheads") and 0.8 or 1) * (S.SetCd and S.SetCd(R, id) or 1)
         if R.roster and ok ~= false then S.RosterCast(R, id, lv) end
         if R.spec and ok ~= false then
           if id == R.H.skill then cds[id] = cds[id] * (R.skillCdMul or 1) end
@@ -1214,6 +1253,8 @@ local function Step(R, dt)
   MoveHero(R, dt)
   UpdateZones(R, dt)
   if S.ArsenalTick then S.ArsenalTick(R, dt) end
+  if S.ThemeTick then S.ThemeTick(R, dt) end
+  if S.PowerTick then S.PowerTick(R, dt) end
   if S.RoundTick then S.RoundTick(R, dt) end
   if S.EventTick then S.EventTick(R, dt) end
   MoveEnemies(R, dt)
@@ -1275,7 +1316,9 @@ function S.Tick(R, dt)
   while R.acc >= S.STEP - 1e-9 and n < S.MAXSTEPS do
     R.acc = R.acc - S.STEP
     n = n + 1
+    R.tierC = {}   -- (themes: each school's set tier, counted once a step)
     Step(R, S.STEP)
+    R.tierC = nil
     if CheckEnd(R) or R.paused then R.acc = 0; break end
   end
   if R.acc < 0 then R.acc = 0 end

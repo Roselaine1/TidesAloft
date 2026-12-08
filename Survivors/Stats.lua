@@ -22,7 +22,8 @@ S.MAIN_NAMES = {str = "Strength", agi = "Agility", int = "Intellect"}
 function S.MainOf(H) return (H and (H.main == "agi" or H.main == "int")) and H.main or "str" end
 
 local RATINGS = {"str", "agi", "int", "sta", "crit", "haste", "mastery", "vers", "speed", "leech", "avoid"}
-local UTILITY = {"magnet", "regen", "area", "proj", "gold", "xp", "armor", "hpMul"}
+local UTILITY = {"magnet", "regen", "area", "proj", "gold", "xp", "armor", "hpMul",
+                 "dsteel", "dfire", "dfrost", "dstorm", "darcane", "dshadow", "dholy", "mspeed", "reach"}
 
 -- a gear or talent table into the totals: ratings as they are; older fractional keys
 -- (cdr 0.05, crit 0.03, speed 0.04, dmg 0.1, hp 15) count as the same thing in ratings
@@ -92,6 +93,10 @@ function S.ApplyStats(R)
   R.areaMul = 1 + T.area
   R.projBonus = floor(T.proj)
   R.goldMul = (1 + T.gold) * (A.gold or 1)
+  -- build themes: school damage, missile speed, melee reach (from gear)
+  R.schoolDmg = R.schoolDmg or {}
+  for _, k in ipairs(S.SCHOOL_ORDER or {}) do R.schoolDmg[k] = T["d" .. k] or 0 end
+  R.mspeed, R.meleeReach = T.mspeed or 0, T.reach or 0
   R.pierceBonus = (P.pierce or 0) * S.PASSIVES.pierce.per
   R.xpMul = ((R.xpBase or 1) + (P.tome or 0) * S.PASSIVES.tome.per + T.xp) * (R.round and S.ROUND_XP or 1)
   -- health: the hero's own, plus Stamina, times any bonus; a change keeps the share of health you had
