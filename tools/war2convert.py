@@ -1622,12 +1622,17 @@ COMMON_INSTALLS = [
 ]
 
 
+def _not_packed(name):
+    """Files the portable copy leaves out: half-written ones, Python's cache, the converter's log."""
+    return name.endswith((".part", ".pyc")) or name == "converter_log.txt"
+
+
 def converted_state():
     """What this addon folder already holds: (has data, art files, sound files)."""
     def count(d):
         n = 0
         for _, _, files in os.walk(d):
-            n += len(files)
+            n += sum(1 for f in files if not _not_packed(f))
         return n
     data = all(os.path.isfile(os.path.join(DATA_DIR, f)) for f in ("Assets.lua", "Maps.lua"))
     return data, count(ART_DIR), count(os.path.join(ADDON, "Sounds"))
@@ -1655,7 +1660,7 @@ def pack_portable(dest_dir=None):
         for d, _, files in os.walk(ADDON):
             for f in files:
                 full = os.path.join(d, f)
-                if f.endswith((".part", ".pyc")) or f == "converter_log.txt":
+                if _not_packed(f):
                     continue
                 rel = os.path.relpath(full, ADDON).replace(os.sep, "/")
                 z.write(full, root + "/" + rel)
