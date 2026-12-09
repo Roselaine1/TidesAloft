@@ -2573,6 +2573,7 @@ do
 
   function ns.PowerOff()
     if bez.crtT then return end
+    ns.StopAllSound()   -- (the sound goes when the button's pressed, not after the screen's animation)
     ns.PlayUI("click")
     RunCRT(true, function() main:Hide(); bez.crt:Hide() end)
   end
@@ -2719,9 +2720,12 @@ local function BuildFrames()
   main:SetScript("OnHide", function()
     if ns.StopMovie then ns.StopMovie(true) end
     wipe(keysHeld); ns.wasdTap = nil; pan = nil; drag = nil
-    ns.StopMusic(); ns.StopBriefing()
-    if ns.StopMovieSound then ns.StopMovieSound() end   -- (the act card's fanfare is no movie, but plays like one)
-    ns.RestoreVolumes()
+    -- music, narration, the act fanfare, a movie's soundtrack: everything the addon started
+    if ns.StopAllSound() then
+      C_Timer.After(0.3, function() if not main:IsShown() then ns.RestoreVolumes() end end)
+    else
+      ns.RestoreVolumes()
+    end
     SetCur(nil)
     -- a Survivors or Hold the Line run pauses and is saved; else a campaign game is
     if not (ns.PutAwayRuns and ns.PutAwayRuns()) and G and not G.over and G.w then DB().save = Snapshot(); DB().lastMode = "camp" end
@@ -3877,6 +3881,11 @@ SlashCmdList.TIDESALOFT = function(msg)
       UIParent:GetWidth() * UIParent:GetEffectiveScale() * (ph or 768) / 768, UIParent:GetHeight() * UIParent:GetEffectiveScale() * (ph or 768) / 768))
     Print("Display mode: " .. tostring(GetCVar("gxMaximize")) .. " maximize, windowed " .. tostring(GetCVar("gxWindow")) ..
       ", resolution " .. tostring(GetCVar("gxWindowedResolution") or GetCVar("gxFullscreenResolution")))
+  elseif msg == "sounds" then
+    -- what the addon itself thinks is still playing (for tracking down a sound that won't stop)
+    Print(("Music: %s. Sounds started since the last stop: %d. Window: %s."):format(
+      ns.MusicPlaying() and "playing" or "stopped", ns.LiveSounds(), main:IsShown() and "open" or "closed"))
+    ns.StopAllSound(); Print("Stopped everything the addon started.")
   elseif msg == "intro" then
     main:Show()
     if ns.HasMovie("gameintro") then ns.PlayMovie("gameintro", function() if not (G and G.w and not G.over) then ns.ShowMenu() end end)

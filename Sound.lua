@@ -68,6 +68,33 @@ local function Resolve(name, filter)
 end
 
 local voiceHandle
+-- every sound the addon starts, so closing the window can stop them all (a plain sound, unlike
+-- music, isn't cut by a /reload: an act fanfare or a movie's soundtrack would play on)
+local live, liveN, unheld = {}, 0, false
+local function PlayFile(path, channel)
+  local ok, h = PlaySoundFile(path, channel)
+  if ok and not h then unheld = true end   -- (a client that gives no handle: StopSound can't reach it)
+  if h then
+    liveN = liveN + 1
+    if liveN > 400 then wipe(live); liveN = 1 end   -- (old effects ended long ago)
+    live[h] = true
+  end
+  return ok, h
+end
+-- returns true when it had to switch the channels off (the caller puts the player's settings back a
+-- moment later: switched straight back on, the sound wouldn't be cut)
+function ns.StopAllSound()
+  ns.StopMusic(); ns.StopBriefing(); ns.StopMovieSound()
+  for h in pairs(live) do StopSound(h, 0) end
+  wipe(live); liveN = 0
+  if unheld then
+    unheld = false
+    SetCVar("Sound_EnableDialog", 0); SetCVar("Sound_EnableAmbience", 0)
+    return true
+  end
+  return false
+end
+function ns.LiveSounds() return liveN end
 local lastPlay = {}
 -- copies: play the same file that many times at once; WoW has no per-sound volume, so
 -- two copies is the way to make a quiet sound (a sword swing) about twice as loud
@@ -80,8 +107,8 @@ local function Play(name, isVoice, minGap, filter, copies)
   lastPlay[name] = now
   if isVoice and voiceHandle then StopSound(voiceHandle, 0) end
   local file = list[random(#list)]
-  local _, h = PlaySoundFile(file, CHANNEL)
-  for _ = 2, copies or 1 do PlaySoundFile(file, CHANNEL) end
+  local _, h = PlayFile(file, CHANNEL)
+  for _ = 2, copies or 1 do PlayFile(file, CHANNEL) end
   if isVoice then voiceHandle = h end
   return true
 end
@@ -255,7 +282,7 @@ function ns.PlaySpeech(names)
     i = i + 1
     local c = list[i]
     if not c then speechTimer = nil; return end
-    local _, h = PlaySoundFile(c[1], CHANNEL)
+    local _, h = PlayFile(c[1], CHANNEL)
     voiceHandle = h
     speechTimer = C_Timer.NewTimer(c[2] + 0.4, nextClip)
   end
@@ -271,7 +298,7 @@ local movieHandle
 function ns.PlayMovieSound(path)
   ns.StopMovieSound()
   if ns.MovieVolume() <= 0 or not path then return false end
-  local ok, h = PlaySoundFile(path, MOVIE_CHANNEL)
+  local ok, h = PlayFile(path, MOVIE_CHANNEL)
   movieHandle = h
   return ok and true or false
 end
