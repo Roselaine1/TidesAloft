@@ -18,6 +18,10 @@ terrain:
 ... one row per line, exactly `size` rows of `size` characters ...
 ```
 
+Player types: `person` (you), `computer`, `neutral`, `rescue` (prisoners or allies who join you when
+one of your fighting units reaches them; reaching their town hall brings them all). Teams (who is
+allied with whom, a third side against everyone) are set in the mission, not the map.
+
 Terrain characters: `~` deep water, `-` shallow water, `,` coast, `=` dark coast, `.` grass,
 `:` dark grass, `T` forest, `^` rocks. (In winter, wasteland and swamp the same characters are
 snow, dirt or mud, as Warcraft II's tilesets have them.)

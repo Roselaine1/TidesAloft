@@ -22,10 +22,97 @@ function ns.DefineMission(id, def)
   if def.victory then triggers[#triggers + 1] = {action = "ActionVictory", build = def.victory} end
   triggers[#triggers + 1] = {action = "ActionDefeat", build = def.defeat or function(api)
     return function() return api.GetPlayerData(api.GetThisPlayer(), "TotalNumUnits") == 0 end end}
-  ns.CAMPAIGNS[id] = {allow = allow, triggers = triggers, custom = true}
+  ns.CAMPAIGNS[id] = {allow = allow, triggers = triggers, custom = true,
+                      setup = def.setup, events = def.events, heroes = def.heroes, teams = def.teams}
   TidesAloftData = TidesAloftData or {}
   TidesAloftData.texts = TidesAloftData.texts or {}
   TidesAloftData.texts[id] = {title = def.title, objectives = def.objectives or {}, briefing = def.briefing or ""}
+end
+
+-- a unit of the lore campaigns, built on a Warcraft II one:
+-- def = {base = <unit kind>, name, hp, dmg, armor, pierce, speed, sight, range, spells,
+--        file = "campaign/<name>" (Rose's sheet, when drawn), standin = <Warcraft II sprite>, hero}
+-- (called before Core.lua builds the unit table, so the unit is a full unit from the start)
+function ns.DefineUnit(kind, def)
+  local R = ns.R
+  local base = assert(R.units[def.base], "no unit " .. tostring(def.base))
+  local u = {}
+  for k, v in pairs(base) do u[k] = v end
+  for k, v in pairs(def) do if k ~= "base" then u[k] = v end end
+  if def.file then u.files = nil end
+  u.standin = def.standin or base.file
+  R.units[kind] = u
+  return u
+end
+
+-- the mission kit: helpers for setup, events and objectives (all take the game)
+local Kit = {}
+ns.Kit = Kit
+local function Mine(G, e) return not e.dead and e.owner == G.human end
+function Kit.Time(G) return G.time - ((G.kit and G.kit.t0) or 0) end
+function Kit.Alive(G, kind)
+  for _, e in pairs(G.units) do if e.kind == kind and Mine(G, e) then return true end end
+  return false
+end
+function Kit.Near(G, kind, x, y, r)
+  for _, e in pairs(G.units) do
+    if e.kind == kind and Mine(G, e) and (e.x - x) ^ 2 + (e.y - y) ^ 2 <= r * r then return true end
+  end
+  return false
+end
+function Kit.Count(G, player, kind)
+  local n = 0
+  for _, e in pairs(G.units) do if not e.dead and e.owner == player and (not kind or e.kind == kind) then n = n + 1 end end
+  return n
+end
+function Kit.Rescued(G)
+  local n = 0
+  for _, e in pairs(G.units) do if Mine(G, e) and e.rescued then n = n + 1 end end
+  return n
+end
+function Kit.Say(G, text) ns.Msg(G.human, text) end
+function Kit.Spawn(G, kind, player, x, y) return ns.Spawn(kind, player, x, y, true) end
+function Kit.Give(G, kind, player)
+  for _, e in pairs(G.units) do if e.kind == kind and not e.dead then e.owner, e.order = player, nil end end
+end
+-- a death the story calls for: it doesn't count as losing a hero
+function Kit.Kill(G, kind)
+  if G.kit then G.kit.scripted[kind] = true end
+  for _, e in pairs(G.units) do if e.kind == kind and not e.dead then ns.Kill(e) end end
+end
+
+-- at the start of a lore mission (a new game, not a loaded one)
+function ns.KitStart(G, campaign)
+  G.kit = {fired = {}, seen = {}, scripted = {}, t0 = G.time}
+  for p, team in pairs(campaign.teams or {}) do if G.players[p] then G.players[p].team = team end end
+  if campaign.setup then
+    local ok, err = pcall(campaign.setup, G)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+  end
+  for _, kind in ipairs(campaign.heroes or {}) do if Kit.Alive(G, kind) then G.kit.seen[kind] = true end end
+end
+
+-- every check: story events (each once), and a fallen hero ends the mission
+function ns.KitStep(G, campaign)
+  local kit = G.kit
+  for i, ev in ipairs(campaign.events or {}) do
+    if not kit.fired[i] then
+      local ok, yes = pcall(ev.when, ns.CampaignAPI, G)
+      if ok and yes then
+        kit.fired[i] = true
+        local ok2, err = pcall(ev.run, G, ns.CampaignAPI)
+        if not ok2 and geterrorhandler then geterrorhandler()(err) end
+      end
+    end
+  end
+  for _, kind in ipairs(campaign.heroes or {}) do
+    if Kit.Alive(G, kind) then kit.seen[kind] = true
+    elseif kit.seen[kind] and not kit.scripted[kind] then
+      ns.Msg(G.human, ((ns.T[kind] and ns.T[kind].name) or kind) .. " has fallen.")
+      G.over = "defeat"
+      return true
+    end
+  end
 end
 
 -- a campaign: def = {title, side (shown beside the title), race (0 human, 1 orc), missions = {ids in order}}

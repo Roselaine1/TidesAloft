@@ -21,6 +21,8 @@ Tiles.lua
 Bezel.lua
 Campaigns.lua
 CustomCampaigns.lua
+Campaigns\InternmentAlliance.lua
+Campaigns\InternmentHorde.lua
 AIScripts.lua
 Survivors\Data.lua
 Survivors\Codex.lua

@@ -40,7 +40,7 @@ QUAD = {p: p + 1 for p in range(14)}
 # where tiles disagree about a corner, the one drawn with more weight keeps it
 WEIGHT = {"forest": 7, "rocks": 7, "dark-water": 6, "dark-grass": 5, "dark-coast": 5,
           "light-water": 4, "light-grass": 3, "light-coast": 2}
-OWNER = {"person": 5, "computer": 4, "neutral": 2, "nobody": 3}
+OWNER = {"person": 5, "computer": 4, "neutral": 2, "nobody": 3, "rescue": 6}   # (rescue: waits to join you)
 
 
 def read_layout(path):
@@ -119,34 +119,40 @@ def build_corners(lay):
         for cx in range(w + 1):
             cands = [CHAR[rows[y][x]] for y in (cy - 1, cy) for x in (cx - 1, cx) if 0 <= x < w and 0 <= y < h]
             C[cy][cx] = max(cands, key=lambda t: (WEIGHT[t], cands.count(t)))
-    for _ in range(200):
+    # Make every tile legal with changes that only ever move toward the bridging kinds (shallow water,
+    # coast, grass), along a chain with no loops: deep water -> shallow; rock, dark coast -> coast;
+    # dark grass, forest -> grass -> coast. So it always settles, and every tile ends up holding one
+    # kind or a pair Warcraft II has tiles for.
+    WATER = ("dark-water", "light-water")
+    OK = {"dark-water": {"dark-water", "light-water"},
+          "rocks": {"rocks", "light-coast"}, "dark-coast": {"dark-coast", "light-coast"},
+          "dark-grass": {"dark-grass", "light-grass"}, "forest": {"forest", "light-grass"}}
+    for _ in range(1000):
         changed = False
         for y in range(h):
             for x in range(w):
                 cs = [(y, x), (y, x + 1), (y + 1, x), (y + 1, x + 1)]
-                kinds = [C[a][b] for a, b in cs]
-                s = set(kinds)
-                if len(s) == 1 or (len(s) == 2 and frozenset(s) in PAIR):
+                kinds = {C[a][b] for a, b in cs}
+                if len(kinds) == 1:
                     continue
-                # the tile's main terrain stays; every other corner steps toward it
-                main = max(s, key=lambda t: (kinds.count(t), WEIGHT[t]))
+                wet = any(k in WATER for k in kinds)
                 for a, b in cs:
                     t = C[a][b]
-                    if t != main and frozenset((t, main)) not in PAIR:
-                        C[a][b] = _toward(t, main)
+                    new = t
+                    if t == "dark-water" and "light-coast" in kinds:
+                        new = "light-water"
+                    elif t not in WATER and t != "light-coast" and wet:
+                        new = "light-coast"
+                    elif t in OK and t != "dark-water" and not kinds <= OK[t]:
+                        new = "light-coast" if t in ("rocks", "dark-coast") else "light-grass"
+                    elif t == "light-grass" and kinds & {"rocks", "dark-coast"}:
+                        continue   # (the rock or dark coast gives way, not the grass)
+                    if new != t:
+                        C[a][b] = new
                         changed = True
-                # two different neighbours of the main terrain on one tile: the lighter one joins it
-                kinds = [C[a][b] for a, b in cs]
-                rest = set(kinds) - {main}
-                if len(rest) > 1:
-                    keep = max(rest, key=lambda t: (kinds.count(t), WEIGHT[t]))
-                    for a, b in cs:
-                        if C[a][b] not in (main, keep):
-                            C[a][b] = main
-                            changed = True
         if not changed:
             return C
-    raise ValueError("%s: terrain didn't settle; draw wider bands between water and land" % lay["id"])
+    raise ValueError("%s: terrain didn't settle" % lay["id"])
 
 
 def _variant(lst, x, y):

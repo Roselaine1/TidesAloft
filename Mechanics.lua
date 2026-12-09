@@ -297,6 +297,7 @@ function ns.NewGame(map, opts)
       local ok, fn = pcall(t.build, ns.CampaignAPI)
       if ok and fn then tinsert(G.triggers, {fn=fn, action=t.action}) end
     end
+    if campaign.custom and ns.KitStart then ns.KitStart(G, campaign) end
   end
   return G
 end
@@ -421,6 +422,10 @@ function ns.CheckEnd()
   for _, e in pairs(G.units) do
     if not e.dead and not e.rubble then alive[e.owner] = true end
   end
+  -- (a lore mission: its story events, and its heroes)
+  local camp = G.kit and G.level and ns.CAMPAIGNS and ns.CAMPAIGNS[G.level]
+  if camp and ns.KitStep(G, camp) then return end
+  if G.over then return end
   if G.triggers then
     for _, t in ipairs(G.triggers) do
       local ok, res = pcall(t.fn)
@@ -1534,7 +1539,7 @@ function ns.SaveGame()
   local G = ns.state()
   if not G or G.over then return nil end
   local s = {map=G.mapName, time=G.time, nextId=G.nextId, human=G.human, level=G.level, speed=G.speed, fog=G.fog,
-             camX=G.camX, camY=G.camY, units={}, players={}, aiState={}, tiles={}, explored={}}
+             camX=G.camX, camY=G.camY, units={}, players={}, aiState={}, tiles={}, explored={}, kit=G.kit}
   for id, e in pairs(G.units) do
     if not e.dead then s.units[#s.units + 1] = Pack(e, 0) end
   end
@@ -1601,6 +1606,7 @@ function ns.LoadGame(s, maps)
       pl.passive = (pl.aiKind == "passive") or nil
     end
   end
+  G.kit = s.kit   -- (a lore mission's fired events and fallen heroes)
   if level and ns.CAMPAIGNS and ns.CAMPAIGNS[level] then
     G.triggers = {}
     for _, t in ipairs(ns.CAMPAIGNS[level].triggers) do
