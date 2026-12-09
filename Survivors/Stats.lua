@@ -160,6 +160,23 @@ function S.StatSheet(P, heroKind)
 end
 
 -- the pause screen's short version, from the live run: {label, value}
+-- the Character screen's sheet: the pause rows, then range, regen, area, gold, and school damage from gear
+function S.CharSheet(R)
+  local rows = S.RunSheet(R)
+  local function pct(v) return ("%d%%"):format(floor(v * 100 + 0.5)) end
+  rows[#rows + 1] = {"Regen", ("%.1f / s"):format(R.regen or 0)}
+  rows[#rows + 1] = {"Pickup range", ("%.1f"):format(R.magnet or 0)}
+  rows[#rows + 1] = {"Area", "+" .. pct((R.areaMul or 1) - 1)}
+  rows[#rows + 1] = {"Gold found", "+" .. pct((R.goldMul or 1) - 1)}
+  if (R.mspeed or 0) > 0 then rows[#rows + 1] = {"Missile speed", "+" .. pct(R.mspeed)} end
+  if (R.meleeReach or 0) > 0 then rows[#rows + 1] = {"Melee reach", ("+%.1f"):format(R.meleeReach)} end
+  for _, k in ipairs(S.SCHOOL_ORDER or {}) do
+    local v = (R.schoolDmg or {})[k] or 0
+    if v > 0 then rows[#rows + 1] = {S.SCHOOLS[k].name .. " damage", "+" .. pct(v)} end
+  end
+  return rows
+end
+
 function S.RunSheet(R)
   local T, main = S.StatTotals(R)
   local function pct(v) return ("%d%%"):format(floor(v * 100 + 0.5)) end

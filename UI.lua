@@ -4467,7 +4467,7 @@ local GROUND = {
 }
 ns.SURV_GROUND = GROUND
 
-local scr, pick, field, ground, hud, lv, pause, ended, reveal, camp
+local scr, pick, field, ground, hud, lv, pause, ended, reveal, camp, charO
 local held = {}
 local texMade = 0
 
@@ -5297,8 +5297,44 @@ local function BuildScreens()
   end
   pause.resume = WButton(pause.panel, "medium", "~!Resume", function() ns.SURV.TogglePause(false) end, "R")
   pause.resume:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -112)
+  pause.char = WButton(pause.panel, "medium", "~!Character", function() ns.SURV.ShowCharacter(true, true) end, "C")
+  pause.char:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -152)
   pause.abandon = WButton(pause.panel, "medium", "~!Abandon Run", function() ns.SURV.Abandon() end, "A")
-  pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -152)
+  pause.abandon:SetPoint("TOPLEFT", pause.panel, "TOPLEFT", 88, -288)
+  -- the Character screen: stats, equipped items, and the school sets (what counts, what each tier does)
+  charO = Overlay(scr.stage, 620, 440)
+  charO.title:SetText("Character")
+  local CP = charO.panel
+  local h = Label(CP, "game", 18, 46, "Stats"); h:SetColors({0.97, 0.89, 0.13})
+  charO.stats = {}
+  for i = 1, 20 do
+    charO.stats[i] = {Label(CP, "small", 18, 64 + (i - 1) * 15, ""), Label(CP, "small", 112, 64 + (i - 1) * 15, "")}
+    charO.stats[i][2]:SetColors({0.97, 0.89, 0.13})
+  end
+  h = Label(CP, "game", 218, 46, "Equipped"); h:SetColors({0.97, 0.89, 0.13})
+  charO.items = {}
+  for i = 1, 6 do
+    local b = IconSlot(CP, 218 + ((i - 1) % 2) * 54, 64 + floor((i - 1) / 2) * 50)
+    SlotBorder(b)
+    Hover(b, function() return b.item and ItemTip(b.item) end)
+    charO.items[i] = b
+  end
+  h = Label(CP, "game", 340, 46, "School sets"); h:SetColors({0.97, 0.89, 0.13})
+  charO.hint = NewText(CP, "small"); charO.hint:SetWrap(264, "LEFT"); charO.hint:SetPoint("TOPLEFT", CP, "TOPLEFT", 340, -62)
+  charO.hint:SetText("Hold 2 of a school (skills or its passive) for its first bonus, 3 for its second.")
+  charO.none = NewText(CP, "small"); charO.none:SetWrap(264, "LEFT")
+  charO.none:SetText("No set bonus yet. Hold 2 of one school (its skills or its passive) to start one.")
+  charO.sets = {}
+  for i = 1, 7 do
+    local b = {}
+    b.head = NewText(CP, "game"); b.head:SetWrap(264, "LEFT")
+    b.from = NewText(CP, "small"); b.from:SetWrap(264, "LEFT")
+    b.t1 = NewText(CP, "small"); b.t1:SetWrap(264, "LEFT")
+    b.t2 = NewText(CP, "small"); b.t2:SetWrap(264, "LEFT")
+    charO.sets[i] = b
+  end
+  charO.back = WButton(CP, "medium", "~!Back", function() ns.SURV.ShowCharacter(false) end, "B")
+  charO.back:SetPoint("TOPLEFT", CP, "TOPLEFT", 236, -396)
   BuildCamp(scr.stage)
   -- an entrance: the screen darkens, someone walks in, speaks, and their name stamps in
   reveal = CreateFrame("Frame", nil, scr.stage)
@@ -6133,13 +6169,13 @@ ShowEnd = function(R)
   if R.secretSolved and not R.revealDone and S.HEROES[R.secretSolved] then
     if S.GrantSecret and S.Profile then S.GrantSecret(S.Profile(), R.secretSolved) end
     R.revealDone = true
-    lv:Hide(); pause:Hide()
+    lv:Hide(); pause:Hide(); if charO then charO:Hide() end
     ShowReveal(R, R.secretSolved, function() ShowEnd(R) end)
     return
   end
   DB().survSave = nil
   if DB().lastMode == "surv" then DB().lastMode = nil end
-  lv:Hide(); pause:Hide()
+  lv:Hide(); pause:Hide(); if charO then charO:Hide() end
   local win = R.over == "victory"
   -- bring the run home: all of it on a win, a quarter of the gold on a loss
   local rep = S.Bank and S.Profile and S.Bank(S.Profile(), R) or {won = win, goldFound = R.gold, goldKept = 0, items = {}, autoSold = 0}
@@ -6331,13 +6367,13 @@ SetupRunScreen = function()
     if ns.PlaySoundGroup then ns.PlaySoundGroup(R.H.race == "orc" and "basic orc voices research complete" or "basic human voices research complete", false, 0.5) end
   end
   ns.uiRaceOverride = S.run.H.race
-  ended:Hide(); pause:Hide(); lv:Hide(); lv.offer = nil; camp:Hide()
+  ended:Hide(); pause:Hide(); lv:Hide(); lv.offer = nil; camp:Hide(); charO:Hide()
   hudAcc, tileKey, hud.dashReady = 1, nil, nil
-  hud.top:Skin(); hud.bottom:Skin(); lv.panel:Skin(); pause.panel:Skin(); ended.panel:Skin(); camp.panel:Skin()
+  hud.top:Skin(); hud.bottom:Skin(); lv.panel:Skin(); pause.panel:Skin(); ended.panel:Skin(); camp.panel:Skin(); charO.panel:Skin()
   for _, c in ipairs(lv.cards) do c.bg:Skin() end
   for _, c in ipairs(camp.boons) do c.bg:Skin() end
   for _, c in ipairs(camp.arenas) do c.bg:Skin() end
-  for _, b in ipairs({pause.resume, pause.abandon, ended.again, ended.menu}) do b:Skin() end
+  for _, b in ipairs({pause.resume, pause.char, pause.abandon, charO.back, ended.again, ended.menu}) do b:Skin() end
   ns.SURVUI.TipTo(scr.stage)
   ns.ShowScreen("surv")
   if ns.StartPlaylist then ns.StartPlaylist(S.run.H.race) end   -- the hero's side's battle music, shuffled
@@ -6384,6 +6420,82 @@ function S.Pick(i)
   ns.PlayUI("click")
   S.Choose(R, i)
 end
+
+-- the Character screen (from the pause menu, or C in play): opened from the menu, Back returns to it
+function ns.FillCharacter(R)
+  local rows = S.CharSheet and S.CharSheet(R) or S.RunSheet(R)
+  for i, row in ipairs(charO.stats) do
+    local r = rows[i]
+    row[1]:SetText(r and r[1] or ""); row[2]:SetText(r and r[2] or "")
+  end
+  local I = S.ITEMS
+  for i, b in ipairs(charO.items) do
+    local it = (R.gearItems or {})[i]
+    b.item = it
+    if it and I.BASES[it.k] then
+      SetSlot(b, I.BASES[it.k].icon); b:SetBorder(it.r > 1 and I.RARITY[it.r].color or nil); b:Show()
+    else SetSlot(b, nil); b:SetBorder(nil); b.item = nil end
+  end
+  -- (a crowded screen goes compact: what counts joins the header line, smaller gaps)
+  local function Lay(compact)
+    local y, n = 92, 0
+    for _, k in ipairs(S.SCHOOL_ORDER or {}) do
+      local held = S.ThemeCount(R, k)
+      if held > 0 then
+        n = n + 1
+        local b, sc, tier = charO.sets[n], S.SCHOOLS[k], S.ThemeTier(R, k)
+        local T, from = S.SET_TEXT[k], table.concat(S.ThemeSources(R, k), ", ")
+        local gap = compact and 0 or 1
+        b.head:SetColors(sc.color)
+        b.head:SetText(("%s %d/3"):format(sc.name, math.min(3, held)))
+        b.head:SetPoint("TOPLEFT", charO.panel, "TOPLEFT", 340, -y); b.head:Show()
+        if compact then
+          b.from:SetText(from); b.from:SetWrap(264 - b.head:Width() - 8, "LEFT")
+          b.from:SetPoint("TOPLEFT", charO.panel, "TOPLEFT", 340 + b.head:Width() + 8, -(y + 2)); b.from:Show()
+          y = y + math.max(b.head:Height(), b.from:Height() + 2) + gap
+        else
+          y = y + b.head:Height() + gap
+          b.from:SetWrap(256, "LEFT"); b.from:SetText("From: " .. from)
+          b.from:SetPoint("TOPLEFT", charO.panel, "TOPLEFT", 348, -y); b.from:Show(); y = y + b.from:Height() + gap
+        end
+        b.t1:SetText(tier >= 1 and ("~<2: " .. T[1] .. "~>") or ("2: " .. T[1]))
+        b.t1:SetPoint("TOPLEFT", charO.panel, "TOPLEFT", 348, -y); b.t1:Show(); y = y + b.t1:Height() + gap
+        b.t2:SetText(tier >= 2 and ("~<3: " .. T[2] .. "~>") or ("3: " .. T[2]))
+        b.t2:SetPoint("TOPLEFT", charO.panel, "TOPLEFT", 348, -y); b.t2:Show(); y = y + b.t2:Height() + (compact and 3 or 6)
+        b.bottom = y
+      end
+    end
+    return y, n
+  end
+  local y, n = Lay(false)
+  if y > 390 then y, n = Lay(true) end
+  for i = n + 1, #charO.sets do
+    local b = charO.sets[i]
+    for _, t in ipairs({b.head, b.from, b.t1, b.t2}) do t:SetText(""); t:Hide() end
+    b.bottom = nil
+  end
+  -- (no set at all: how to start one)
+  local any = false
+  for _, k in ipairs(S.SCHOOL_ORDER or {}) do if S.ThemeTier(R, k) > 0 then any = true end end
+  if any then charO.none:Hide() else
+    charO.none:SetPoint("TOPLEFT", charO.panel, "TOPLEFT", 340, -y); charO.none:Show()
+  end
+end
+function S.ShowCharacter(on, fromMenu)
+  local R = S.run
+  if not R or R.over then return end
+  if on then
+    charO.fromMenu = fromMenu or pause:IsShown()
+    pause:Hide()
+    S.SetMenuPause(R, true)
+    ns.FillCharacter(R)
+    charO:Show()
+  else
+    charO:Hide()
+    if charO.fromMenu then S.TogglePause(true) else S.SetMenuPause(R, false) end
+  end
+end
+function S.CharacterShown() return charO and charO:IsShown() end
 
 function S.TogglePause(on)
   local R = S.run
@@ -6441,6 +6553,13 @@ function S.Key(key, down)
     return true
   end
   if key == "M" then ToggleMeter(); return true end
+  -- the Character screen: C opens it (paused); C, Escape or Back closes it
+  if charO and charO:IsShown() then
+    if key == "ESCAPE" or key == "C" then charO.fromMenu = false; S.ShowCharacter(false); return true end
+    if key == charO.back.hotkey then charO.back.fn(); return true end
+    return true
+  end
+  if key == "C" and not R.pending[1] then S.ShowCharacter(true, pause:IsShown()); return true end
   if key == "ESCAPE" then S.TogglePause(); return true end
   if key == "SPACE" and not pause:IsShown() and not R.pending[1] then
     -- the hero's own ability, aimed where you're walking with the keys, else at the cursor, else ahead
@@ -6460,7 +6579,7 @@ function S.Key(key, down)
     return true
   end
   if pause:IsShown() then
-    for _, b in ipairs({pause.resume, pause.abandon}) do if b.hotkey == key then b.fn(); return true end end
+    for _, b in ipairs({pause.resume, pause.char, pause.abandon}) do if b.hotkey == key then b.fn(); return true end end
     return true
   end
   if R.pending[1] and (key == "1" or key == "2" or key == "3") then
@@ -6487,7 +6606,7 @@ function ns.BuildSurvivors()
   if ns.BuildTown then ns.BuildTown() end
   if ns.BuildTD then ns.BuildTD() end
   ns.Debug.surv = function()
-    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, reveal = reveal, hud = hud, field = field, tip = tip, meter = meter, camp = camp, ground = ground}
+    return {screen = scr, pick = pick, levelup = lv, pause = pause, ended = ended, reveal = reveal, hud = hud, field = field, tip = tip, meter = meter, camp = camp, ground = ground, char = charO}
   end
   ns.Debug.screens = function() return screens end
 end

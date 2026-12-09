@@ -43,18 +43,40 @@ S.SkillBase = Base
 function S.SkillSchool(id) local t = TAG[Base(id)]; return t and t[1] end
 function S.SkillForm(id) local t = TAG[Base(id)]; return t and t[2] end
 
--- how many of a school you hold (evolutions count; a one-skill school's own passive counts at ranks 1 and 3)
+-- how many of a school you hold: its skills (evolutions count) and its passive (from rank 1);
+-- a one-skill school's passive counts once more at rank 3
 local SOLO = {frost = true, shadow = true, holy = true}
 function S.ThemeCount(R, school)
   local n = 0
   for id in pairs(R.skills or {}) do if S.SkillSchool(id) == school then n = n + 1 end end
-  if SOLO[school] then
-    local r = (R.passives or {})[S.SCHOOLS[school].passive] or 0
-    if r >= 1 then n = n + 1 end
-    if r >= 3 then n = n + 1 end
-  end
+  local r = (R.passives or {})[S.SCHOOLS[school].passive] or 0
+  if r >= 1 then n = n + 1 end
+  if SOLO[school] and r >= 3 then n = n + 1 end
   return n
 end
+-- what counts toward a school's set, by name ("Fireball", "Pyromancy 2")
+function S.ThemeSources(R, school)
+  local out = {}
+  for _, id in ipairs(S.SKILL_ORDER) do if R.skills[id] and S.SkillSchool(id) == school then out[#out + 1] = S.SKILLS[id].name end end
+  for id in pairs(R.skills or {}) do
+    local sk = S.SKILLS[id]
+    if sk and S.SkillSchool(id) == school and (sk.signature or (S.EVOLVED and S.EVOLVED[id])) then out[#out + 1] = sk.name end
+  end
+  local pid = S.SCHOOLS[school].passive
+  local r = (R.passives or {})[pid] or 0
+  if r >= 1 then out[#out + 1] = ("%s %d"):format(S.PASSIVES[pid].name, r) end
+  return out
+end
+-- what each set does (keep in step with the numbers below)
+S.SET_TEXT = {
+  steel  = {"+10% Steel damage", "Every 5th Steel hit strikes twice"},
+  fire   = {"Fire hits burn for 3 s", "Burning foes explode when they die"},
+  frost  = {"Frost hits chill: 40% slower", "Chilled foes take +40% damage"},
+  storm  = {"Storm hits jump to 2 more foes", "A bolt hits the crowd every 5 s"},
+  arcane = {"Arcane areas +25% bigger", "Arcane skills recharge 20% faster"},
+  shadow = {"Shadow kills heal 2", "Shadow hits curse: +25% damage taken"},
+  holy   = {"Healing also shields you", "Holy skills +30% vs elites, bosses"},
+}
 -- the set tier: 2 held -> 1, 3 held -> 2 (the Spellblade lowers each by one)
 function S.ThemeTier(R, school)
   local C = R.tierC
@@ -329,7 +351,7 @@ function S.ThemeNote(R, c)
   for k, v in pairs(R.passives or {}) do R2.passives[k] = v end
   if c.type == "skill" then R2.skills[c.id] = c.level else R2.passives[c.id] = c.level end
   local after = S.ThemeTier(R2, school)
-  if after > before then return ("Completes %s %d/3"):format(S.SCHOOLS[school].name, after + 1) end
+  if after > before then return ("Completes %s %d/3: %s"):format(S.SCHOOLS[school].name, after + 1, S.SET_TEXT[school][after]) end
 end
 function S.OfferNote(R, c)
   local n = S.ThemeNote(R, c)
