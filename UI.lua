@@ -2720,6 +2720,7 @@ local function BuildFrames()
     if ns.StopMovie then ns.StopMovie(true) end
     wipe(keysHeld); ns.wasdTap = nil; pan = nil; drag = nil
     ns.StopMusic(); ns.StopBriefing()
+    if ns.StopMovieSound then ns.StopMovieSound() end   -- (the act card's fanfare is no movie, but plays like one)
     ns.RestoreVolumes()
     SetCur(nil)
     -- a Survivors or Hold the Line run pauses and is saved; else a campaign game is
@@ -3753,6 +3754,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     TidesAloftDB = TidesAloftDB or {}
     if TidesAloftDB.auto == nil then TidesAloftDB.auto = true end
     ns.RestoreVolumes()   -- in case WoW closed while the window was open
+    if ns.StopMusic then ns.StopMusic() end   -- (a Warcraft II song still going from before a /reload)
     assets = TidesAloftData and TidesAloftData.assets or {tilesets = {}, sprites = {}, icons = {}}
     UIA = assets.ui or {}
     ns.UpdateHires(true)

@@ -225,7 +225,8 @@ function ns.StartMusic(G, which)
 end
 function ns.StopMusic()
   listGen = listGen + 1   -- a pending "next song" from an old playlist does nothing
-  if playing then StopMusic(); playing = nil end
+  -- (always: a song keeps going through a /reload, and the new session doesn't know it started it)
+  StopMusic(); playing = nil
 end
 function ns.MusicSetting()
   local G = ns.state()
