@@ -108,7 +108,8 @@ SpriteFor = function(e)
     local s = Sprite(k.files[G.tileset]) or Sprite(k.files.summer)
     if s then return s end
   end
-  return Sprite(k.file)
+  -- (a lore campaign's unit: its own sheet, else its Warcraft II stand-in)
+  return Sprite(k.file) or Sprite(k.standin)
 end
 end
 
@@ -2937,7 +2938,7 @@ local function MissionList(race, exp)
   local out = {}
   for i, m in ipairs(AllMaps()) do
     local lv = ns.LevelKey(m)
-    if lv then
+    if lv and lv:find("^level") then   -- (lore campaigns' cc_ missions have lists of their own)
       local isExp = lv:find("^levelx") ~= nil
       local r = lv:sub(-1) == "o" and 1 or 0
       if r == race and isExp == (exp and true or false) then out[#out + 1] = {i = i, level = lv} end
@@ -2947,11 +2948,27 @@ local function MissionList(race, exp)
   return out
 end
 
+-- a lore campaign's missions that have a map, in the campaign's order
+function ns.CustomMissionList(key)
+  local c = ns.CUSTOM and ns.CUSTOM.campaigns[key]
+  local out, at = {}, {}
+  for i, m in ipairs(AllMaps()) do local lv = ns.LevelKey(m); if lv then at[lv] = at[lv] or i end end
+  for _, id in ipairs(c and c.missions or {}) do if at[id] then out[#out + 1] = {i = at[id], level = id} end end
+  return out
+end
+function ns.LoreCampaigns()
+  local out = {}
+  for _, key in ipairs(ns.CUSTOM and ns.CUSTOM.order or {}) do if #ns.CustomMissionList(key) > 0 then out[#out + 1] = key end end
+  return out
+end
+
 local function SkirmishList()
   local out = {}
   for i, m in ipairs(AllMaps()) do if not ns.LevelKey(m) then out[#out + 1] = i end end
   return out
 end
+
+ns.MissionList, ns.SkirmishList = MissionList, SkirmishList
 
 local function HasData()
   return #AllMaps() > 0 and assets and assets.tilesets and next(assets.tilesets) ~= nil
@@ -2995,10 +3012,11 @@ local function BuildMainMenu()
   s.items = {}
   local defs = {
     {"~!Continue", "C", function() ns.ContinueOrResume() end, function() return (G and not G.over and G.w) or DB().save end},
-    {"~!Human Campaign", "H", function() screens.campaign.race, screens.campaign.exp = 0, false; ns.ShowScreen("campaign") end, HasData},
-    {"~!Orc Campaign", "O", function() screens.campaign.race, screens.campaign.exp = 1, false; ns.ShowScreen("campaign") end, HasData},
-    {"Beyond the ~!Dark Portal", "D", function() screens.campaign.race, screens.campaign.exp = 0, true; ns.ShowScreen("campaign") end,
+    {"~!Human Campaign", "H", function() screens.campaign.race, screens.campaign.exp, screens.campaign.custom = 0, false, nil; ns.ShowScreen("campaign") end, HasData},
+    {"~!Orc Campaign", "O", function() screens.campaign.race, screens.campaign.exp, screens.campaign.custom = 1, false, nil; ns.ShowScreen("campaign") end, HasData},
+    {"Beyond the ~!Dark Portal", "D", function() screens.campaign.race, screens.campaign.exp, screens.campaign.custom = 0, true, nil; ns.ShowScreen("campaign") end,
       function() return #MissionList(0, true) + #MissionList(1, true) > 0 end},
+    {"Lo~!re Campaigns", "R", function() ns.ShowScreen("lore") end, function() return HasData() and #ns.LoreCampaigns() > 0 end},
     {"~!Load Game", "L", function() ns.OpenSaveDialog("load") end, function() return HasData() and #(DB().saves or {}) > 0 end},
     {"Custom ~!Game", "G", function() ns.ShowScreen("custom") end, HasData},
     {"~!Survivors", "S", function() if ns.ShowTown then ns.ShowTown() else ns.ShowScreen("survPick") end end, function() return HasData() and ns.SURV ~= nil end},
@@ -3057,7 +3075,7 @@ local function BuildCampaign()
   s.status = Label(s.stage, "large", 320, 150, "", "CENTER")
   s.mission = Label(s.stage, "large", 320, 180, "", "CENTER")
   s.go = WButton(s.stage, "large", "~!Continue Campaign", function()
-    local it = NextMission(MissionList(s.race, s.exp))
+    local it = NextMission(s:List())
     if it then HideScreens(); ns.StartGame(it.i) end
   end, "C")
   s.go:SetPoint("TOPLEFT", s.stage, "TOPLEFT", 208, -248)
@@ -3068,25 +3086,28 @@ local function BuildCampaign()
       return
     end
     s.confirm = nil
-    local list = MissionList(s.race, s.exp)
+    local list = s:List()
     local done = DB().done or {}
     for _, it in ipairs(list) do done[it.level] = nil end
     DB().done = done
     if list[1] then HideScreens(); ns.StartGame(list[1].i) end
   end, "N")
   s.restart:SetPoint("TOPLEFT", s.stage, "TOPLEFT", 208, -284)
-  s.back = WButton(s.stage, "small", "~!Back", function() ns.ShowScreen("main") end, "B")
+  s.back = WButton(s.stage, "small", "~!Back", function() ns.ShowScreen(s.custom and "lore" or "main") end, "B")
   s.back:SetPoint("TOPLEFT", s.stage, "TOPLEFT", 16, -440)
+  function s:List() return self.custom and ns.CustomMissionList(self.custom) or MissionList(self.race, self.exp) end
   s.swap = WButton(s.stage, "medium", "", function() s.race = 1 - s.race; s.confirm = nil; s:Refresh() end, "R")
   s.swap:SetPoint("TOPLEFT", s.stage, "TOPLEFT", 160, -440)
   function s:Refresh()
     self:SetBackground("ui/Menu_background_without_title")
-    local list = MissionList(self.race, self.exp)
-    local name = self.exp and ("Beyond the Dark Portal - " .. (self.race == 1 and "Orc" or "Human"))
+    local list = self:List()
+    local c = self.custom and ns.CUSTOM.campaigns[self.custom]
+    local name = c and (c.title .. (c.side and (" - " .. c.side) or ""))
+      or self.exp and ("Beyond the Dark Portal - " .. (self.race == 1 and "Orc" or "Human"))
       or ((self.race == 1 and "Orc" or "Human") .. " Campaign")
     self.title:SetText(name)
     self.swap:SetLabel(self.race == 1 and "~!Human Missions" or "O~!rc Missions")
-    if self.exp then self.swap:Show() else self.swap:Hide() end
+    if self.exp and not c then self.swap:Show() else self.swap:Hide() end
     local it, n = NextMission(list)
     local done = DB().done or {}
     local any = false
@@ -3109,6 +3130,36 @@ local function BuildCampaign()
     for _, b in ipairs({self.go, self.restart, self.back, self.swap}) do b:Skin() end
   end
   s:SetScript("OnHide", function() s.confirm = nil end)
+  return s
+end
+
+-- the lore campaigns: one button per campaign that has missions
+function ns.BuildLore()
+  local s = Screen(menu, "ui/Menu_background_without_title")
+  screens.lore = s
+  s.title = Label(s.stage, "large", 320, 28, "Lore Campaigns", "CENTER")
+  s.items = {}
+  for i = 1, 8 do
+    local b = WButton(s.stage, "large", "", function()
+      if not s.keys[i] then return end
+      screens.campaign.custom, screens.campaign.confirm = s.keys[i], nil
+      ns.ShowScreen("campaign")
+    end, tostring(i))
+    b:SetPoint("TOPLEFT", s.stage, "TOPLEFT", 208, -(96 + 40 * (i - 1)))
+    s.items[i] = b
+  end
+  s.back = WButton(s.stage, "small", "~!Back", function() ns.ShowScreen("main") end, "B")
+  s.back:SetPoint("TOPLEFT", s.stage, "TOPLEFT", 16, -440)
+  function s:Refresh()
+    self:SetBackground("ui/Menu_background_without_title")
+    self.keys = ns.LoreCampaigns()
+    for i, b in ipairs(self.items) do
+      local c = self.keys[i] and ns.CUSTOM.campaigns[self.keys[i]]
+      if c then b:SetLabel(c.title .. (c.side and (" - " .. c.side) or "")); b:Show() else b:Hide() end
+      b:Skin()
+    end
+    self.back:Skin()
+  end
   return s
 end
 
@@ -3533,6 +3584,7 @@ function ns.BuildMenu()
   menu:Hide()
   BuildMainMenu()
   BuildCampaign()
+  ns.BuildLore()
   BuildCustom()
   BuildOptions()
   BuildBriefing()
@@ -3574,6 +3626,13 @@ function ns.ResultsContinue()
 end
 
 function ns.NextLevelIndex(level)
+  local key, at
+  if ns.CustomCampaignOf then key, at = ns.CustomCampaignOf(level) end
+  if key then
+    local nx = ns.CUSTOM.campaigns[key].missions[at + 1]
+    for _, it in ipairs(nx and ns.CustomMissionList(key) or {}) do if it.level == nx then return it.i end end
+    return nil
+  end
   local n, race = level:match("^level(%d+)([ho])$")
   local nx
   if n then nx = ("level%02d%s"):format(tonumber(n) + 1, race)
@@ -3704,6 +3763,9 @@ ns.Debug = {
   cursor = function() return curKind end,
   updateCursor = function(dt) UpdateCursor(dt or 0.016) end,
   redraw = function() DrawScene() end,
+  spriteFor = function(e) return SpriteFor(e) end,
+  missions = function(race, exp) return ns.MissionList(race, exp) end,
+  skirmish = function() return ns.SkirmishList() end,
   minimapClick = function(btn, x, y)
     mmPoint = {x + 0.5, y + 0.5}
     minimap:GetScript("OnMouseDown")(minimap, btn); minimap:GetScript("OnMouseUp")(minimap, btn)
@@ -3886,6 +3948,12 @@ SlashCmdList.TIDESALOFT = function(msg)
     Print(("Music: %s. Sounds started since the last stop: %d. Window: %s."):format(
       ns.MusicPlaying() and "playing" or "stopped", ns.LiveSounds(), main:IsShown() and "open" or "closed"))
     ns.StopAllSound(); Print("Stopped everything the addon started.")
+  elseif msg == "proof" then
+    -- the lore campaigns' hidden test mission
+    for i, m in ipairs(AllMaps()) do
+      if ns.LevelKey(m) == "cc_proof_01" then main:Show(); HideScreens(); ns.StartGame(i); return end
+    end
+    Print("The proof mission's map isn't installed.")
   elseif msg == "intro" then
     main:Show()
     if ns.HasMovie("gameintro") then ns.PlayMovie("gameintro", function() if not (G and G.w and not G.over) then ns.ShowMenu() end end)

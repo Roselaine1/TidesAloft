@@ -569,9 +569,10 @@ SMS_UNIT_NAMES = [
 SWAMP_WARNED = False
 
 
-def encode_map(name, m):
+def encode_map(name, m, need_art=True):
     ts = TILESETS[m["tileset"]] if m["tileset"] < 4 else "summer"
-    if ts not in TILESET_PAL:
+    # (need_art=False: tools/mapgen.py, which runs without your Warcraft II files)
+    if need_art and ts not in TILESET_PAL:
         global SWAMP_WARNED
         if not SWAMP_WARNED:
             log("   (your data has no swamp art; swamp maps will be skipped)")

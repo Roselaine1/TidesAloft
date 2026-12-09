@@ -14,10 +14,13 @@ Data\Maps.lua
 Data\Sounds.lua
 Data\Texts.lua
 Data\Movies.lua
+CustomMaps.lua
+CampaignArt.lua
 Rules.lua
 Tiles.lua
 Bezel.lua
 Campaigns.lua
+CustomCampaigns.lua
 AIScripts.lua
 Survivors\Data.lua
 Survivors\Codex.lua
