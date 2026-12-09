@@ -54,9 +54,11 @@ hills, Southshore's coast or the Grim Batol mountains at once.
   a clone; converted Warcraft II folders (Art, Data, Sounds, Movies) stay gitignored; fetch and rebase
   before pushing, never force-push.
 - Warcraft II's own art, sounds and map data come only from the player's copy through the converter.
-- Rose's sprites stay private (ArtSource/, Art/ are gitignored), installed straight to her PC as with
-  the secret heroes. **Builder's call:** every new unit has a stand-in from the converted Warcraft II
-  sprites, so a campaign is playable without Rose's art.
+- **Campaign sprites go in the repo** (Rose, 2026-12-09: fan art, never sold): the sheets Rose draws for
+  the campaigns are tracked in their own folder and ship with the addon. The secret Survivors heroes'
+  sheets stay private (ArtSource/, Art/ stay gitignored), since the pictures would show the hidden
+  roster. Rose's other pictures and voices stay private too. **Builder's call:** every new unit also has
+  a stand-in from the converted Warcraft II sprites, for players who haven't updated yet and for testing.
 - **Secret characters (relaxed by Rose):** campaign files may name lore characters in plain text, secret
   heroes included ("it makes players hope they are in Survivors"). The Survivors side is unchanged: the
   codex stays encoded, and nothing in Survivors code, data, docs or commits links a name to the hidden
@@ -102,7 +104,8 @@ Rose picked A, adding that maps follow the WoW zones' layout.
   era starts, so she can draw them. Internment Years: mostly existing units, plus camp buildings, named
   heroes and the captive dragon queen. Kul Tiras: trolls, pirates, ships, harbour buildings. Third War:
   two full races, undead and night elf (workers, soldiers, casters, buildings, upgrades, AI).
-- Sprites go through the existing art pipeline (`tools/secretart.py` route), private, with stand-ins.
+- Sprites go through the existing art pipeline (`tools/secretart.py` route) into a tracked campaign art
+  folder, with stand-ins.
 
 ### Flight-path missions
 
