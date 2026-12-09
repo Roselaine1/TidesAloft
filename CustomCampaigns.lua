@@ -75,6 +75,15 @@ function Kit.Spawn(G, kind, player, x, y) return ns.Spawn(kind, player, x, y, tr
 function Kit.Give(G, kind, player)
   for _, e in pairs(G.units) do if e.kind == kind and not e.dead then e.owner, e.order = player, nil end end
 end
+-- a band that appears at one place and attack-moves on another; returns its units
+function Kit.Raid(G, player, kinds, fx, fy, tx, ty)
+  local out = {}
+  for i, kind in ipairs(kinds) do
+    local e = ns.Spawn(kind, player, fx + (i - 1) % 3, fy + math.floor((i - 1) / 3), true)
+    if e then ns.Order(e, {type = "attackmove", tx = tx, ty = ty}); out[#out + 1] = e end
+  end
+  return out
+end
 -- a death the story calls for: it doesn't count as losing a hero
 function Kit.Kill(G, kind)
   if G.kit then G.kit.scripted[kind] = true end

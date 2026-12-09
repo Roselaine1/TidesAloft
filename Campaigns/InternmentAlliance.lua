@@ -118,6 +118,11 @@ ns.DefineMission("cc_iy_a4", {
       K.Say(G, "A vast black dragon falls on the Dragonmaw works. It is not here for you, but it will not spare you either.")
       K.Spawn(G, "unit-cc-deathwing", 3, 80, 30)
     end},
+    {when = function(api, G) return K.Time(G) > 330 end, run = function(G)
+      K.Say(G, "The black dragon rises over Grim Batol and is gone into the east. Whatever he wanted here, he has it.")
+      G.kit.scripted["unit-cc-deathwing"] = true
+      for _, e in pairs(G.units) do if e.kind == "unit-cc-deathwing" and not e.dead then ns.Kill(e, true) end end
+    end},
   },
   victory = function(api)
     return function()

@@ -29,7 +29,7 @@ ns.DefineMission("cc_iy_h1", {
     .. "raised him in Durnholde Keep as a slave and a gladiator. He named him Thrall.\n\n"
     .. "Thrall is grown now, and he has had enough. Taretha Foxton, the one human in Durnholde who ever treated him as a "
     .. "friend, has promised a distraction. When it comes, slip out of the keep and make for the cave in the hills, "
-    .. "where she will meet you with supplies. Thrall can fight, but not the whole garrison.",
+    .. "where she will meet you with supplies. Thrall can fight, but not the whole garrison, and the north gate is watched.",
   units = {}, heroes = {"unit-cc-thrall"},
   setup = function(G)
     K.Spawn(G, "unit-cc-thrall", 0, 36, 36)
@@ -42,6 +42,11 @@ ns.DefineMission("cc_iy_h1", {
         if e.owner == 1 and not e.dead and e.kind == "unit-footman" and e.y > 36 then ns.Order(e, {type = "move", tx = 14, ty = 46}) end
       end
     end},
+    -- (the north gate is watched: run past it and the alarm goes up, and riders cut the road to the hills)
+    {when = function(api, G) return K.Near(G, "unit-cc-thrall", 46, 20, 9) end, run = function(G)
+      K.Say(G, "A horn on the north wall: the guards have seen you. Riders are cutting the road to the hills!")
+      K.Raid(G, 1, {"unit-knight", "unit-knight", "unit-knight"}, 54, 9, 57, 12)
+    end},
   },
   victory = function(api) return function() return K.Near(ns.state(), "unit-cc-thrall", 57, 12, 3) end end,
 })
@@ -49,7 +54,7 @@ ns.DefineMission("cc_iy_h1", {
 -- 2. The Warsong
 ns.DefineMission("cc_iy_h2", {
   title = "The Warsong",
-  objectives = {"-Escape the camp before Blackmoore finds you", "-Find Grom Hellscream in the hills to the north-east", "-Thrall must survive"},
+  objectives = {"-Escape the camp", "-Find Grom Hellscream in the hills to the north-east", "-Beat off Blackmoore's riders", "-Thrall must survive"},
   briefing = "Free at last, Thrall went looking for his own people, and was caught and thrown into an internment camp "
     .. "like any other orc. The orcs here barely lift their heads. They have forgotten how to be anything but prisoners.\n\n"
     .. "One of them still remembers a chieftain who never surrendered: Grom Hellscream of the Warsong clan, still free in "
@@ -60,13 +65,29 @@ ns.DefineMission("cc_iy_h2", {
     K.Spawn(G, "unit-cc-grom", 2, 51, 10)
   end,
   events = {
-    {when = function(api, G) return K.Time(G) > 25 end, run = function(G)
-      K.Say(G, "Horses at the gate: Blackmoore has come for you.")
-      K.Spawn(G, "unit-cc-blackmoore", 1, 12, 54)
-      K.Spawn(G, "unit-knight", 1, 14, 55); K.Spawn(G, "unit-knight", 1, 10, 55)
+    {when = function(api, G) return K.Time(G) > 20 end, run = function(G)
+      K.Say(G, "Horses at the gate: Blackmoore has come for you, and his riders are on your trail.")
+      local t = heroAt(G, "unit-cc-thrall")
+      for i, kind in ipairs({"unit-cc-blackmoore", "unit-knight", "unit-knight"}) do
+        local e = K.Spawn(G, kind, 1, 9 + i * 2, 55)
+        if e and t then ns.Order(e, {type = "attack", target = t}) end
+      end
+    end},
+    {when = function(api, G) return K.Alive(G, "unit-cc-grom") end, run = function(G)
+      K.Say(G, "Grom Hellscream laughs at the riders on Thrall's heels. The Warsong take up their axes.")
+      for _, e in pairs(G.units) do if e.owner == 2 and not e.dead then e.owner, e.rescued, e.order = G.human, true, nil end end
+    end},
+    -- (Blackmoore is no fighter when it goes badly: hurt, he rides back to Durnholde)
+    {when = function(api, G) local b = heroAt(G, "unit-cc-blackmoore"); return b and b.hp < b.k.hp * 0.5 end, run = function(G)
+      K.Say(G, "Blackmoore wheels his horse and rides for Durnholde, cursing.")
+      G.kit.scripted["unit-cc-blackmoore"] = true
+      local b = heroAt(G, "unit-cc-blackmoore"); if b then ns.Kill(b, true) end   -- (gone from the field, not dead)
     end},
   },
-  victory = function(api) return function() return K.Alive(ns.state(), "unit-cc-grom") end end,
+  victory = function(api) return function()
+    local G = ns.state()
+    return K.Alive(G, "unit-cc-grom") and G.kit.fired[1] and K.Count(G, 1, "unit-knight") == 0
+  end end,
 })
 
 -- 3. The Frostwolves

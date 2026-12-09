@@ -4,7 +4,7 @@ name: The Black Wing
 tileset: wasteland
 size: 96 96
 player: 0 human person gold=3000 wood=1500 oil=0 start=16,20
-player: 1 orc computer gold=0 wood=0 oil=0 ai=wc2-passive
+player: 1 orc computer gold=1500 wood=800 oil=0 ai=wc2-land-attack
 unit: unit-town-hall 0 14 18
 unit: unit-peasant 0 19 20
 unit: unit-peasant 0 19 22
@@ -30,8 +30,12 @@ unit: unit-grunt 1 63 45
 unit: unit-grunt 1 62 50
 unit: unit-grunt 1 63 51
 unit: unit-grunt 1 74 48
-unit: unit-axethrower 1 70 40
-unit: unit-axethrower 1 72 41
+unit: unit-grunt 1 70 40
+unit: unit-grunt 1 72 41
+unit: unit-grunt 1 66 46
+unit: unit-peon 1 76 46
+unit: unit-peon 1 77 47
+unit: unit-gold-mine 15 78 58 4
 terrain:
 ...........................^^^^^^^^...............................................^^^^^^^^^^^^^^
 .....^^^..................^^^^^^^^^^..............................................^^^^^^^^^^^^^^
