@@ -38,8 +38,10 @@ hills, Southshore's coast or the Grim Batol mountains at once.
   events are followed exactly; the wording is ours. (The repo is public.)
 - An in-addon map editor (considered: approach C below). Maybe later, once campaigns exist.
 - Narrated voice briefings at first: text. Rose may add voices later, as with the secret heroes.
-- Deciding now whether heroes carry over between missions or players choose the next mission. Proposed
-  in conversation, not settled: open, to be raised when the first campaign is planned.
+- Carrying heroes or units over between missions (Rose, 2026-12-09: no carry-over). Every mission starts
+  with what the lore puts there, as in Warcraft II.
+- Choosing the next mission: missions run in the lore's order, one after another (builder's call, Rose
+  may change it).
 
 ## Anti-goals (a failure even if it works)
 
