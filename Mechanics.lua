@@ -235,6 +235,9 @@ function ns.NewGame(map, opts)
           -- Warcraft II's "One Peasant Only": a single worker at the start location
           local wx, wy = ns.FindFreeNear(pl.start[1], pl.start[2], 12)
           if wx then ns.Spawn(ns.RACE[pl.race].worker, p, wx, wy, true) end
+          -- (enough for a town hall: a map made for full bases can start you on 1000 gold, and a
+          --  lone worker with no hall can never bring any back)
+          pl.gold = max(pl.gold, 2000); pl.wood = max(pl.wood, 1000); pl.oil = max(pl.oil, 1000)
         elseif not hasHall and pl.start[1] and pl.start[1] >= 0 then
           local sx, sy = pl.start[1], pl.start[2]
           local RR = ns.RACE[pl.race]
