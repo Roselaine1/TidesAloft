@@ -17,7 +17,18 @@ function ns.DefineMission(id, def)
   for kind in pairs(R.units or {}) do allow[#allow + 1] = {"one", kind, "F"} end
   for kind in pairs(R.upgrades or {}) do allow[#allow + 1] = {"one", kind, "F"} end
   for _, kind in ipairs(def.units or {}) do allow[#allow + 1] = {"one", kind, "A"} end
-  for _, kind in ipairs(def.research or {}) do allow[#allow + 1] = {"one", kind, "R"} end
+  -- research: "A" can be researched, "R" starts done. Unless a mission names its own, every upgrade can be
+  -- researched (a building's buttons only show when you may build it), as in Warcraft II's later missions
+  if def.research then
+    for _, kind in ipairs(def.research) do allow[#allow + 1] = {"one", kind, "A"} end
+  else
+    for kind in pairs(R.upgrades or {}) do allow[#allow + 1] = {"one", kind, "A"} end
+  end
+  -- every Warcraft II mission starts with these spells known
+  for _, kind in ipairs({"upgrade-holy-vision", "upgrade-fireball", "upgrade-eye-of-kilrogg", "upgrade-death-coil"}) do
+    if (R.upgrades or {})[kind] then allow[#allow + 1] = {"one", kind, "R"} end
+  end
+  for _, kind in ipairs(def.researched or {}) do allow[#allow + 1] = {"one", kind, "R"} end
   local triggers = {}
   if def.victory then triggers[#triggers + 1] = {action = "ActionVictory", build = def.victory} end
   triggers[#triggers + 1] = {action = "ActionDefeat", build = def.defeat or function(api)
