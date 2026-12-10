@@ -96,6 +96,15 @@ local function RubbleSprite(e)
   return Sprite("tilesets/" .. G.tileset .. "/neutral/buildings/" .. name) or Sprite("tilesets/summer/neutral/buildings/" .. name)
 end
 
+-- your own hero sheet that secretart.py noted for a lore unit (a lore.txt in its folder, kept on your PC)
+function ns.LoreArt(kind)
+  for _, art in pairs(TidesAloftData and TidesAloftData.secretArt or {}) do
+    if art.sheet and type(art.lore) == "table" then
+      for _, l in ipairs(art.lore) do if l == kind then return art.sheet end end
+    end
+  end
+end
+
 SpriteFor = function(e)
   local k = e.k
   if e.rubble then return RubbleSprite(e) end
@@ -108,8 +117,8 @@ SpriteFor = function(e)
     local s = Sprite(k.files[G.tileset]) or Sprite(k.files.summer)
     if s then return s end
   end
-  -- (a lore campaign's unit: its own sheet, else its Warcraft II stand-in)
-  return Sprite(k.file) or Sprite(k.standin)
+  -- (a lore campaign's unit: its own sheet, else one of your private hero sheets noted for it, else its stand-in)
+  return Sprite(k.file) or ns.LoreArt(e.kind) or Sprite(k.standin)
 end
 end
 

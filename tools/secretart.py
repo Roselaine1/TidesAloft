@@ -8,6 +8,9 @@ whole sprite sheet. Draw over it in tools/SpriteMaker.html (or any pixel editor,
 size), save it as sheet.png in the same folder, and run this again: the hero then walks,
 attacks and falls with your frames. A sheet.png wins over a stand.png.
 
+A lore campaign unit can wear your sheet too: put a lore.txt in the hero's folder naming the
+campaign unit (unit-cc-<name>, as in Campaigns/), and run this again.
+
 One picture instead:
 Put a stand.png (the whole figure, side-on, facing right) and a portrait.png
 (head and shoulders) on a plain background in ArtSource/Secret/<folder>/, then
@@ -622,6 +625,9 @@ def convert(addon):
                 print("%s: sheet done" % hid)
             except (ValueError, OSError) as ex:
                 print("%s: %s" % (hid, ex))
+        lore = read_lore(folder)
+        if lore:
+            entry["lore"] = lore
         stand = os.path.join(folder, "stand.png")
         # no art of your own: the stand-in, repainted in the hero's colours
         if "sheet" not in entry and not os.path.exists(stand) and sh and hid in RECOLOR:
@@ -724,6 +730,15 @@ def convert(addon):
         hires.make(addon, quiet=True)
     except Exception as ex:  # noqa - the game works without it
         print("(sharper copies skipped: %s)" % ex)
+
+
+def read_lore(folder):
+    """The lore campaign units this hero's sheet also draws: lore.txt in the folder, one unit per line
+    (unit-cc-...). It stays on this PC like the rest of ArtSource/."""
+    path = os.path.join(folder, "lore.txt")
+    if not os.path.exists(path):
+        return []
+    return [w for w in open(path, encoding="utf-8").read().split() if re.match(r"^unit-cc-[a-z0-9-]+$", w)]
 
 
 BLOCK_START = "-- secretart.py: your own pictures (begin)"
