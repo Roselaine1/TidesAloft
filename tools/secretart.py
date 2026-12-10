@@ -721,6 +721,7 @@ def convert(addon):
     with open(path, "w") as f:
         f.write(text + block)
     print("Wrote %d hero(es). Check Art/Secret/preview.tga, then /reload in game." % len(result))
+    write_shared(addon, out_dir, result)
     # their sharper copies too (tools/hires.py; it skips what hasn't changed)
     try:
         import importlib.util
@@ -730,6 +731,48 @@ def convert(addon):
         hires.make(addon, quiet=True)
     except Exception as ex:  # noqa - the game works without it
         print("(sharper copies skipped: %s)" % ex)
+
+
+SHARED_DIR = "SecretArt"
+SHARED_TEX = "Interface\\AddOns\\TidesAloft\\SecretArt\\"
+
+
+def write_shared(addon, out_dir, result):
+    """The copy that goes in the repo, so a clone (a playtester's) gets your heroes too: SecretArt/ holds each
+    hero's sheet, and SecretArt.lua adds them for any hero this PC hasn't built itself. A hero whose folder
+    has a private.txt stays off it. Commit the changes with GitHub Desktop."""
+    import shutil
+    dest = os.path.join(addon, SHARED_DIR)
+    os.makedirs(dest, exist_ok=True)
+    src_root = os.path.join(addon, "ArtSource", "Secret")
+    shared = {}
+    for hid in sorted(result):
+        sheet = result[hid].get("sheet")
+        if not sheet or os.path.exists(os.path.join(src_root, hid, "private.txt")):
+            continue
+        entry = dict(sheet, pages=[])
+        for pg in sheet["pages"]:
+            name = pg["path"].split("\\")[-1]
+            shutil.copyfile(os.path.join(out_dir, name + ".tga"), os.path.join(dest, name + ".tga"))
+            entry["pages"].append(dict(pg, path=SHARED_TEX + name))
+        shared[hid] = {"sheet": entry}
+    for f in os.listdir(dest):   # (a hero taken off, or a page no longer made)
+        if f.endswith(".tga") and f.split("_")[0] not in shared:
+            os.remove(os.path.join(dest, f))
+    with open(os.path.join(addon, "SecretArt.lua"), "w", newline="\n") as f:
+        f.write(SHARED_LUA % W.lua(shared))
+    print("Shared %d hero(es) in SecretArt/ for the repo." % len(shared))
+
+
+SHARED_LUA = """-- made by tools/secretart.py: the secret heroes' own sheets, shared through the repo so every clone has them.
+-- A hero this PC built itself (Data/Assets.lua) keeps its own copy.
+TidesAloftData = TidesAloftData or {}
+local mine = TidesAloftData.secretArt or {}
+for id, art in pairs(%s) do
+  if not mine[id] then mine[id] = art end
+end
+TidesAloftData.secretArt = mine
+"""
 
 
 def read_lore(folder):

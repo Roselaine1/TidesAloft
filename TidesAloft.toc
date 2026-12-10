@@ -16,11 +16,13 @@ Data\Texts.lua
 Data\Movies.lua
 CustomMaps.lua
 CampaignArt.lua
+SecretArt.lua
 Rules.lua
 Tiles.lua
 Bezel.lua
 Campaigns.lua
 CustomCampaigns.lua
+Campaigns\LoreArt.lua
 Campaigns\InternmentAlliance.lua
 Campaigns\InternmentHorde.lua
 AIScripts.lua

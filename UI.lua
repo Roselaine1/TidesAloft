@@ -98,7 +98,10 @@ end
 
 -- your own hero sheet that secretart.py noted for a lore unit (a lore.txt in its folder, kept on your PC)
 function ns.LoreArt(kind)
-  for _, art in pairs(TidesAloftData and TidesAloftData.secretArt or {}) do
+  local all = TidesAloftData and TidesAloftData.secretArt or {}
+  local id = ns.LORE_ART and ns.LORE_ART[kind]   -- (Campaigns/LoreArt.lua: the links shared through the repo)
+  if id and all[id] and all[id].sheet then return all[id].sheet end
+  for _, art in pairs(all) do
     if art.sheet and type(art.lore) == "table" then
       for _, l in ipairs(art.lore) do if l == kind then return art.sheet end end
     end
@@ -2921,9 +2924,15 @@ OnFrameUpdateBody = function(_, elapsed)
       res.clock:SetText(G.paused and "~<Paused~>" or "")
       ns.UpdateLED()
       UpdatePanel()
+      -- (a long story line wraps inside the map view; each line starts below the one before)
+      local mw, y = view:GetWidth() - 8, 4
       for i = 1, 4 do
         local m = G.msgs[#G.msgs - 4 + i]
-        msgs[i]:SetText(m and m.text or "")
+        local t = msgs[i]
+        if t.maxw ~= mw then t:SetWrap(mw, "LEFT") end
+        t:SetText(m and m.text or "")
+        t:SetPoint("TOPLEFT", overlayLayer, "TOPLEFT", 4, -y)
+        if m then y = y + max(16, t:Height()) end
       end
       if G.over and not screens.results:IsShown() then ns.ShowResults() end
     end
@@ -3773,6 +3782,7 @@ ns.Debug = {
   updateCursor = function(dt) UpdateCursor(dt or 0.016) end,
   redraw = function() DrawScene() end,
   spriteFor = function(e) return SpriteFor(e) end,
+  messages = function() return msgs end,
   missions = function(race, exp) return ns.MissionList(race, exp) end,
   skirmish = function() return ns.SkirmishList() end,
   minimapClick = function(btn, x, y)
