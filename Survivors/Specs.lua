@@ -4,10 +4,9 @@
 --   row 5: a capstone, pick one of two (1 rank), and Mastery training (10 ranks)
 -- One pool of points (S.TalentPoints); every hero spends the whole pool in their own tree, and
 -- switching spec is free. A spec also gives its Mastery effect for nothing.
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, max, min, random = math.floor, math.max, math.min, math.random
-local sqrt, cos, sin, PI = math.sqrt, math.cos, math.sin, math.pi
 
 S.TALENT_ROW_GATE = 3     -- a row needs 3 points per row above it, in the spec
 S.REBUILD_FEE = 50
@@ -577,11 +576,6 @@ S.TalentPairTaken = function(P, id, hero)
   local x = Node(P, id, hero)
   return x and PairTaken(nodes, S.Build(P, hero), x)
 end
-S.TalentRowOpen = function(P, id, hero)
-  local nodes = S.SpecNodes(P, hero)
-  local x = Node(P, id, hero)
-  return x and RowOpen(nodes, S.Build(P, hero), x)
-end
 
 function S.CanAddTalent(P, id, hero)
   local x = Node(P, id, hero)
@@ -731,7 +725,6 @@ local function MV(R, kind)
   local T = R.statT
   return S.MasteryValue(kind, T and T.mastery or 0)
 end
-S.SpecMastery = MV
 
 function S.SpecStart(R, P)
   R.spec = S.SpecRun(P, R.heroKind)

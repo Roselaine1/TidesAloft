@@ -1,11 +1,11 @@
 -- TidesAloft Survivors: arena events (one run in three hides one, on its own arena; the camp points the way)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
-local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
+local floor, min, max, random = math.floor, math.min, math.max, math.random
 local cos, sin, PI = math.cos, math.sin, math.pi
 
 S.SECRET_CHANCE = 1 / 3
-local SPAWN_MIN, SPAWN_MAX, EDGE, FROM_CENTRE = 150, 560, 4, 20   -- (a forced one: in pace, rounds 2 to 4)
+local EDGE, FROM_CENTRE = 4, 20
 -- a rolled one: on its home arena, this long into the horde there (seconds of pace), never before HOME_MIN
 local HOME_MIN, HOME_WAIT, HOME_SPREAD = 60, 20, 40
 
@@ -132,7 +132,6 @@ S.EVENTS.p03.spawn = function(R, ev)
   x, y = max(12, min(S.ARENA - 12, x)), max(12, min(S.ARENA - 12, y))
   ev.pieces = {{kind = "grave", x = x, y = y}, {kind = "echo", x = x, y = y}}
   for i = 1, c.marks or 3 do
-    local a = (i / (c.marks or 3)) * 2 * PI + random() * 1.2
     local mx, my = S.EventSpot(R, x, y, 3, near)
     ev.pieces[#ev.pieces + 1] = {kind = "moon", x = mx, y = my, held = 0}
   end
@@ -235,9 +234,6 @@ end
 local function Dice(R)
   if not R.eventRng then R.eventRng = S.ITEMS.NewRng((R.seed or 1) * 7 + 13 + floor((R.tier or 1) * 101)) end
   return R.eventRng
-end
-function S.EventForce(R, id)
-  R.event = {id = id, at = SPAWN_MIN + Dice(R)() * (SPAWN_MAX - SPAWN_MIN)}
 end
 -- each secret's home arena (from the codex)
 function S.EventHome(id)

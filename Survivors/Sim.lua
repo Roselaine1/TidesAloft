@@ -1,8 +1,8 @@
 -- TidesAloft Survivors: the arena simulation (no frames; ticked by the view or by tests)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local R_ = ns.R
-local floor, sqrt, min, max, abs, random = math.floor, math.sqrt, math.min, math.max, math.abs, math.random
+local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
 local atan2, cos, sin, PI = math.atan2, math.cos, math.sin, math.pi
 local CYCLE = 1 / 30
 
@@ -20,7 +20,6 @@ local function WalkSpeed(u)
   walkCache[u] = s
   return s
 end
-S.WalkSpeed = WalkSpeed
 
 local function SeqLen(u, name)
   local a = R_.anims[u.anim or ""]
@@ -30,7 +29,6 @@ local function SeqLen(u, name)
   for _, f in ipairs(seq) do t = t + max(1, f[2] or 0) end
   return t * CYCLE
 end
-S.SeqLen = SeqLen
 
 -- WC2 facing 0..7 = N NE E SE S SW W NW from a direction vector
 local function Facing(dx, dy, old)
@@ -46,7 +44,6 @@ local function WCDamage(basic, pierce, armor)
   local d = max(0, (basic or 0) - (armor or 0)) + (pierce or 0)
   return max(1, floor(d * (0.5 + random() * 0.5) + 0.5))
 end
-S.WCDamage = WCDamage
 
 local function Clamp(v) return max(0.5, min(S.ARENA - 0.5, v)) end
 
@@ -292,7 +289,6 @@ local function AddGold(R, n)
   R.gold = R.gold + n
   R.goldFound = (R.goldFound or 0) + n
 end
-S.AddGold = AddGold
 
 local function DropPickup(R, x, y, kind, value)
   local P = R.pickups
@@ -779,7 +775,6 @@ local function MakeOffer(R)
   if #offer < 3 then offer[#offer + 1] = R.noHeal and {type = "gold", level = 30} or {type = "heal", level = 30} end
   return offer
 end
-S.MakeOffer = MakeOffer
 
 function S.GainXP(R, n)
   R.xp = R.xp + n * (R.xpMul or 1)

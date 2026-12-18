@@ -46,8 +46,6 @@ function ns.RestoreVolumes()
 end
 local function Files() return TidesAloftData and TidesAloftData.sounds or {} end
 
-function ns.HasSounds() return next(Files()) ~= nil end
-function ns.HasMusic() return TidesAloftData and TidesAloftData.music and next(TidesAloftData.music) ~= nil end
 
 -- resolve a sound group name (as used by the game rules) to playable files
 local cache = {}

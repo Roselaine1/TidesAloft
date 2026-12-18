@@ -2,7 +2,7 @@
 -- Missions register into the same tables Warcraft II's missions use (ns.CAMPAIGNS for the rules and
 -- victory, TidesAloftData.texts for the briefing), under ids starting "cc_" so they never mix with
 -- Warcraft II's "levelNN" missions. Their maps come from CustomMaps.lua (tools/mapgen.py).
-local ADDON, ns = ...
+local _, ns = ...
 ns.CAMPAIGNS = ns.CAMPAIGNS or {}
 ns.CUSTOM = {order = {}, campaigns = {}}
 
@@ -74,11 +74,6 @@ end
 function Kit.Count(G, player, kind)
   local n = 0
   for _, e in pairs(G.units) do if not e.dead and e.owner == player and (not kind or e.kind == kind) then n = n + 1 end end
-  return n
-end
-function Kit.Rescued(G)
-  local n = 0
-  for _, e in pairs(G.units) do if Mine(G, e) and e.rescued then n = n + 1 end end
   return n
 end
 function Kit.Say(G, text) ns.Msg(G.human, text) end

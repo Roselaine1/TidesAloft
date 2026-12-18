@@ -1,7 +1,7 @@
 -- TidesAloft Survivors: rounds. Six of them: a horde, then a boss on a cleared field, then a camp.
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
-local floor, min, max, random = math.floor, math.min, math.max, math.random
+local floor, max, random = math.floor, math.max, math.random
 
 S.ROUNDS = 6
 S.ROUND_HORDE = 150      -- seconds of horde a round (six of them: the old 15 minutes of waves)

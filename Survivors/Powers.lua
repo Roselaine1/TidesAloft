@@ -1,9 +1,9 @@
 -- TidesAloft Survivors: skill powers - Rare and better gear can change how one skill works
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local K = S.SKILLS
-local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
-local cos, sin, atan2, PI = math.cos, math.sin, math.atan2, math.pi
+local sqrt, min, max, random = math.sqrt, math.min, math.max, math.random
+local cos, sin, PI = math.cos, math.sin, math.pi
 local function Dmg(R, b) return b * R.dmgMul end
 local function Spell(R, b) return b * R.dmgMul * (S.SpellMul and S.SpellMul(R) or 1) end
 

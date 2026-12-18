@@ -1,6 +1,6 @@
 -- TidesAloft: Warcraft II engine (simulation; no WoW UI calls in here)
 -- Game rules come from Rules.lua (extracted from Wargus' WC2 data scripts).
-local ADDON, ns = ...
+local _, ns = ...
 local R = ns.R
 local floor, abs, sqrt, min, max, random = math.floor, math.abs, math.sqrt, math.min, math.max, math.random
 local tinsert, tremove = table.insert, table.remove
@@ -123,20 +123,15 @@ local G
 ns.state = function() return G end
 ns.setState = function(s) G = s end
 
-local B64 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/"
-local B64V = {}
-for i = 1, 64 do B64V[B64:byte(i)] = i - 1 end
 
 local function idx(x, y) return y * G.w + x + 1 end
 ns.idx = function(x, y) return y * G.w + x + 1 end
 local function InBounds(x, y) return x >= 0 and y >= 0 and x < G.w and y < G.h end
-ns.InBounds = InBounds
 
 local function Event(kind, e, extra)
   local ev = G.events
   if #ev < 96 then ev[#ev + 1] = {kind, e, extra} end
 end
-ns.Event = Event
 
 function ns.Msg(owner, text)
   if owner == G.human then
@@ -159,7 +154,6 @@ local function Passable(layer, x, y)
   return (t == "L" or t == "C") and not o
 end
 ns.Passable = Passable
-function ns.Walkable(x, y) return Passable("land", x, y) end
 
 ---------------------------------------------------------------------------
 -- players, upgrades, requirements
@@ -363,7 +357,7 @@ function ns.Transform(e, kind, keepHp)
   if e.k.mana and not e.mana then e.mana = 85 end
 end
 
-local function Unload(t, x, y) end -- forward
+local Unload -- defined below
 
 function ns.Kill(e, silent)
   if e.dead then return end
@@ -499,7 +493,6 @@ local function CanBeAt(e, x, y)
   end end
   return true
 end
-ns.CanBeAt = CanBeAt
 local function Claim(e, x, y)
   local m = G.uocc[e.k.layer]
   local s = USize(e)
@@ -515,7 +508,6 @@ local function Claim(e, x, y)
   end end
 end
 local function IsMoving(u) return u.stepping or (u.path and #u.path > 0 and (u.blockT or 0) < 0.3) end
-ns.IsMoving = IsMoving
 local function FreeSpotFor(e, x, y, rad)
   for r = 0, rad do
     for dy = -r, r do for dx = -r, r do
@@ -523,7 +515,6 @@ local function FreeSpotFor(e, x, y, rad)
     end end
   end
 end
-ns.FreeSpotFor = FreeSpotFor
 local function OccOrder(a, b)
   local sa, sb = a.stepping and 0 or 1, b.stepping and 0 or 1
   if sa ~= sb then return sa < sb end
@@ -569,7 +560,6 @@ local function Nudge(b, mover)
     if o.type == "harvest" and mover.order and mover.order.type == "harvest" then return end
     if o.type == "attack" and o.target and not o.target.dead and Dist(b, o.target) <= Stat(b, "range") + 1 then return end
   end
-  local s = USize(b)
   -- off the mover's way altogether, not just off its next tile
   local onWay = {}
   for _, p in ipairs(mover.path or {}) do onWay[p[2] * G.w + p[1]] = true end
@@ -1006,7 +996,6 @@ local function GoTo(e, dt, gx0, gy0, gx1, gy1, r)
   Step(e, dt)
   return false
 end
-ns.GoTo = GoTo
 
 ---------------------------------------------------------------------------
 -- visibility (fog of war) - only tracked for the human player
@@ -1148,7 +1137,6 @@ local function Splash(src, x, y, radius, base, pierce, hurtsOwn)
     end
   end
 end
-ns.Splash = Splash
 
 local function FireMissile(src, mtype, tx, ty, target, dmg, pierce, opts)
   local m = R.missiles[mtype or ""] or {}
@@ -1176,7 +1164,6 @@ local function FireMissile(src, mtype, tx, ty, target, dmg, pierce, opts)
   tinsert(G.missiles, mis)
   return mis
 end
-ns.FireMissile = FireMissile
 
 local function ImpactEffect(mtype, x, y)
   local m = R.missiles[mtype or ""]
@@ -1499,7 +1486,6 @@ local function ClearTile(tx, ty, kind)
     FixTile(kind == "rock" and "rock" or "tree", tx + d[1], ty + d[2])
   end
 end
-ns.ClearTile = ClearTile
 
 ---------------------------------------------------------------------------
 -- walls: a wall is a map tile with 40 hit points and armor 20 (Wargus
@@ -1512,7 +1498,6 @@ ns.WALL_HP, ns.WALL_ARMOR = WALL_HP, WALL_ARMOR
 local WALLK = {name = "Wall", building = true, size = 1, layer = "land", armor = WALL_ARMOR, wall = true,
                hp = WALL_HP, sight = 1}
 local function IsWall(x, y) return InBounds(x, y) and G.terr[idx(x, y)] == "X" end
-ns.IsWall = IsWall
 local function WallRace(i)
   local W = ns.WALLS and ns.WALLS[G.tileset]
   return W and W.race[G.gfx[i]] or "h"
@@ -1616,7 +1601,7 @@ end
 
 local function Unhide(e, near)
   if USize(e) > 1 and ExitBig(e, near) then return end
-  local x0, y0, x1, y1 = Rect(near)
+  local x0, _, x1, y1 = Rect(near)
   local fx, fy = ns.FindFreeNear(floor((x0 + x1) / 2), y1 + 1, 8, e.k.layer)
   if fx then
     e.x, e.y = fx + 0.5, fy + 0.5
@@ -1661,7 +1646,6 @@ local function ExitToward(e, b, gx, gy)
     Unhide(e, b)
   end
 end
-ns.TestUnhide = function(e, b, gx, gy) return ExitToward(e, b, gx, gy) end   -- tests
 
 -- the trees other workers are chopping right now (one chop fells a tree, so a
 -- second worker on it would lose its strokes when the first one finishes)
@@ -1684,7 +1668,6 @@ local function ChopTime(e)
   local cap, step = g.cap or 100, g.step or g.cap or 100
   return math.ceil(cap / step) * g.wait * CYCLE
 end
-ns.ChopTime = ChopTime
 
 local function DoHarvest(e, o, dt)
   local res = o.res
@@ -2057,7 +2040,6 @@ function ns.CancelQueue(b)
   if q.upgradeTo then b.upgrading = nil end
   ns.RecalcSupply()
 end
-ns.CancelTrain = ns.CancelQueue
 
 function ns.CancelBuild(b)
   if not b.building then return end
@@ -2072,7 +2054,7 @@ local function FinishQueue(e, q)
   local p = e.owner
   if q.kind then
     local k = T[q.kind]
-    local x0, y0, x1, y1 = Rect(e)
+    local x0, _, x1, y1 = Rect(e)
     local fx, fy = ns.FindFreeNear(floor((x0 + x1) / 2), y1 + 1, 10, k.layer, k.size)
     if not fx then return false end
     local u = ns.Spawn(q.kind, p, fx, fy, true)
@@ -2128,7 +2110,6 @@ end
 local function DoBuild(e, o, dt)
   local k = T[o.kind]
   local s = k.size
-  local pl = Player(e.owner)
   local layer = e.k.layer
   -- tankers build from the water next to the patch; workers walk next to the site
   if GoTo(e, dt, o.tx, o.ty, o.tx + s - 1, o.ty + s - 1, 1) then
@@ -2201,7 +2182,7 @@ end
 -- (avoid: beaches already tried and found jammed, {{x, y}, ...}: land somewhere
 -- else along that coast)
 function ns.ShoreSpot(tr, ux, uy, avoid)
-  local layer, s = tr.k.layer, USize(tr)
+  local s = USize(tr)
   local reach = SeaReach(tr)
   local W, H = G.w, G.h
   local function shipFits(lx, ly)
@@ -2233,7 +2214,7 @@ function ns.ShoreSpot(tr, ux, uy, avoid)
       end
     end
   end
-  local best, bd, bx, by
+  local bd, bx, by
   local function consider(lx, ly)
     local d = max(abs(lx - ux), abs(ly - uy))
     if avoid then
@@ -2399,7 +2380,6 @@ local function DoUnload(e, o, dt)
     if o.tries > 3 then e.order = nil; ns.Msg(e.owner, "The transport can't reach that shore.") end
   end
 end
-ns.Unload = Unload
 
 ---------------------------------------------------------------------------
 -- spells (WC2 spell effects)
@@ -2936,44 +2916,6 @@ local function CheckRescue()
   end
 end
 
----------------------------------------------------------------------------
--- crowd separation
----------------------------------------------------------------------------
-local function SeparateUnits()
-  local cell = {}
-  local list = {}
-  for _, e in pairs(G.units) do
-    if not e.dead and not e.hidden and not e.k.building and e.k.layer ~= "air" then
-      list[#list + 1] = e
-      local key = floor(e.y) * G.w + floor(e.x)
-      local c = cell[key]
-      if not c then c = {}; cell[key] = c end
-      c[#c + 1] = e
-    end
-  end
-  for _, a in ipairs(list) do
-    local ax, ay = floor(a.x), floor(a.y)
-    for oy = -1, 1 do for ox = -1, 1 do
-      local c = cell[(ay + oy) * G.w + ax + ox]
-      for j = 1, c and #c or 0 do
-        local b = c[j]
-        if b.id > a.id and b.k.layer == a.k.layer then
-          local dx, dy = b.x - a.x, b.y - a.y
-          local lim = (a.k.layer == "sea") and 1.2 or 0.6
-          if abs(dx) < lim and abs(dy) < lim and not a.moving and not b.moving then
-            if dx == 0 and dy == 0 then dx = random() - 0.5; dy = random() - 0.5 end
-            local d = sqrt(dx * dx + dy * dy)
-            local push = (lim - d) * 0.25
-            local nbx, nby = b.x + dx / d * push, b.y + dy / d * push
-            if Passable(b.k.layer, floor(nbx), floor(nby)) then b.x, b.y = nbx, nby end
-            local nax, nay = a.x - dx / d * push, a.y - dy / d * push
-            if Passable(a.k.layer, floor(nax), floor(nay)) then a.x, a.y = nax, nay end
-          end
-        end
-      end
-    end end
-  end
-end
 
 ---------------------------------------------------------------------------
 -- tick
@@ -3120,9 +3062,6 @@ function ns.AnimFrame(e)
   if a.Still and a.Still[1] then return a.Still[1][1] end
   return 0
 end
-
--- legacy helper (row index for 5-column sheets)
-function ns.AnimRow(e) return floor(ns.AnimFrame(e) / 5) end
 
 -- the green cross Warcraft II draws where you right-click the ground
 function ns.ClickMark(x, y)

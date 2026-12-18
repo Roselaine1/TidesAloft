@@ -1,10 +1,9 @@
 -- TidesAloft Survivors: what each skill does (cooldown and effect by level 1..8)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
-local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
-local cos, sin, atan2, PI = math.cos, math.sin, math.atan2, math.pi
+local floor, sqrt, max, random = math.floor, math.sqrt, math.max, math.random
+local cos, sin, PI = math.cos, math.sin, math.pi
 
-local DIRV = {{0, -1}, {0.7071, -0.7071}, {1, 0}, {0.7071, 0.7071}, {0, 1}, {-0.7071, 0.7071}, {-1, 0}, {-0.7071, -0.7071}}
 
 -- the few nearest enemies, nearest first (small n; linear insert)
 local function NearestN(R, x, y, r, n)

@@ -1,6 +1,6 @@
 -- The Internment Years, the Alliance: Day of the Dragon (the Battle of Grim Batol, 10 years after the
 -- Dark Portal opened). Lore as it happened, told in our own words. Maps: CustomMaps/src/cc_iy_a*.txt.
-local ADDON, ns = ...
+local _, ns = ...
 local K = ns.Kit
 
 ns.DefineUnit("unit-cc-rhonin", {base = "unit-mage", name = "Rhonin", hp = 160, standin = "human/units/mage", file = "campaign/rhonin", hero = true})

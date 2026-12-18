@@ -1,5 +1,5 @@
 -- TidesAloft Survivors: content tables (heroes, skills, passives, enemies, waves)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV or {}
 ns.SURV = S
 

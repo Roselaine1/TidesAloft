@@ -1,7 +1,7 @@
 -- The Internment Years, the Orcs: Lord of the Clans (the liberation of the internment camps, 15 to 18
 -- years after the Dark Portal opened). Lore as it happened, told in our own words.
 -- Maps: CustomMaps/src/cc_iy_h*.txt.
-local ADDON, ns = ...
+local _, ns = ...
 local K = ns.Kit
 
 ns.DefineUnit("unit-cc-thrall", {base = "unit-grunt", name = "Thrall", hp = 400, armor = 6, dmg = 16, standin = "orc/units/grunt", file = "campaign/thrall", hero = true})

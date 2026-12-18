@@ -1,6 +1,6 @@
 -- TidesAloft Survivors: the six round bosses. Each has moves with a warning on the ground first,
 -- so a hero who reads them takes little, and gap closers, so none can be kited forever.
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, min, max, random = math.floor, math.min, math.max, math.random
 local sqrt, cos, sin, atan2, PI = math.sqrt, math.cos, math.sin, math.atan2, math.pi

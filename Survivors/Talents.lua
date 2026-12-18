@@ -1,9 +1,8 @@
 -- TidesAloft Survivors: talent points. Points are earned once for the whole profile
 -- (first wins of each hero on each tier, challenges, secrets found, 3 to start); every hero
 -- spends that full total in their own spec tree (Specs.lua).
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
-local floor, max, min = math.floor, math.max, math.min
 
 S.TALENT_START = 3
 S.TALENT_MAX = 61         -- points stop here, however many heroes and challenges there are

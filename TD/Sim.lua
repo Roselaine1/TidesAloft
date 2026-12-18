@@ -24,7 +24,6 @@ local function BuildRoad(pts)
 end
 -- WC2 facing: 0 north, 2 east, 4 south, 6 west
 local function Dir(dx, dy) return floor(atan2(dx, -dy) / (math.pi / 4) + 0.5) % 8 end
-TD.Dir = Dir
 
 local function RoadPos(road, d)
   d = max(0, min(road.len, d))
@@ -76,7 +75,6 @@ local function Rand(R, a, b)
   if a then return a + floor(f * (b - a + 1)) end
   return f
 end
-TD.Rand = Rand
 
 function TD.NewRun(seed, diff, map)
   map = TD.MAPS[map or "long"] and (map or "long") or "long"
@@ -96,7 +94,6 @@ local function Earn(R, g)
   R.gold = R.gold + g
   R.earned = R.earned + g
 end
-TD.Earn = Earn
 
 local function Dist2(ax, ay, bx, by) return (ax - bx) ^ 2 + (ay - by) ^ 2 end
 
@@ -147,7 +144,6 @@ local function NewFoe(R, g, waveN, road, d)
   R.foes[#R.foes + 1] = e
   return e
 end
-TD.AddFoe = NewFoe
 
 local function RoadEnd(R, e) return e.fly and e.fly.len or R.roads[e.road].len end
 
@@ -334,7 +330,6 @@ local function Apply(s, fx)
     else s[k] = v end
   end
 end
-TD.ApplyFx = Apply
 
 -- a tower's own stats: base plus every tier it has (recomputed when it's upgraded)
 local function OwnStats(tw)
@@ -352,7 +347,6 @@ local function OwnStats(tw)
   end
   tw.own = s
 end
-TD.OwnStats = OwnStats
 
 -- the auras on a spot: for each kind, the strongest that reaches it (the same kind doesn't stack)
 local function AurasAt(R, x, y, except)
@@ -369,7 +363,6 @@ local function AurasAt(R, x, y, except)
   end
   return got
 end
-TD.AurasAt = AurasAt
 
 -- stats for this tick: own stats plus what the auras around it give
 local function Fold(R, tw)
@@ -668,7 +661,6 @@ local function CanHit(R, s, e)
   elseif s.air == "only" then return false end
   return Seen(R, s, e)
 end
-TD.CanHit = CanHit
 
 -- how far along a foe is, as a share of its way (so "first" works across lanes)
 local function Progress(R, e) return e.d / max(1, RoadEnd(R, e)) end
@@ -694,7 +686,6 @@ local function Acquire(R, x, y, s, mode, range, skip)
   end
   return best
 end
-TD.Acquire = Acquire
 
 -- the foes a multishot tower aims at, best first
 local function Targets(R, x, y, s, n, mode)
@@ -758,7 +749,6 @@ local function Hit(R, tw, s, e, mul)
   if s.airMul and e.flying then dmg = dmg * s.airMul end
   return OnHit(R, tw, s, e, dmg)
 end
-TD.Hit = Hit
 
 local function Splash(R, tw, s, x, y, r, mul, air)
   local r2 = r * r
@@ -1081,7 +1071,6 @@ local function Globals(R)
     if s.lifeEvery then G.lifeEvery, G.lifeAmount = s.lifeEvery, max(G.lifeAmount or 0, s.lifeAmount or 1) end
   end
 end
-TD.Globals = Globals
 
 local function AllyImmune(R, a)
   for _, b in ipairs(R.allies) do if b ~= a and b.tower == a.tower and not b.dead and b.post then return true end end

@@ -1,5 +1,5 @@
 -- TidesAloft Survivors: more kits and their arena events (names and words come from the codex)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
 local cos, sin, atan2, PI = math.cos, math.sin, math.atan2, math.pi
@@ -124,7 +124,6 @@ local function Split(R, e)
   end
 end
 local function Night(R) return (R.t % 30) >= 20 end
-S.Night = Night
 AB.a08 = {cd = 20,
   use = function(R)
     local h = R.hero
@@ -1323,7 +1322,7 @@ end)
 Wrap("KitHeroHurt", function(prev, R, dmg)
   if prev then dmg = prev(R, dmg) end
   if dmg <= 0 then return dmg end
-  local h, p = R.hero, P(R)
+  local p = P(R)
   if R.flyLeft then return 0 end
   if p == "q19" and R.attacker and not R.attacker.ranged and random() < 1 / 3 then return 0 end
   if p == "q16" and (R.globes or 0) > 0 then

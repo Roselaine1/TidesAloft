@@ -1,5 +1,5 @@
 -- TidesAloft: game setup, computer AI, campaign missions, save/load
-local ADDON, ns = ...
+local _, ns = ...
 local R, T = ns.R, ns.T
 local floor, abs, min, max, random = math.floor, math.abs, math.min, math.max, math.random
 local tinsert, tremove = table.insert, table.remove
@@ -9,7 +9,7 @@ local B64V = {}
 for i = 1, 64 do B64V[B64:byte(i)] = i - 1 end
 
 -- PUD player types
-local P_NEUTRAL, P_NOBODY, P_COMPUTER, P_PERSON, P_RESCUE_P, P_RESCUE_A = 2, 3, 4, 5, 6, 7
+local P_NEUTRAL, P_COMPUTER, P_PERSON, P_RESCUE_P, P_RESCUE_A = 2, 4, 5, 6, 7
 
 ---------------------------------------------------------------------------
 -- buttons (command card definitions) indexed by unit type
@@ -444,17 +444,6 @@ function ns.CheckEnd()
   G.over = "victory"
 end
 
----------------------------------------------------------------------------
--- computer AI
----------------------------------------------------------------------------
-local function Mine(p, list, kind)
-  local G = ns.state()
-  local out = {}
-  for _, u in pairs(G.units) do
-    if not u.dead and u.owner == p and (not kind or u.kind == kind) then out[#out + 1] = u end
-  end
-  return out
-end
 
 local function Try(p, kind)
   return ns.Allowed(p, kind) and ns.MeetsDeps(p, kind) and ns.CanAfford(p, ns.CostOf(kind))
@@ -465,7 +454,7 @@ local function LandReach(G, a, p)
   for _, t in pairs(G.units) do
     if not t.dead and t.k.building and ns.Enemies(p, t.owner) then
       local x0, y0, x1, y1 = ns.Rect(t)
-      local path, complete = ns.FindPath("land", floor(a.x), floor(a.y) + 3, x0, y0, x1, y1, 1, 6000)
+      local _, complete = ns.FindPath("land", floor(a.x), floor(a.y) + 3, x0, y0, x1, y1, 1, 6000)
       return complete and true or false
     end
   end
@@ -1153,13 +1142,12 @@ do
   local function UpdateAttack(G, p, a, home)
     a.units = Alive(a.units)
     if #a.units == 0 then return false end
-    local fighters, ships, transports, flyers, land = {}, {}, {}, {}, {}
+    local ships, transports, flyers, land = {}, {}, {}, {}
     for _, u in ipairs(a.units) do
       if u.k.transporter then transports[#transports + 1] = u
       elseif u.k.layer == "sea" then ships[#ships + 1] = u
       elseif u.k.layer == "air" then flyers[#flyers + 1] = u
       else land[#land + 1] = u end
-      if u.k.canAttack then fighters[#fighters + 1] = u end
     end
     if a.target and (a.target.dead or a.target.hidden) then a.target = nil; a.state = "next" end
     if a.state == "start" or a.state == "next" then
@@ -1235,7 +1223,7 @@ do
       for _, u in ipairs(a.units) do if u.order and not u.k.transporter then busy = true; break end end
       if not busy then a.state = "next" end
     elseif a.state == "board" then
-      local loaded, space = true, false
+      local loaded = true
       for _, u in ipairs(land) do
         if not (u.inside and u.inside.k.transporter) then
           loaded = false
@@ -1243,7 +1231,7 @@ do
             -- board a transport that has reached the beach (Wargus: the ship comes to the troops)
             local tr
             for _, t in ipairs(transports) do
-              if #(t.cargo or {}) < (t.k.capacity or 6) and not t.order and ns.Dist(t, u) < 8 then tr = t; space = true; break end
+              if #(t.cargo or {}) < (t.k.capacity or 6) and not t.order and ns.Dist(t, u) < 8 then tr = t; break end
             end
             if tr then ns.Order(u, {type = "board", transport = tr})
             elseif not u.order and a.beach and ns.Dist(u, {x = a.beach[1] + 0.5, y = a.beach[2] + 0.5, k = u.k, size = 1}) > 4 then

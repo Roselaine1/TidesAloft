@@ -1,7 +1,7 @@
 -- TidesAloft Survivors: the rest of the Second War roster. Twelve heroes, six a side, each with a
 -- weapon, a passive and a Space ability no other hero has (S.MECHANICS lists every hero's, and a
 -- test keeps them unique).
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
 local cos, sin, atan2, PI = math.cos, math.sin, math.atan2, math.pi

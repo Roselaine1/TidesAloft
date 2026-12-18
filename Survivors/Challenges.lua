@@ -1,5 +1,5 @@
 -- TidesAloft Survivors: career stats and challenges (each unlocks a hero, a skill or an item)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, max = math.floor, math.max
 
@@ -18,7 +18,6 @@ function S.Unlocked(P, id)
   return P and P.unlocks and P.unlocks[id] and true or false
 end
 
-local function best(P, hero) return P.stats.bestTime[hero] or 0 end
 local function Wins(P) return type(P.chWins) == "table" and P.chWins or {} end
 local function wonTier(P, n)
   for _, w in pairs(Wins(P)) do if type(w) == "table" and w[n] then return 1 end end
@@ -55,7 +54,6 @@ local function sideWinners(P, race, n)
   end
   return c
 end
-local function bestAny(P) local b = 0 for _, t in pairs(P.stats.bestTime) do b = max(b, t) end return b end
 
 -- {id, name, desc, unlock, goal, value(P)}
 S.CHALLENGES = {

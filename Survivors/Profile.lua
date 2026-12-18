@@ -1,5 +1,5 @@
 -- TidesAloft Survivors: the saved profile (TidesAloftDB.surv) — gold, stash, equipped gear, shop
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local I = S.ITEMS
 local floor = math.floor

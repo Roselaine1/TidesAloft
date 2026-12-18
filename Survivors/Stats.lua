@@ -1,6 +1,6 @@
 -- TidesAloft Survivors: hero stats. Main stat, Stamina and ratings from level, level-up picks,
 -- gear and talents; turned into the multipliers the sim reads. Every number is in a table here.
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, min, max = math.floor, math.min, math.max
 
@@ -77,8 +77,6 @@ end
 function S.ApplyStats(R)
   local T, main = S.StatTotals(R)
   local Q, P, h = S.STAT_RULES, R.passives or {}, R.hero
-  local g = R.gear or {}
-  local tg = R.talGear or {}
   local A = S.Arena and S.Arena(R) or {}   -- (the arena's own rule)
   h.armor = (h.u.armor or 0) + (P.armor or 0) * S.PASSIVES.armor.per + T.armor + (main == "str" and floor(T.str * Q.strArmor) or 0)
   R.dmgMul = 1 + T[main] * Q.mainDmg + (T.vers + T.mastery) * Q.rating + T.dmgPct

@@ -1,5 +1,5 @@
 -- TidesAloft Survivors: five more kits (their names and words come from the codex)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
 local cos, sin, atan2, PI = math.cos, math.sin, math.atan2, math.pi

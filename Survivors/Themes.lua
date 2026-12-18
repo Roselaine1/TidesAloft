@@ -1,7 +1,7 @@
 -- TidesAloft Survivors: build themes - every skill has a school and a form; holding a school pays
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
-local floor, min, max, random = math.floor, math.min, math.max, math.random
+local min, max, random = math.min, math.max, math.random
 
 S.SCHOOLS = {
   steel  = {name = "Steel",  color = {0.8, 0.82, 0.86}, passive = "weaponry"},
@@ -245,8 +245,6 @@ function S.SetHit(R, e, dmg, id, school)
   end
   return dmg
 end
--- a curse makes every hit land harder (not only the skill's)
-function S.CurseMul(e) return (e.curseT or 0) > 0 and 1.25 or 1 end
 
 function S.ThemeTick(R, dt)
   local T = R.themed

@@ -182,11 +182,6 @@ end
 local function IconSprite()
   return assets.icons[G and G.tileset or "summer"] or assets.icons.summer
 end
-local function SetIcon(t, idx, owner)
-  local sp = IconSprite()
-  if not sp then t:SetColorTexture(0.2, 0.2, 0.2); return end
-  SetFrame(t, sp, idx or 0, false)
-end
 
 ---------------------------------------------------------------------------
 -- coordinates / camera
@@ -1782,7 +1777,6 @@ local function InfoFrame(i)
   I.frameIdx = i
   if not PaintFrame(skin.info, "ui/" .. RaceName() .. "/infopanel", i) then skin.info:SetColorTexture(0.16, 0.12, 0.08, 1) end
 end
-ns.InfoFrame = function(i) I.frameIdx = nil; InfoFrame(i) end
 
 local function UnitUnderMouse()
   if not view:IsMouseOver() then return nil end
@@ -2046,7 +2040,6 @@ local function SetZoom()
     DrawTiles(true)
   end
 end
-ns.SetZoom = SetZoom
 
 local function Relayout()
   if not main then return end
@@ -2376,8 +2369,6 @@ do
   -- WoW's UI scale and the monitor's resolution
   function ns.ApplyScale()
     if not main then return end
-    local gw, gh = main:GetWidth(), main:GetHeight()
-    if not gw or gw < 1 then gw, gh = DB().win2W or 800, DB().win2H or 480 end
     local n, bz, pw, ph = ChooseScale(640, 480)
     ns.pixelN = n
     if ns.UpdateHires then ns.UpdateHires() end
@@ -2646,7 +2637,6 @@ do
     bez.scan:Hide()
     bez.crt = CRTFrame()
   end
-  ns.BezelParts = function() return bez, pieces, tiles end
 
   -- how far past the screen's edge the mouse still edge-scrolls (main units):
   -- across the bezel and a little beyond the window
@@ -2705,7 +2695,6 @@ end
 -- frames
 ---------------------------------------------------------------------------
 local screens = {}
-local ROWS = 14
 local BuildView, BuildSide, BuildBars, OnFrameUpdate, OnFrameUpdateBody
 
 local function BuildFrames()
@@ -4062,7 +4051,6 @@ local function Where(level)
   if not n then return nil end
   return (r == "h" and "human" or "orc") .. (x == "x" and "-exp" or ""), tonumber(n)
 end
-ns.CampaignOf = Where
 
 ---------------------------------------------------------------------------
 -- the movie player
@@ -4180,8 +4168,6 @@ function ns.PlayMovie(key, done)
   mp.prime = GetTime() + 0.3
   mp:Show()
 end
-
-function ns.MoviePlaying() return mp and mp.playing end
 
 -- the movie's volume, while it plays (arrow keys, + and -, or the mouse wheel)
 function ns.NudgeMovieVolume(d)
@@ -4386,7 +4372,6 @@ end)()
     end})
     return e
   end
-  ns.MinimapMenuEntries = Entries
 
   -- fallback list for clients without WoW's modern menu
   local plain
@@ -4443,7 +4428,6 @@ end)()
       PlainMenu(owner)
     end
   end
-  ns.OpenMinimapMenu = OpenMenu
 
   local function Tooltip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
@@ -4469,7 +4453,7 @@ end)()
     local idx = R and R.icons and R.icons[DB().menuRace == 1 and "icon-grunt" or "icon-footman"]
     if idx and assets and assets.icons and assets.icons.summer then
       SetIconTex(t, idx)
-      local ulx, uly, llx, lly, urx, ury, lrx, lry = t:GetTexCoord()
+      local ulx, uly, _, lly, urx = t:GetTexCoord()
       if ulx and urx then
         local cut = (urx - ulx) * 4 / 46
         t:SetTexCoord(ulx + cut, urx - cut, uly, lly)
@@ -4524,7 +4508,6 @@ end)()
     mmb:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
     ns.UpdateMinimapButton()
   end
-  ns.MinimapButton = function() return mmb end
 
   -- WoW's addon compartment (the addon list by the minimap), named in the .toc
   function TidesAloft_OnCompartmentClick(_, button)
@@ -6337,8 +6320,6 @@ end
 -- public
 ---------------------------------------------------------------------------
 function S.Active() return scr and scr:IsShown() and S.run ~= nil end
-function S.DrawnCount() return drawn end
-function S.TexturesMade() return texMade end
 
 function S.Frame(dt)
   local R = S.run
@@ -6593,7 +6574,6 @@ function S.ShowCharacter(on, fromMenu)
     if charO.fromMenu then S.TogglePause(true) else S.SetMenuPause(R, false) end
   end
 end
-function S.CharacterShown() return charO and charO:IsShown() end
 
 function S.TogglePause(on)
   local R = S.run
@@ -6719,7 +6699,7 @@ end)()
 ; (function()
 local S = ns.SURV
 if not S then return end
-local floor, min, max = math.floor, math.min, math.max
+local floor = math.floor
 local YELLOW, WHITE, GREY = {0.97, 0.89, 0.13}, {1, 1, 1}, {0.6, 0.6, 0.6}
 local GREEN, RED = {0.47, 1, 0.47}, {1, 0.4, 0.35}
 local town, U, I
@@ -6842,24 +6822,6 @@ local function KindBesideIcon(panel, name, kind, lines, x)
 end
 local TIP_H = 140   -- the item and comparison panels under the stash
 
----------------------------------------------------------------------------
--- refresh everything from the profile
----------------------------------------------------------------------------
-local function HeroStats(p)
-  local st = I.Stats(S.EquippedList(p))
-  local u = R.units[S.HEROES[p.hero].unit]
-  return {
-    {"Damage", ("+%d%%"):format(floor((st.dmg or 0) * 100 + 0.5))},
-    {"Armor", tostring((u.armor or 0) + floor(st.armor or 0))},
-    {"Health", tostring(S.HERO_HP + floor(st.hp or 0))},
-    {"Speed", ("+%d%%"):format(floor((st.speed or 0) * 100 + 0.5))},
-    {"Cooldowns", ("-%d%%"):format(floor((st.cdr or 0) * 100 + 0.5))},
-    {"Pickup", ("%.1f"):format(2 + (st.magnet or 0))},
-    {"Regen", ("%.2f/s"):format(S.BASE_REGEN + (st.regen or 0))},
-    {"Area", ("+%d%%"):format(floor((st.area or 0) * 100 + 0.5))},
-    {"Gold find", ("+%d%%"):format(floor((st.gold or 0) * 100 + 0.5))},
-  }
-end
 
 -- what the item panel shows: the item under the mouse, else the one clicked
 local hov
@@ -6882,8 +6844,6 @@ local function RefreshSecrets(p)
   if not town.tabs or not town.tabs.secrets then return end
   local found = S.SecretsFound and S.SecretsFound(p) or {}
   if #found > 0 then town.tabs.secrets:Show() else town.tabs.secrets:Hide() end
-  local has = {}
-  for _, id in ipairs(found) do has[id] = true end
   local pages = math.max(1, math.ceil(#found / 8))
   town.secretPage = math.max(1, math.min(town.secretPage or 1, pages))
   local slot = {}
@@ -7494,7 +7454,7 @@ function ns.BuildTown()
   -- sell everything below Epic: the first click asks, a second within 4 s sells
   town.sellJunk = Btn(sp, "thin-medium", "Sell junk", function()
     local p = P()
-    local n, gold = S.CountBelow(p, 4)
+    local n = S.CountBelow(p, 4)
     if n == 0 then return end
     if town.junkAsk and GetTime() < town.junkAsk then
       town.junkAsk = nil
@@ -7704,9 +7664,6 @@ local TABS = {
   {name = "Air",     ids = {"dragon", "gryphon", "inventor", "zeppelin"}},
   {name = "Support", ids = {"church", "altar", "blacksmith", "lumbermill", "goldmine"}},
 }
-local function TabOf(id)
-  for i, t in ipairs(TABS) do for _, x in ipairs(t.ids) do if x == id then return i end end end
-end
 local toastT
 
 local function Run() return TD.run end
@@ -8165,23 +8122,6 @@ local function DrawWorld(R)
   U.Finish(field.bars); U.Finish(field.barsFg)
 end
 
----------------------------------------------------------------------------
--- tooltips and the bottom panel
----------------------------------------------------------------------------
-local function TowerTip(id)
-  local d = TD.TOWERS[id]
-  local b = d.base
-  local lines = {d.role}
-  if b.kind ~= "none" and b.baseDmg then
-    lines[#lines + 1] = ("Damage %d, %.2g a second, reach %.1f"):format(b.baseDmg, b.baseRate or 1, b.range or 0)
-  end
-  local R = Run()
-  lines[#lines + 1] = "~<Cost " .. (R and TD.BuildCost(R, id) or d.cost) .. "~>"
-  local names = {}
-  for _, pa in ipairs(d.paths) do names[#names + 1] = pa.name end
-  lines[#lines + 1] = "Paths: " .. table.concat(names, ", ")
-  return d.name, nil, table.concat(lines, "\n")
-end
 
 local function StatsTip(tw)
   local s = tw.st or tw.own

@@ -1,8 +1,7 @@
 -- TidesAloft Survivors: what makes each hero play differently — passives that grow, and their Space ability
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
-local R_ = ns.R
-local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
+local floor, sqrt, min, max = math.floor, math.sqrt, math.min, math.max
 local cos, sin, atan2, PI = math.cos, math.sin, math.atan2, math.pi
 
 local function Sfx(name, loud) if S.Sfx then S.Sfx(name, loud) end end
@@ -126,7 +125,6 @@ function S.HeroKill(R, e)
     R.lust = R.lust or {}
     if #R.lust < 30 then R.lust[#R.lust + 1] = R.t + 5 end
   elseif p == "unholy" then
-    local h = R.hero
     S.Heal(R, 0.3)
     R.raise = (R.raise or 0) + 1
     if R.raise >= 25 then

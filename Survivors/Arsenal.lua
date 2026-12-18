@@ -1,9 +1,9 @@
 -- TidesAloft Survivors: the wider arsenal. New skills (Warcraft II spells and engines),
 -- evolutions (a maxed skill plus the right passive), legendary item effects and allies.
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local R_ = ns.R
-local floor, sqrt, min, max, random = math.floor, math.sqrt, math.min, math.max, math.random
+local floor, sqrt, max, random = math.floor, math.sqrt, math.max, math.random
 local cos, sin, atan2, PI = math.cos, math.sin, math.atan2, math.pi
 
 local K = S.SKILLS
@@ -39,7 +39,6 @@ function S.AddAlly(R, unitKey, life, opts)
 end
 
 function S.RaiseSkeleton(R, src)
-  local h = R.hero
   local al = S.AddAlly(R, "unit-skeleton", 15, {kind = "skeleton", src = src})
   S.AddFx(R, {kind = "boom", x = al.x, y = al.y, life = 0.6, missile = "missile-death-and-decay"})
   return al
@@ -254,7 +253,6 @@ local function Floor(t)
   end
   return F[#F][2]
 end
-S.EvoFloor = Floor
 function S.EvoMul(R, id)
   local rank = R.skills[id] or 1
   return max(R.dmgMul or 1, Floor(R.pace or R.t or 0)) * (1 + (S.EVO_RANK or 0.2) * (rank - 1))

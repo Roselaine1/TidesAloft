@@ -1,5 +1,5 @@
 -- TidesAloft Survivors: items — bases, rarities, affixes; rolling, prices, descriptions, gear stats
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 local floor, min, max = math.floor, math.min, math.max
 local I = {}
@@ -308,7 +308,6 @@ function I.Describe(it, main, skills)
   if P then
     local on = not skills
     if skills then for id in pairs(skills) do if (S.SkillBase and S.SkillBase(id) or id) == it.pw then on = true end end end
-    local sk = S.SKILLS[it.pw]
     -- (held: highlighted; not held: plain, and said so - the tooltip font has no grey)
     lines[#lines + 1] = on and ("Power: ~<" .. P.name .. "~>") or ("Power: " .. P.name .. " (not held)")
     lines[#lines + 1] = on and ("~<" .. P.desc .. "~>") or P.desc

@@ -1,5 +1,5 @@
 -- TidesAloft Survivors: the difficulty ladder (six tiers, each keeps the mechanics below it)
-local ADDON, ns = ...
+local _, ns = ...
 local S = ns.SURV
 
 S.TIERS = {
