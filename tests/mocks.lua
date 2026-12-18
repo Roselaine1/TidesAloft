@@ -1,4 +1,4 @@
--- A fake WoW client for Tides Aloft's tests (Lua 5.1, like the game).
+-- A fake WoW client for addon tests (Lua 5.1, like the game).
 -- Frames, textures and font strings accept any method call; the ones that report something
 -- (sizes, shown, text) keep what was set so the addon reads back sensible values.
 
@@ -99,6 +99,7 @@ local methods = {
 }
 -- any other method is accepted and does nothing; fields (the mock's own "_" ones and whatever the
 -- addon stores on its frames) read as nil until set
+WidgetMethods = methods   -- (tests can add methods)
 Widget.__index = function(_, k)
   if methods[k] then return methods[k] end
   if type(k) == "string" and k:match("^[A-Z]") then return function() end end
@@ -158,5 +159,18 @@ function Fire(event, ...)
   for _, f in ipairs(FRAMES) do
     local e = rawget(f, "_events")
     if e and e[event] and f._scripts.OnEvent then f._scripts.OnEvent(f, event, ...) end
+  end
+end
+
+-- every shown frame's OnUpdate, for dt seconds in steps (the game's frame loop)
+function RunFrames(seconds, step)
+  step = step or 1 / 30
+  for _ = 1, math.floor(seconds / step) do
+    AdvanceTime(step)
+    for _, f in ipairs(FRAMES) do
+      local fn = f._scripts.OnUpdate
+      if fn and f:IsShown() then fn(f, step) end
+    end
+    RunTimers()
   end
 end
