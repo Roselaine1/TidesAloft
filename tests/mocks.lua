@@ -92,13 +92,23 @@ local methods = {
   GetNumChildren = function(s) return #s._children end,
   IsPlaying = function() return false end,
   IsForbidden = function() return false end,
+  RegisterEvent = function(s, ev) local e = rawget(s, "_events") or {}; s._events = e; e[ev] = true end,
+  UnregisterEvent = function(s, ev) local e = rawget(s, "_events"); if e then e[ev] = nil end end,
   IsProtected = function() return false end,
   GetDebugName = function(s) return s._name or "?" end,
 }
-Widget.__index = function(_, k) return methods[k] or function() end end
+-- any other method is accepted and does nothing; fields (the mock's own "_" ones and whatever the
+-- addon stores on its frames) read as nil until set
+Widget.__index = function(_, k)
+  if methods[k] then return methods[k] end
+  if type(k) == "string" and k:match("^[A-Z]") then return function() end end
+  return nil
+end
 
+FRAMES = {}
 function CreateFrame(kind, name, parent)
   local f = widget(kind or "Frame", parent)
+  FRAMES[#FRAMES + 1] = f
   f._name = name
   if name then _G[name] = f end
   if parent and parent._children then parent._children[#parent._children + 1] = f end
@@ -142,3 +152,11 @@ IsMouseButtonDown = function() return false end
 InCombatLockdown = function() return false end
 UnitOnTaxi = function() return false end
 SetCursor = function() end
+
+-- send a game event to every frame that registered it
+function Fire(event, ...)
+  for _, f in ipairs(FRAMES) do
+    local e = rawget(f, "_events")
+    if e and e[event] and f._scripts.OnEvent then f._scripts.OnEvent(f, event, ...) end
+  end
+end
