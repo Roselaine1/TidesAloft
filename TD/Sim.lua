@@ -370,7 +370,6 @@ local function Fold(R, tw)
   for k in pairs(s) do s[k] = nil end
   for k, v in pairs(tw.own) do s[k] = v end
   local a = AurasAt(R, tw.x, tw.y, tw)
-  tw.got = a
   if a.speed then s.rate = (s.rate or 0) + a.speed end
   if a.damage then s.dmgMul = (s.dmgMul or 0) + a.damage end
   if a.range then s.range = s.range + a.range end

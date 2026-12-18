@@ -323,7 +323,6 @@ function S.BossTick(R, e, dt)
     name = B.moves[e.moveI]
   end
   MOVES[name](R, e)
-  e.lastMove = name
   e.moveT = B.cd * S.BossCdMul(e)
   -- below half health it starts a second move as the first lands
   if e.hp < e.maxhp * 0.5 and not e.act and B.kind ~= "axethrower" then

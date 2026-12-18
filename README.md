@@ -258,3 +258,7 @@ Type `/console scriptErrors 1`, reproduce the problem, and copy the error text. 
 The file formats, tile tables and unit stats come from the
 [Wargus](https://github.com/Wargus/wargus) project (GPL-2, © the Stratagus Project). Tides Aloft is released under the GPL-2 as well.
 Warcraft II is © Blizzard Entertainment. Use the converter only on a copy you own, and don't redistribute the generated `Art`/`Data` folders.
+
+## Tests and code checks (developers)
+
+`pip install lupa`, then `python3 tests/run.py` plays the game headless in a fake WoW client (Lua 5.1, like the game): every lore campaign map for a minute, moving, fighting, training and paths, every Survivors hero, and every tower defence map. It needs none of your Warcraft II files (it uses the lore maps and rules in the repo). Every push runs it, plus `.github/workflows/checks.yml`: `python3 tests/checks/lua51_check.py .` (nothing newer than Lua 5.1), `luacheck .` (unused variables and functions; settings in `.luacheckrc`) and `python3 tests/checks/dead_exports.py . tests` (functions shared between files that nothing calls). The check scripts are copies: the one copy lives in StealthCombatUI's `shared/` folder, and `shared/sync.py` updates them here.

@@ -169,7 +169,6 @@ S.EVENTS.p04.tick = function(R, ev)
     if Near(h.x, h.y, sh.x, sh.y, 1) then
       ev.gauntlet, ev.hits0, ev.n = true, R.hitCount or 0, 0
       R.spawnSide = random() * 2 * PI
-      sh.taken = true
     end
     return
   end

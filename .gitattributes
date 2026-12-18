@@ -6,3 +6,6 @@
 /docs export-ignore
 /README.md export-ignore
 /CLAUDE.md export-ignore
+/.luacheckrc export-ignore
+/.deadexports-allow export-ignore
+/tests export-ignore

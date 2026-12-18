@@ -50,7 +50,7 @@ local function Give(p, t)
   t:ClearAllPoints()
   t:SetVertexColor(1, 1, 1, 1)
   t:SetAlpha(1)
-  t.path, t.l, t.r, t.tp, t.b, t.sub, t.px, t.py, t.w, t.a, t.fl, t.vc = nil
+  t.path, t.l, t.r, t.tp, t.b, t.sub, t.px, t.py, t.w, t.a, t.fl, t.vc = nil -- luacheck: ignore 532 (all cleared)
   p.free[#p.free + 1] = t
 end
 local function Acquire(p)
@@ -469,7 +469,8 @@ local function DrawMissileSprite(def, x, y, dx, dy, t)
   end
   local frames = def.frames or sp.count
   local dirs = def.dirs or 1
-  local f, mirror = 0, false
+  local f
+  local mirror = false
   local steps = dirs > 1 and max(1, floor(frames / 5)) or frames
   local step = floor((t or 0) / ((def.sleep or 1) * 2 / 30))
   if def.cls == "missile-class-cycle-once" then
@@ -3039,7 +3040,7 @@ local function BuildMainMenu()
   s.note = NewText(s.stage, "game")
   s.note:SetWrap(440, "CENTER")
   s.note:SetPoint("TOP", s.stage, "TOPLEFT", 320, -400)
-  s.version = Label(s.stage, "small", 320, 466, "Tides Aloft " .. (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "") .. "  -  Warcraft II (c) Blizzard Entertainment", "CENTER")
+  Label(s.stage, "small", 320, 466, "Tides Aloft " .. (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "") .. "  -  Warcraft II (c) Blizzard Entertainment", "CENTER")
   function s:Refresh()
     self:SetBackground("ui/Menu_background_with_title")
     -- Warcraft II's column: x 208, from y 212 (under the logo), 36 apart;
@@ -3481,13 +3482,13 @@ local PCOLOR = {[0] = {166, 0, 0}, {0, 36, 150}, {20, 134, 93}, {130, 16, 77}, {
 BuildResults = function()
   local s = Screen(menu, nil)
   screens.results = s
-  s.outcomeL = Label(s.stage, "game", 114, 20, "Outcome", "CENTER")
+  Label(s.stage, "game", 114, 20, "Outcome", "CENTER")
   s.outcome = Label(s.stage, "large_episode_titles", 114, 41, "", "CENTER")
-  s.rankL = Label(s.stage, "game", 330, 20, "Rank", "CENTER")
+  Label(s.stage, "game", 330, 20, "Rank", "CENTER")
   s.rank = Label(s.stage, "game", 330, 41, "", "CENTER")
   s.rankBar = Bar(s.stage, 280, 59, 100, 10, 0, 0, 215 / 255, true)
   s.rankBar2 = Bar(s.stage, 280, 70, 100, 10, 215 / 255, 0, 0, true)
-  s.scoreL = Label(s.stage, "game", 546, 20, "Score", "CENTER")
+  Label(s.stage, "game", 546, 20, "Score", "CENTER")
   s.score = Label(s.stage, "small_episode_titles", 546, 41, "", "CENTER")
   s.caps = {}
   for i, c in ipairs(STAT_COLS) do s.caps[i] = Label(s.stage, "game", c[3], 84, c[1] .. ":", "CENTER") end
@@ -4780,7 +4781,7 @@ local function BuildHUD(stage)
   hud:SetAllPoints(stage)
   hud:SetFrameLevel(stage:GetFrameLevel() + 10)
   hud.top = StonePanel(hud, 0, 0, SW, 28)
-  hud.xpbg = Line(hud.top, 8, 8, 470, 12, 0.06, 0.06, 0.06, "ARTWORK")
+  Line(hud.top, 8, 8, 470, 12, 0.06, 0.06, 0.06, "ARTWORK")
   hud.xp = Line(hud.top, 8, 8, 1, 12, 0.24, 0.47, 1, "ARTWORK", 1)
   hud.lvltext = NewText(hud.top, "game"); hud.lvltext:SetWrap(470, "CENTER"); hud.lvltext:SetPoint("TOPLEFT", hud.top, "TOPLEFT", 8, -8)
   hud.clock = Label(hud.top, "large", 500, 5, "00:00")
@@ -4822,7 +4823,7 @@ local function BuildHUD(stage)
   end
   hud.kills = Label(hud.bottom, "game", 558, 32, "")
   hud.dash = Label(hud.bottom, "game", 558, 14, "")
-  hud.spaceKey = Label(hud.bottom, "small", 558, 4, "Space")
+  Label(hud.bottom, "small", 558, 4, "Space")
   -- hover over the Space readout: the ability and the hero's passive
   hud.abilityHover = CreateFrame("Frame", nil, hud.bottom)
   hud.abilityHover:SetPoint("TOPLEFT", hud.bottom, "TOPLEFT", 554, 0); hud.abilityHover:SetSize(86, 30)
@@ -5335,7 +5336,6 @@ local function BuildScreens()
   local actors = CreateFrame("Frame", nil, field)
   actors:SetAllPoints(field)
   actors:SetFrameLevel(field:GetFrameLevel() + 2)
-  field.actors = actors
   field.warn = NewPool(actors, "BORDER", -4)
   field.pick = NewPool(actors, "BORDER")
   field.ghost = NewPool(actors, "ARTWORK", 5)
@@ -5638,7 +5638,6 @@ local function DrawEnt(e, color, top)
       base = SeqFrame(a.Attack, e.atkT, false)
       if e.atkDir then d = e.atkDir end
     elseif e.moving and a and a.Move then base = SeqFrame(a.Move, e.animT, true) end
-    e.shownFrame = base
     local mirror = false
     local col = d
     if d > 4 then col, mirror = 8 - d, true end
@@ -6260,7 +6259,6 @@ ShowEnd = function(R)
   local win = R.over == "victory"
   -- bring the run home: all of it on a win, a quarter of the gold on a loss
   local rep = S.Bank and S.Profile and S.Bank(S.Profile(), R) or {won = win, goldFound = R.gold, goldKept = 0, items = {}, autoSold = 0}
-  S.lastReport = rep
   local done = S.RecordRun and S.RecordRun(S.Profile(), R) or {}
   local names = {}
   for _, id in ipairs(done) do
@@ -7095,7 +7093,7 @@ RefreshExtra = function(p)
     c.slot.icon:SetVertexColor(locked and 0.4 or 1, locked and 0.4 or 1, locked and 0.4 or 1)
   end
   -- challenges
-  local pages = math.ceil(#S.CHALLENGES / 10)
+  local pages = math.ceil(#S.CHALLENGES / 10) -- luacheck: ignore 411 (the challenge pages)
   town.chPage = math.max(1, math.min(town.chPage or 1, pages))
   if town.chPageText then town.chPageText:SetText(("Page %d of %d"):format(town.chPage, pages)) end
   if town.profileBtn then town.profileBtn:SetLabel("Profile " .. S.ProfileSlot()) end
@@ -7271,7 +7269,7 @@ BuildPhase3 = function(st, Panel, Btn)
   town.heroNote:SetText("Pick a hero. Each plays differently.")
 
   -- found heroes: a card each, with how they were found
-  local sp = CreateFrame("Frame", nil, st); sp:SetAllPoints(st); sp:Hide()
+  local sp = CreateFrame("Frame", nil, st); sp:SetAllPoints(st); sp:Hide() -- luacheck: ignore 411 (the next page)
   town.pages.secrets = sp
   town.secrets = {}
   for i, id in ipairs(S.SECRET_ORDER or {}) do
@@ -7317,7 +7315,6 @@ BuildPhase3 = function(st, Panel, Btn)
   town.challengeRows = {}
   town.chPrev = Btn(cp, "thin-small", "~!< Prev", function() town.chPage = (town.chPage or 1) - 1; Refresh() end, "<")
   town.chPrev:SetPoint("TOPLEFT", cp, "TOPLEFT", 12, -404)
-  town.chPageNote = nil
   town.chNext = Btn(cp, "thin-small", "Ne~!xt >", function() town.chPage = (town.chPage or 1) + 1; Refresh() end, ">")
   town.chNext:SetPoint("TOPLEFT", cp, "TOPLEFT", 96, -404)
   town.chPageText = Label(cp, "game", 220, 406, "", "CENTER")
@@ -8607,7 +8604,7 @@ local function BuildPlay()
   hud:SetFrameLevel(stage:GetFrameLevel() + 10)
   hud.top = U.StonePanel(hud, 0, 0, SW, TOP)
   hud.wave = Label(hud.top, "game", 8, 5, ""); hud.wave:SetColors(YELLOW)
-  hud.waveBg = U.Line(hud.top, 8, 21, 66, 2, 0.1, 0.1, 0.1, "ARTWORK")
+  U.Line(hud.top, 8, 21, 66, 2, 0.1, 0.1, 0.1, "ARTWORK")
   hud.waveBar = U.Line(hud.top, 8, 21, 1, 2, 0.85, 0.7, 0.23, "OVERLAY")
   hud.lives = Label(hud.top, "game", 86, 8, "")
   hud.goldIcon = hud.top:CreateTexture(nil, "ARTWORK")
@@ -8675,7 +8672,6 @@ local function BuildPlay()
     f:SetEdge(nil)
     return f
   end
-  panel.Card = Card
 
   -- the tray
   local tray = Frame(box, 0, 0, SW, PANEL_H)

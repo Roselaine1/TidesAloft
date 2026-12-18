@@ -1318,7 +1318,7 @@ end
 ---------------------------------------------------------------------------
 function ns.Order(e, o)
   if e.dead or (e.k.building and not (o and o.type == "rally")) then return end
-  if e.hidden and not (o == nil) then return end
+  if e.hidden and o ~= nil then return end
   if o and o.type == "rally" then e.rally = {o.x, o.y}; return end
   -- Shift held when the order was given: it waits in line behind what the unit
   -- is doing now (an idle or standing unit just takes it)

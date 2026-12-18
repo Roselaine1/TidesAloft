@@ -198,7 +198,7 @@ AB.tumble = {name = "Tumble", cd = 3, desc = "Roll away and fire a volley back",
   use = function(R, tx, ty)
     local h = R.hero
     local dx, dy, d = Toward(R, tx, ty)
-    if d < 0.01 then dx, dy = 1, 0; d = 1 end
+    if d < 0.01 then dx, dy = 1, 0 end
     local back = atan2(-dy, -dx)
     for k = -2, 2 do
       local a = back + k * 0.18

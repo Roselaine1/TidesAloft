@@ -1,0 +1,9 @@
+# called by name from the Warcraft II AI scripts (AIScripts.lua runs with env as its globals)
+env.*
+# metatables
+*.__index
+# saved data kept as backups of a player's Survivors progress
+db.survArchiveV2
+db.survResetBackup
+# marks a floating tooltip for the layout checks
+tip._overlay
